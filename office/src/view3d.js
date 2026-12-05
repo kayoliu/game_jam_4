@@ -1688,7 +1688,7 @@ export class View3D {
       let c = this.tickets.get(t.id);
       if (!c) { c = this.makeTicket(t); this.tickets.set(t.id, c); }
       c.alpha = Math.min(1, c.alpha + dt * 5);
-      const tx = (i % 7) * 180, ty = Math.floor(i / 7) * 102;
+      const tx = i * 244, ty = 0;
       c.x += (tx - c.x) * Math.min(1, dt * 12);
       c.y += (ty - c.y) * Math.min(1, dt * 12);
       c.e.style.opacity = c.alpha;
@@ -1697,10 +1697,10 @@ export class View3D {
       c.steps.forEach((st, k) => { st.className = 'st ' + (k < t.step ? 'done' : k === t.step ? 'cur' : 'next'); });
       const ratio = Math.max(0, t.timeLeft / t.deadline);
       c.e.querySelector('.t-countdown').textContent = `${Math.ceil(Math.max(0, t.mess ? t.messLeft : t.timeLeft))}s`;
-      c.time.style.width = `${ratio * 154}px`;
+      c.time.style.width = `${Math.min(1, ratio) * 100}%`;
       c.time.style.background = hex(ratio > 0.5 ? 0x66bb6a : ratio > 0.25 ? 0xffca28 : 0xef5350);
       const need = t.step < def.steps.length ? g.needHits(t) : 0;
-      c.prog.style.width = `${(need ? t.progress / need : 0) * 156}px`;
+      c.prog.style.width = `${Math.min(1, need ? t.progress / need : 0) * 100}%`;
       const isFocus = focus && focus.id === t.id;
       c.e.classList.toggle('focus', !!isFocus);
       c.e.classList.toggle('blink', ratio < 0.25 && !!blink);
@@ -1712,7 +1712,7 @@ export class View3D {
       if (t.mess) {
         const left = Math.max(0, t.messLeft);
         c.mess.textContent = `🔥 爛攤子 ${left.toFixed(1)}s 快甩鍋！`;
-        c.time.style.width = `${left / (t.messMax ?? TUNE.messTime) * 154}px`;
+        c.time.style.width = `${Math.min(1, left / (t.messMax ?? TUNE.messTime)) * 100}%`;
         c.time.style.background = blink ? '#ff6d00' : '#d50000';
         c.e.classList.toggle('blink', !!blink);
         c.e.style.transform = `translate(${c.x + (Math.random() - 0.5) * 2}px, ${c.y}px)`;
@@ -1982,6 +1982,11 @@ export class View3D {
     }
     this.camera.lookAt(this.camTarget);
     this.camera.updateMatrixWorld();
+    const layoutAspect = this.SW / H;
+    if (this.camera.aspect !== layoutAspect) {
+      this.camera.aspect = layoutAspect;
+      this.camera.updateProjectionMatrix();
+    }
 
     // 壓力 / 疲勞打光：壓力越高越紅，體力越低越暗
     const heat = Math.min(1, Math.max(Math.max(0, g.load - 0.4) * 0.9, Math.max(0, g.stress / g.stressMax - 0.5) * 2));

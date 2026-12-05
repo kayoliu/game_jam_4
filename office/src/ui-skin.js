@@ -7,6 +7,17 @@ export function createGameSkin(game, view, stage, { work, releaseWork, cycle, ca
   const heading = document.createElement('div');
   heading.id = 'queueHeading';
   stage.append(heading);
+  const queue = document.getElementById('tickets');
+  queue.tabIndex = 0;
+  queue.setAttribute('aria-label', '工作序列，可左右捲動查看');
+  queue.addEventListener('wheel', e => {
+    if (queue.scrollWidth <= queue.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    queue.scrollLeft += e.deltaY;
+    e.preventDefault();
+  }, { passive: false });
+  const queueRail = document.createElement('div');
+  queueRail.id = 'queueRail';
+  stage.insertBefore(queueRail, document.getElementById('worldUi'));
   const actions = document.createElement('div');
   actions.id = 'gameActions';
   stage.append(actions);
@@ -39,12 +50,15 @@ export function createGameSkin(game, view, stage, { work, releaseWork, cycle, ca
     get held() { return pointer !== null; },
     update() {
       const playing = game.mode === 'play';
+      stage.classList.toggle('playing-layout', playing);
+      queueRail.hidden = !playing;
+      queue.hidden = !playing;
       actions.hidden = !playing; heading.hidden = !playing;
       if (!playing) release();
       load.querySelector('.fill').style.width = `${Math.min(100, game.load * 100)}%`;
       load.querySelector('small').textContent = `${game.tasks.length} 份${game.tooMuch ? ' · 過量' : ''}`;
       load.classList.toggle('danger', game.tooMuch);
-      heading.textContent = `工作序列 · ${game.tasks.length}`;
+      heading.textContent = game.tasks.length ? `工作序列 · ${game.tasks.length}${queue.scrollWidth > queue.clientWidth ? '　↔ 左右捲動' : ''}` : '工作序列 · 暫無工作';
       actions.children[1].disabled = game.candidatesAt(game.here()).length < 2;
     },
   };
