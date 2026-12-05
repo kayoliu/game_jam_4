@@ -1,0 +1,9 @@
+{
+  "name": "社畜的一天",
+  "short_name": "社畜的一天",
+  "start_url": "./3d.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b0c12",
+  "theme_color": "#0b0c12"
+}

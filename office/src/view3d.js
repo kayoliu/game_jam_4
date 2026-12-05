@@ -299,12 +299,33 @@ export class View3D {
 
   init(stage) {
     this.stage = stage;
+    // iPhone 瀏海 / 動態島 / 底部橫條：用 safe-area 量出被遮住的寬度，畫面只放在安全範圍內
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;'
+      + 'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    document.body.appendChild(probe);
     const fit = () => {
-      const s = Math.min(innerWidth / W, innerHeight / H);
-      stage.style.transform = `translate(${-W * s / 2}px, ${-H * s / 2}px) scale(${s})`;
+      const cs = getComputedStyle(probe);
+      const t = parseFloat(cs.paddingTop) || 0, r = parseFloat(cs.paddingRight) || 0;
+      const b = parseFloat(cs.paddingBottom) || 0, l = parseFloat(cs.paddingLeft) || 0;
+      // 底部橫條那一條只是地板，畫面可以延伸過去（觸控按鈕自己會避開）
+      const aw = innerWidth - l - r, ah = innerHeight - t;
+      // 螢幕比 16:9 寬（手機橫拿）→ 畫面跟著變寬，左右不留黑邊；高度固定 768，鏡頭看得更寬
+      const SW = Math.round(Math.min(H * 2.3, Math.max(W, H * aw / ah)));
+      const s = Math.min(aw / SW, ah / H);
+      if (SW !== this.SW) {
+        this.SW = SW;
+        stage.style.width = `${SW}px`;
+        if (this.renderer) this.applyPixel();
+        if (this.camera) { this.camera.aspect = SW / H; this.camera.updateProjectionMatrix(); }
+      }
+      stage.style.left = `${l + aw / 2}px`;
+      stage.style.top = `${t + ah / 2}px`;
+      stage.style.transform = `translate(${-SW * s / 2}px, ${-H * s / 2}px) scale(${s})`;
     };
     fit();
     addEventListener('resize', fit);
+    addEventListener('orientationchange', () => setTimeout(fit, 300)); // iOS 轉向後 safe-area 晚一點才更新
 
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: false });
     r.shadowMap.enabled = true;
@@ -314,7 +335,7 @@ export class View3D {
 
     const scene = this.scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0b0c12);
-    this.camera = new THREE.PerspectiveCamera(36, W / H, 0.5, 200);
+    this.camera = new THREE.PerspectiveCamera(36, this.SW / H, 0.5, 200);
     this.camPos = new THREE.Vector3(0, 26, 19);
     this.camTarget = new THREE.Vector3(0, 0, 0.6);
 
@@ -378,7 +399,7 @@ export class View3D {
   applyPixel() {
     const q = this.pixel ? 0.5 : Math.min(devicePixelRatio, 2);
     this.renderer.setPixelRatio(1);
-    this.renderer.setSize(Math.round(W * q), Math.round(H * q), false);
+    this.renderer.setSize(Math.round((this.SW ?? W) * q), Math.round(H * q), false);
     this.renderer.domElement.classList.toggle('pixel', this.pixel);
   }
   togglePixel() { this.pixel = !this.pixel; this.applyPixel(); }
@@ -910,10 +931,10 @@ export class View3D {
     this.passHint.id = 'passHint';
   }
 
-  // 世界座標 → 畫面座標（設計解析度 1376x768）
+  // 世界座標 → 畫面座標（高 768，寬 = this.SW，跟著螢幕比例）
   project(v) {
     const p = v.clone().project(this.camera);
-    return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H];
+    return [(p.x + 1) / 2 * this.SW, (1 - p.y) / 2 * H];
   }
   place(el, v, ax = -50, ay = -100, dy = 0) {
     const [x, y] = this.project(v);
@@ -1316,7 +1337,7 @@ export class View3D {
         case 'stepDone': sfx.step(); this.floatAt(this.pHead(P, 0.9), '✔ 下一步', 0x4fc3f7); break;
         case 'taskFailed':
           sfx.fail();
-          this.floatScreen(W / 2, 200, `${TASK_TYPES[e.task.type].icon} 搞砸了！壓力 +${e.stress}`, 0xef5350);
+          this.floatScreen(this.SW / 2, 200, `${TASK_TYPES[e.task.type].icon} 搞砸了！壓力 +${e.stress}`, 0xef5350);
           this.shake = 0.3;
           break;
         case 'comboTier':
@@ -1325,7 +1346,7 @@ export class View3D {
           break;
         case 'comboBreak':
           sfx.comboBreak();
-          this.floatScreen(W - 140, 320, `${e.combo} COMBO 中斷${e.reason === 'late' ? '（逾期）' : e.reason === 'caught' ? '（被抓）' : ''}`, 0x90a4ae);
+          this.floatScreen(this.SW - 140, 320, `${e.combo} COMBO 中斷${e.reason === 'late' ? '（逾期）' : e.reason === 'caught' ? '（被抓）' : ''}`, 0x90a4ae);
           break;
         case 'bossWarn': sfx.warn(); break;
         case 'refill':
