@@ -18,8 +18,33 @@ document.addEventListener('touchend', (e) => {
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
 const game = new Game();
+const params = new URLSearchParams(location.search);
+const crewPreview = params.get('preview') === 'crew' && !params.has('room') && !params.has('multi');
+if (crewPreview) {
+  game.coworkers = [
+    ['admin', '行政', 575], ['it', 'IT', 710],
+    ['project', '專案', 845], ['rookie', '菜鳥', 980],
+  ].map(([id, name, x]) => ({
+    id, name, x, y: 385, r: 45, grudge: 0, cool: 0, shirt: 0x728396, hair: 0x33261e,
+    restHeading: 0, modelSpec: { file: `coworkers/${id}.glb` },
+  }));
+  Object.assign(game.player, { x: 775, y: 495 });
+  Object.assign(game.boss, { x: 975, y: 285, state: 'drop' });
+  game.stage = 'play';
+  document.documentElement.classList.add('crew-preview');
+}
 const view = new View3D(game);
+if (crewPreview) view.pixel = false;
 view.init(document.getElementById('stage'));
+if (crewPreview) {
+  const hint = document.getElementById('camHint');
+  hint.textContent = '角色載入中…';
+  view.modelsReady.then(() => {
+    const missing = game.coworkers.filter(c => !view.coworkerViews[c.id].model).map(c => c.name);
+    if (!view.player.model) missing.push('主角');
+    hint.textContent = missing.length ? `模型載入失敗：${missing.join('、')}` : 'WASD 或方向鍵移動　・　按住 Shift 跑步　・　C 切換遠近　・　P 切換像素效果';
+  });
+}
 // 調參面板從 CDN 載入 lil-gui；載不到也不影響遊戲
 import('./tunepanel3d.js').then((m) => m.initTunePanel(game)).catch((err) => console.warn('調參面板載入失敗', err));
 
@@ -35,7 +60,8 @@ const menu = createMenu({
   onSolo: () => { view.shownMode = null; },
   onEnter: () => { view.shownMode = null; },
 });
-menu.open(net ? 'room' : new URLSearchParams(location.search).has('multi') ? 'join' : 'main');
+if (crewPreview) menu.close();
+else menu.open(net ? 'room' : params.has('multi') ? 'join' : 'main');
 
 function syncSeats() {
   const map = {};
@@ -102,6 +128,7 @@ window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyC') view.toggleCamera();
   if (e.code === 'KeyP') view.togglePixel();
+  if (crewPreview) return;
   if (e.code === 'KeyR' && !net) { game.newRun(); view.shownMode = null; return; } // R 一律從第 1 週週一重來；多人不能自己重來
   // 多人、還沒開始：B 加入 AI 玩家、N 移除
   if (net && !net.started && (e.code === 'KeyB' || e.code === 'KeyN')) net.send(e.code === 'KeyB' ? 'addBot' : 'removeBot');
@@ -124,7 +151,7 @@ window.addEventListener('blur', () => keys.clear());
 const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換一份' }, { key: 'cam', label: '鏡頭' }]; // 3D 規則沒有當面推掉
 // 手機觸控：左半邊虛擬搖桿，右下按鈕；說明 / 地圖 / 拉霸 / 送醫院 點一下畫面 = 空白鍵；抽卡直接點卡片
 const touch = createTouchControls({
-  buttons: BUTTONS,
+  buttons: crewPreview ? BUTTONS.filter(b => b.key === 'cam') : BUTTONS,
   isPlaying: () => game.mode === 'play',
   canTap: () => !menu.isOpen && ['intro', 'map', 'daySlot', 'weekSlot', 'lose'].includes(game.mode),
   onTap: () => { unlockAudio(); onSpace(); },
@@ -153,7 +180,7 @@ function frame(now) {
   else {
     // 跑步：按住 Shift；手機把搖桿推到底
     const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(tc.dx, tc.dy) >= 0.95;
-    game.update(dt, { dx, dy, work, workPressed, run });
+    game.update(dt, { dx, dy, work: !crewPreview && work, workPressed, run, exploreOnly: crewPreview });
     workPressed = false;
   }
   const events = game.drainEvents();

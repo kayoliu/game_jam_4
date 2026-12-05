@@ -2,7 +2,7 @@
 // 場景用方塊拼出的低多邊形辦公室，配置對照 game.js 的 OBSTACLES / STATIONS（1 單位 = 40 像素）。
 // 文字類 UI（HUD、工作單、對話泡泡、計時條）是 DOM，投影到 3D 位置上。
 import * as THREE from 'three';
-import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, COWORKERS, DAY_NAMES } from './game3d.js';
+import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, DAY_NAMES } from './game3d.js';
 import { RANKS, DAY_BUFFS, WEEK_BUFFS, CARDS, CARD_TIERS, effectText } from './progress3d.js';
 import { sfx } from './sfx.js';
 import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance } from './models.js';
@@ -278,7 +278,7 @@ export class View3D {
     for (const [id, v] of Object.entries(this.coworkerViews)) chars[id] = v;
     for (const [id, c] of Object.entries(chars)) {
       const isCoworker = id in this.coworkerViews;
-      const spec = ch[id] ?? (isCoworker ? ch.coworker : null);
+      const spec = c.modelSpec ?? ch[id] ?? (isCoworker ? ch.coworker : null);
       if (spec) jobs.push(attachCharacter(c, spec));
     }
     for (const [kind, spec] of Object.entries(man.replace ?? {})) {
@@ -340,8 +340,9 @@ export class View3D {
 
     // 同事：站在自己桌前，可以甩鍋的對象
     this.coworkerViews = {};
-    for (const c of COWORKERS) {
+    for (const c of this.game.coworkers) {
       const v = makeChar({ skin: 0xf1c7a0, shirt: c.shirt, pants: 0x2b2f3a, shoe: 0x111111, hair: c.hair, tie: c.shirt });
+      v.modelSpec = c.modelSpec;
       v.root.position.set(wx(c.x), 0, wz(c.y));
       const ring = new THREE.Mesh(new THREE.RingGeometry(c.r / S - 0.07, c.r / S, 40), new THREE.MeshBasicMaterial({ color: 0xce93d8, transparent: true, opacity: 0.35, depthWrite: false }));
       ring.rotation.x = -Math.PI / 2;
@@ -905,7 +906,7 @@ export class View3D {
     this.mapEl = $('mapScreen');
     this.overlay = $('overlay'); this.overTitle = $('overTitle'); this.overBody = $('overBody'); this.cardsEl = $('cards');
     this.cwLabels = {};
-    for (const c of COWORKERS) this.cwLabels[c.id] = el('cwname', `${c.name}<span class="grudge"></span>`);
+    for (const c of this.game.coworkers) this.cwLabels[c.id] = el('cwname', `${c.name}<span class="grudge"></span>`);
     this.passHint = el('', '');
     this.passHint.id = 'passHint';
   }
@@ -1703,7 +1704,7 @@ export class View3D {
       const isNear = near && near.id === c.id;
       const out = c.out > 0;
       const pile = c.pile ?? [];
-      const face = isNear && !out ? Math.atan2(wx(p.x) - wx(c.x), wz(p.y) - wz(c.y)) : Math.PI;
+      const face = isNear && !out ? Math.atan2(wx(p.x) - wx(c.x), wz(p.y) - wz(c.y)) : (c.restHeading ?? Math.PI);
       this.animChar(v, c.x, c.y, dt, { moving: false, working: isNear || out || !pile.length ? null : 'typing', face, down: out });
       const full = !out && (c.grudge >= (c.grudgeMax ?? TUNE.grudgeMax) - 1 || (c.tr?.breakAt && pile.length >= c.tr.breakAt - 1));
       v.body.position.x = full || out ? (Math.random() - 0.5) * (out ? 0.1 : 0.06) : 0;

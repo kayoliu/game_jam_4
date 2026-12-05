@@ -258,6 +258,9 @@
     }
 
     /* 同事 */
+    .crew-preview #hud, .crew-preview #queueHeading, .crew-preview #gameActions,
+    .crew-preview #worldUi > :not(.cwname) { display: none !important; }
+    .crew-preview #camHint { left: 18px; right: auto; bottom: 14px; font-size: 17px; color: white; }
     .cwname { font-size: 16px; text-align: center; paint-order: stroke fill; -webkit-text-stroke: 4px #111; }
     .cwname .grudge { display: block; font-size: 20px; }
     #passHint { font-size: 16px; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 4px #6a1b9a; }
