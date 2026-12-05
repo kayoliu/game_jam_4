@@ -154,8 +154,14 @@ export class Game {
     this.rank = 0;              // RANKS 的 index
     this.perma = [];            // 永久加成：抽卡 + 週五拉霸 { icon, name, stat, value, from }
     this.stress = 0;
-    this.stage = 'map';         // map | daySlot | play | cards | weekSlot | lose
+    this.history = [];          // 每天下班的成績 { week, day, kpi, done, maxCombo, promotions }
+    this.stage = 'intro';       // intro | map | daySlot | play | cards | weekSlot | lose
     this.resetDay();
+  }
+
+  // 說明畫面 → 地圖（只有整輪開始時會看到說明）
+  toMap() {
+    if (this.stage === 'intro') this.stage = 'map';
   }
 
   get level() { return (this.week - 1) * 5 + (this.day - 1); } // 第幾天（0 起算）
@@ -295,11 +301,14 @@ export class Game {
   get drainPerTick() { return (this.stress / 100) * TUNE.stressDrainMax; }
 
   // 難度（隨天數上升，週五更多）
-  get diff() {
-    const t = this.diffT;
+  get diff() { return this.diffAt(this.level, this.friday); }
+
+  // 任一天的難度（地圖預告用）
+  diffAt(level, friday) {
+    const t = clamp(level / TUNE.diffDays, 0, 1);
     return {
       interval: lerp(TUNE.bossInterval[0], TUNE.bossInterval[1], t),
-      wave: TUNE.waveBase + Math.round(TUNE.waveGrow * t) + (this.friday ? TUNE.fridayExtra : 0),
+      wave: TUNE.waveBase + Math.round(TUNE.waveGrow * t) + (friday ? TUNE.fridayExtra : 0),
       deadline: lerp(TUNE.deadlineMul[0], TUNE.deadlineMul[1], t),
       phone: lerp(TUNE.phoneInterval[0], TUNE.phoneInterval[1], t),
     };
@@ -709,6 +718,7 @@ export class Game {
   // ---------- 測試工具（F3 / F4，調參面板也有按鈕） ----------
   // 直接下班：在地圖或拉霸畫面按也行，會自動拉霸再下班，停在抽卡畫面
   debugFinishDay() {
+    this.toMap();
     if (this.stage === 'map') this.toDaySlot();
     if (this.stage === 'daySlot') { if (!this.slot) this.spinSlot(); this.continueSlot(); }
     if (this.stage !== 'play') return false;
@@ -733,7 +743,11 @@ export class Game {
 
   end(result) {
     this.over = result;
-    if (result === 'win') { this.rollCards(); this.stage = 'cards'; }
+    if (result === 'win') {
+      this.history.push({ week: this.week, day: this.day, kpi: this.kpiDay, done: this.doneCount, maxCombo: this.maxCombo, promotions: [...this.promotions] });
+      this.rollCards();
+      this.stage = 'cards';
+    }
     else this.stage = 'lose';
     this.emit('gameOver', { result });
   }

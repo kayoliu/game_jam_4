@@ -577,6 +577,7 @@ export class View3D {
     this.bannerEl = $('banner');
     this.tooMuchEl = $('tooMuch');
     this.redV = $('redV'); this.darkV = $('darkV');
+    this.mapEl = $('mapScreen');
     this.overlay = $('overlay'); this.overTitle = $('overTitle'); this.overBody = $('overBody'); this.cardsEl = $('cards');
     this.cwLabels = {};
     for (const c of COWORKERS) this.cwLabels[c.id] = el('cwname', `🙋 ${c.name}<span class="grudge"></span>`);
@@ -598,6 +599,7 @@ export class View3D {
   // ---------- 非上班畫面：地圖 / 拉霸 / 抽卡 / 送醫院 ----------
   setOverlay(title, lines, top = 230) {
     this.overlay.style.display = 'block';
+    this.mapEl.style.display = 'none';
     this.bannerLife = 0;
     this.bannerEl.style.opacity = 0;
     this.tooMuchEl.style.opacity = 0;
@@ -608,14 +610,15 @@ export class View3D {
     this.overBody.textContent = lines.join(String.fromCharCode(10));
   }
 
-  hideOverlay() { this.overlay.style.display = 'none'; this.cardsEl.innerHTML = ''; }
+  hideOverlay() { this.overlay.style.display = 'none'; this.cardsEl.innerHTML = ''; this.mapEl.style.display = 'none'; }
 
   // 依照遊戲階段換畫面
   showStage() {
     const mode = this.game.mode;
     this.shownMode = mode;
     this.slotAnim = null;
-    if (mode === 'map') this.showMap();
+    if (mode === 'intro') this.showIntro();
+    else if (mode === 'map') this.showMap();
     else if (mode === 'daySlot' || mode === 'weekSlot') this.showSlot();
     else if (mode === 'cards') this.showCards();
     else if (mode === 'lose') this.showLose();
@@ -635,41 +638,76 @@ export class View3D {
     return next ? `${g.rankName}　KPI ${g.kpi} / ${next.kpi}（再 ${next.kpi - g.kpi} 升 ${next.name}）` : `${g.rankName}（最高職級）　KPI ${g.kpi}`;
   }
 
-  // 關卡地圖：以星期排的線性路線
-  weekTrackHtml() {
-    const g = this.game;
-    const days = DAY_NAMES.map((name, i) => {
-      const d = i + 1;
-      const cls = d < g.day ? 'done' : d === g.day ? 'now' : '';
-      const mark = d < g.day ? '✔' : d === g.day ? '👤' : d === 5 ? '🎰' : '';
-      return `<div class="day ${cls}"><div class="d-name">${name}</div><div class="d-mark">${mark}</div>${d === 5 ? '<div class="d-tip">週末永久拉霸</div>' : ''}</div>`;
-    }).join('<div class="d-arrow">›</div>');
-    const ranks = RANKS.map((r, i) => `<div class="rk ${i < g.rank ? 'done' : i === g.rank ? 'now' : ''}"><b>${r.name}</b><span>${r.kpi}</span></div>`).join('');
-    const next = g.nextRank, cur = RANKS[g.rank];
-    const ratio = next ? (g.kpi - cur.kpi) / (next.kpi - cur.kpi) : 1;
-    return `<div class="map"><div class="m-week">第 ${g.week} 週</div><div class="m-days">${days}</div>`
-      + `<div class="m-ranks">${ranks}</div><div class="m-kpibar"><i style="width:${Math.min(1, ratio) * 100}%"></i></div></div>`;
-  }
-
-  showMap() {
-    const g = this.game;
-    const first = g.week === 1 && g.day === 1;
-    const lines = first ? [
+  // 說明畫面：只有整輪開始時出現
+  showIntro() {
+    this.setOverlay('Too Much：社畜的一天（3D）', [
       '方向鍵 / WASD 移動　在工作站上看準時機按 空白鍵：綠區 = 1 下，金區 PERFECT = 2 下　Q 換一份做',
       '老闆會一波波丟工作：手上越多，壓力漲越快；壓力越高，每 3 秒扣的體力越多。體力 0 → 送醫院',
       '完成工作 → KPI ↑、壓力 ↓。時限內連續完成 = 連擊，KPI 和減壓都會加倍',
       '💻 寫程式　📄 報告 = 電腦 › 印表機 › 老闆　📞 電話　⚠ 任務欄一旦全空，老闆會馬上加碼',
-      '🙋 站到同事旁邊按空白鍵甩鍋（沒有 KPI）　💧 摸魚 / ☕ 咖啡 回體力，但別被老闆看到',
-      'KPI 跨關卡累積，達標就升職　每天下班抽卡，週五下班再拉一次永久加成',
-    ] : [
-      `職級：${this.rankLine()}`,
-      `永久加成：${this.permaIcons()}`,
-    ];
-    lines.push('', '按 空白鍵 → 拉霸抽今天的加成');
-    this.setOverlay(`${g.week > 1 ? `第 ${g.week} 週　` : ''}${g.dayName}${g.friday ? '（週五最忙）' : ''}`, lines, first ? 120 : 170);
-    this.cardsEl.innerHTML = this.weekTrackHtml();
-    // 地圖放在標題下面
-    this.overTitle.after(this.cardsEl);
+      '🙋 站到同事旁邊按空白鍵甩鍋（沒有 KPI）',
+      '💧 摸魚：按住空白鍵慢慢回體力　☕ 咖啡：按住空白鍵喝一杯，立刻回體力（喝完要等一下）　被老闆看到會加壓力',
+      'KPI 跨關卡累積，達標就升職　每天上班前拉霸、下班抽卡，週五下班再拉一次永久加成',
+      '',
+      '按 空白鍵 打開行事曆',
+    ], 150);
+  }
+
+  // 關卡地圖：獨立的行事曆畫面，以星期排成一條路
+  showMap() {
+    const g = this.game;
+    this.hideOverlay();
+    const wk = g.week;
+    const results = new Map(g.history.filter((h) => h.week === wk).map((h) => [h.day, h]));
+    const days = DAY_NAMES.map((name, i) => {
+      const d = i + 1;
+      const r = results.get(d);
+      const state = d < g.day ? 'done' : d === g.day ? 'now' : 'next';
+      const lv = (wk - 1) * 5 + i;
+      const df = g.diffAt(lv, d === 5);
+      let body;
+      if (r) body = `<div class="p-stamp">✔ 下班</div><div class="p-line">KPI +${r.kpi}</div><div class="p-line">完成 ${r.done}　連擊 ${r.maxCombo}</div>${r.promotions.length ? `<div class="p-promo">🎊 ${r.promotions.at(-1)}</div>` : ''}`;
+      else body = `<div class="p-line">每波 ${df.wave} 份</div><div class="p-line">間隔 ${Math.round(df.interval)} 秒</div>${d === 5 ? '<div class="p-promo">🎰 週末永久拉霸</div>' : ''}`;
+      return `<div class="page ${state}"><div class="p-head">${name}</div><div class="p-num">${lv + 1}</div>${state === 'now' ? '<div class="p-token">🧑‍💼</div>' : ''}<div class="p-body">${body}</div></div>`;
+    }).join('<div class="path"></div>');
+
+    // 職級階梯
+    const next = g.nextRank, cur = RANKS[g.rank];
+    const ratio = next ? Math.min(1, (g.kpi - cur.kpi) / (next.kpi - cur.kpi)) : 1;
+    const ladder = RANKS.map((r, i) => `<div class="rung ${i < g.rank ? 'done' : i === g.rank ? 'now' : ''}"><b>${r.name}</b><span>${r.kpi}</span></div>`).reverse().join('');
+
+    // 永久加成：同一種能力值合併成總和，旁邊列出來源圖示
+    const byStat = new Map();
+    for (const e of g.perma) {
+      const s = byStat.get(e.stat) ?? { value: 0, icons: [] };
+      s.value += e.value;
+      s.icons.push(e.icon);
+      byStat.set(e.stat, s);
+    }
+    const perma = byStat.size
+      ? [...byStat].map(([stat, s]) => `<div class="pm"><b>${effectText(stat, s.value)}</b><span>${s.icons.join(' ')}</span></div>`).join('')
+      : '<div class="pm empty">還沒有。下班抽卡、週五拉霸可以拿到。</div>';
+
+    // 之前幾週的總結
+    const weeks = [];
+    for (let w = 1; w < wk; w++) {
+      const hs = g.history.filter((h) => h.week === w);
+      weeks.push(`第 ${w} 週 KPI +${hs.reduce((s, h) => s + h.kpi, 0)}`);
+    }
+
+    this.mapEl.innerHTML = `
+      <div class="mp-top"><div class="mp-title">📅 第 ${wk} 週 行事曆</div><div class="mp-sub">${weeks.length ? weeks.join('　') : '新人報到第一週'}</div></div>
+      <div class="mp-week">${days}</div>
+      <div class="mp-bottom">
+        <div class="mp-box mp-rank"><div class="mp-h">👔 職級　<b>${g.rankName}</b></div>
+          <div class="mp-kpi"><i style="width:${ratio * 100}%"></i></div>
+          <div class="mp-kpit">${next ? `KPI ${g.kpi} / ${next.kpi}　再 ${next.kpi - g.kpi} 升「${next.name}」` : `KPI ${g.kpi}　已是最高職級`}</div>
+          <div class="ladder">${ladder}</div></div>
+        <div class="mp-box mp-perma"><div class="mp-h">✨ 永久加成</div><div class="pm-list">${perma}</div></div>
+      </div>
+      <div class="mp-go">▶ 開始 ${g.dayName} 的工作<small>空白鍵　先拉霸抽今天的加成</small></div>`;
+    this.mapEl.querySelector('.mp-go').addEventListener('click', () => this.onSpace?.());
+    this.mapEl.style.display = 'block';
   }
 
   // 拉霸：每天上班前（當天加成）/ 週五下班後（永久加成）

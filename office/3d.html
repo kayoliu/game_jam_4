@@ -58,22 +58,44 @@
     #m-kpi { width: 180px; height: 16px; }
     #kpiText { font-size: 14px; color: #c9cbd6; margin-top: 2px; }
 
-    /* 關卡地圖（星期） */
-    .map { margin: 18px auto 0; width: 1000px; }
-    .m-week { font-size: 20px; color: #9fa3b8; margin-bottom: 8px; }
-    .m-days { display: flex; justify-content: center; align-items: center; gap: 10px; }
-    .day { position: relative; width: 130px; height: 90px; border-radius: 12px; background: #23263a; border: 4px solid #3a3e52; }
-    .day .d-name { font-size: 26px; margin-top: 10px; }
-    .day .d-mark { font-size: 26px; }
-    .day .d-tip { position: absolute; left: 0; right: 0; bottom: -26px; font-size: 14px; color: #ffcc80; }
-    .day.done { opacity: .5; } .day.now { background: #3b3326; border-color: #ffd54f; transform: scale(1.08); }
-    .d-arrow { font-size: 30px; color: #5a5f7a; }
-    .m-ranks { display: flex; justify-content: center; gap: 6px; margin-top: 42px; }
-    .rk { width: 150px; padding: 6px 0; border-radius: 8px; background: #23263a; font-size: 18px; color: #9fa3b8; }
-    .rk span { display: block; font-size: 14px; }
-    .rk.done { color: #81c784; } .rk.now { background: #ffd54f; color: #2a2318; }
-    .m-kpibar { width: 920px; height: 10px; margin: 10px auto 0; background: #111; }
-    .m-kpibar i { display: block; height: 100%; background: #ffd54f; }
+    /* 關卡地圖：獨立的行事曆畫面（不透出辦公室） */
+    #mapScreen { position: absolute; inset: 0; display: none; pointer-events: auto; color: #2a2318; text-align: center;
+      background: radial-gradient(circle at 50% 30%, #3a4a6b 0%, #1d2436 70%); }
+    #mapScreen::before { content: ''; position: absolute; inset: 0; opacity: .08;
+      background-image: linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px); background-size: 32px 32px; }
+    .mp-top { position: relative; text-align: center; padding-top: 14px; color: #fff; }
+    .mp-title { font-size: 38px; paint-order: stroke fill; -webkit-text-stroke: 7px #111; }
+    .mp-sub { font-size: 18px; color: #b9c2dd; margin-top: 4px; }
+    .mp-week { position: relative; display: flex; justify-content: center; align-items: center; margin-top: 18px; }
+    .path { width: 34px; height: 8px; background: repeating-linear-gradient(90deg, #ffd54f 0 10px, transparent 10px 18px); }
+    .page { position: relative; width: 196px; height: 196px; background: #fffaf0; border-radius: 8px; box-shadow: 0 8px 0 #0e1220; overflow: visible; }
+    .page .p-head { height: 44px; line-height: 44px; font-size: 26px; color: #fff; background: #c62828; border-radius: 8px 8px 0 0; }
+    .page .p-num { font-size: 40px; line-height: 48px; color: #3b3326; }
+    .page .p-body { font-size: 17px; line-height: 25px; color: #4e4433; }
+    .page .p-stamp { display: inline-block; font-size: 20px; color: #2e7d32; border: 3px solid #2e7d32; border-radius: 6px; padding: 0 8px; transform: rotate(-6deg); margin-bottom: 4px; }
+    .page .p-promo { color: #e65100; }
+    .page.done { opacity: .78; } .page.done .p-head { background: #6d6d6d; }
+    .page.next .p-head { background: #5c6bc0; }
+    .page.now { transform: translateY(-14px) scale(1.08); box-shadow: 0 0 0 6px #ffd54f, 0 18px 0 #0e1220; }
+    .page .p-token { position: absolute; right: -14px; top: -34px; font-size: 52px; animation: bob 0.9s ease-in-out infinite; }
+    @keyframes bob { 50% { transform: translateY(-8px); } }
+    .mp-bottom { position: relative; display: flex; justify-content: center; gap: 24px; margin-top: 26px; }
+    .mp-box { background: rgba(255, 250, 240, .95); border-radius: 12px; padding: 10px 18px; text-align: left; box-shadow: 0 6px 0 #0e1220; }
+    .mp-h { font-size: 22px; } .mp-h b { color: #c62828; }
+    .mp-rank { width: 560px; } .mp-perma { width: 430px; }
+    .mp-kpi { height: 14px; background: #ddd3bd; border-radius: 7px; margin-top: 10px; overflow: hidden; }
+    .mp-kpi i { display: block; height: 100%; background: #ffb300; }
+    .mp-kpit { font-size: 16px; color: #6b5f4a; margin-top: 4px; }
+    .ladder { display: flex; flex-direction: row-reverse; gap: 4px; margin-top: 10px; }
+    .rung { flex: 1; text-align: center; font-size: 15px; padding: 4px 0; border-radius: 6px; background: #ece3cf; color: #8a7d64; }
+    .rung span { display: block; font-size: 12px; }
+    .rung.done { background: #c8e6c9; color: #2e7d32; } .rung.now { background: #ffd54f; color: #2a2318; }
+    .pm-list { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+    .pm b { font-size: 16px; color: #2e7d32; } .pm span { display: block; font-size: 14px; letter-spacing: 1px; }
+    .pm.empty { grid-column: 1 / 3; color: #8a7d64; }
+    .mp-go { position: relative; width: 420px; margin: 18px auto 0; padding: 8px 0; font-size: 28px; color: #fff; background: #2e7d32; border-radius: 14px; box-shadow: 0 7px 0 #1b4d1f; cursor: pointer; text-align: center; }
+    .mp-go:hover { background: #388e3c; }
+    .mp-go small { display: block; font-size: 16px; color: #c8e6c9; }
 
     /* 拉霸 */
     .slotWrap { flex-direction: column; align-items: center; }
@@ -162,6 +184,7 @@
       <div id="banner"></div>
       <div id="camHint">C 切換鏡頭　P 像素濾鏡　F1 調參　F3 直接下班　F4 完成手上任務</div>
       <div id="overlay"><div id="overTitle"></div><div id="overBody"></div><div id="cards"></div></div>
+      <div id="mapScreen"></div>
     </div>
   </div>
   <script type="module" src="./src/main3d.js"></script>

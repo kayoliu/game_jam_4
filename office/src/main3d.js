@@ -13,9 +13,10 @@ const keys = new Set();
 let workPressed = false;
 const WORK_KEYS = ['Space', 'KeyE', 'KeyJ'];
 
-// 非上班畫面的空白鍵：地圖 → 拉霸 → 拉下去 → 看結果 → 上班；輸了 → 重來
+// 非上班畫面的空白鍵：說明 → 地圖 → 拉霸 → 拉下去 → 看結果 → 上班；輸了 → 重來
 function onSpace() {
   switch (game.mode) {
+    case 'intro': game.toMap(); break;
     case 'map': game.toDaySlot(); break;
     case 'daySlot':
     case 'weekSlot':
