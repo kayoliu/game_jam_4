@@ -2,6 +2,7 @@
 // 場景用方塊拼出的低多邊形辦公室，配置對照 game.js 的 OBSTACLES / STATIONS（1 單位 = 40 像素）。
 // 文字類 UI（HUD、工作單、對話泡泡、計時條）是 DOM，投影到 3D 位置上。
 import * as THREE from 'three';
+import { makeOfficeBoss, updateBossPose } from './boss-look.js';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, COWORKERS, TRAITS, DAY_NAMES } from './game3d.js';
 import { RANKS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, effectText } from './progress3d.js';
 import { sfx } from './sfx.js';
@@ -357,7 +358,7 @@ export class View3D {
     this.buildDebug();
 
     this.player = makeChar({ skin: 0xf1c7a0, shirt: 0xeef0f4, pants: 0x2b2f3a, shoe: 0x111111, hair: 0x5a3a22, tie: 0xb03a3a });
-    this.boss = makeChar({ skin: 0xe8b48f, shirt: 0xf2f2f2, jacket: 0x2d3447, pants: 0x2d3447, shoe: 0x0d0d0d, hair: 0x3a2a20, tie: 0xc62828, bald: true }, 1.15);
+    this.boss = makeOfficeBoss(makeChar, box, cyl);
     scene.add(this.player.root, this.boss.root);
 
     // 同事：站在自己桌前，可以甩鍋的對象
@@ -1118,17 +1119,29 @@ export class View3D {
     }
 
     this.mapEl.innerHTML = `
-      <div class="mp-top"><div class="mp-title">📅 第 ${wk} 週 行事曆</div><div class="mp-sub">${weeks.length ? weeks.join('　') : '新人報到第一週'}</div></div>
+      <div class="mp-top"><div class="mp-title">第 ${wk} 週 行事曆</div><div class="mp-sub">${weeks.length ? weeks.join('　') : '新人報到第一週'}</div></div>
       <div class="mp-week">${days}</div>
       <div class="mp-bottom">
-        <div class="mp-box mp-rank"><div class="mp-h">👔 職級　<b>${g.rankName}</b></div>
+        <div class="mp-box mp-rank"><div class="mp-h"><img alt="" src="assets/ui/calendar/icon-id-card.svg">職級　<b>${g.rankName}</b></div>
           <div class="mp-kpi"><i style="width:${ratio * 100}%"></i></div>
           <div class="mp-kpit">${next ? `累積 KPI ${g.kpi} / ${next.kpi}　再 ${next.kpi - g.kpi} 升「${next.name}」` : `累積 KPI ${g.kpi}　已是最高職級`}　💰 錢包 ${g.wallet}</div>
           <div class="mp-kpit">${this.quotaLine()}</div>
           <div class="ladder">${ladder}</div></div>
-        <div class="mp-box mp-perma"><div class="mp-h">✨ 永久加成</div><div class="pm-list">${perma}</div></div>
+        <div class="mp-box mp-perma"><div class="mp-h"><img alt="" src="assets/ui/calendar/icon-sparkles.svg">永久加成</div><div class="pm-list">${perma}</div></div>
       </div>
-      <div class="mp-go">▶ 開始 ${g.dayName} 的工作<small>${g.quota ? `今日目標 KPI ${g.quota}　` : ''}${g.today.length ? `道具 ${g.today.map((e) => e.icon).join('')} 生效　` : ''}空白鍵　先拉霸抽今天的好運</small></div>`;
+      <button type="button" class="mp-go">▶ 開始 ${g.dayName} 的工作<small>${g.quota ? `今日目標 KPI ${g.quota}　` : ''}${g.today.length ? `道具 ${g.today.map((e) => e.icon).join('')} 生效　` : ''}空白鍵　先拉霸抽今天的好運</small></button>`;
+    const empty = this.mapEl.querySelector('.pm.empty');
+    if (empty) {
+      const slots = document.createElement('div');
+      slots.className = 'empty-slots';
+      slots.setAttribute('aria-hidden', 'true');
+      slots.innerHTML = '<span class="empty-slot"><img alt="" src="assets/ui/calendar/icon-plus.svg"></span>'.repeat(3);
+      empty.prepend(slots);
+    }
+    // Native button keyboard activation must not also trigger the global Space handler.
+    this.mapEl.querySelector('.mp-go').addEventListener('keydown', e => {
+      if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation();
+    });
     this.mapEl.querySelector('.mp-go').addEventListener('click', () => this.onSpace?.());
     this.mapEl.style.display = 'block';
   }
@@ -1644,9 +1657,14 @@ export class View3D {
     const e = document.createElement('div');
     e.className = `ticket u${task.urgency}`;
     e.style.borderColor = hex(u.color);
+    const steps = def.steps.map((s, i) => {
+      const icon = s === 'cabinet' ? STATIONS[s].icon
+        : `<img alt="${STATIONS[s].name}" src="assets/ui/lowpoly/icon-${s === 'pc' ? 'computer' : s}.svg">`;
+      return `<span class="st">${icon}</span>${i < def.steps.length - 1 ? '<span class="ar">›</span>' : ''}`;
+    }).join('');
     e.innerHTML = `<div class="t-title">${def.icon} ${def.name}</div>`
       + (task.urgency ? `<div class="t-tag" style="background:${hex(u.color)}">${u.icon}${u.name}</div>` : '')
-      + `<div class="t-steps">${def.steps.map((s, i) => `<span class="st">${STATIONS[s].icon}</span>${i < def.steps.length - 1 ? '<span class="ar">›</span>' : ''}`).join('')}</div>`
+      + `<div class="t-steps">${steps}</div><span class="t-countdown"></span>`
       + '<div class="t-pause">⏸</div><div class="t-mess"></div><div class="t-prog"></div><div class="t-time"><i></i></div>';
     e.style.opacity = 0;
     this.ticketsEl.appendChild(e);
@@ -1670,7 +1688,7 @@ export class View3D {
       let c = this.tickets.get(t.id);
       if (!c) { c = this.makeTicket(t); this.tickets.set(t.id, c); }
       c.alpha = Math.min(1, c.alpha + dt * 5);
-      const tx = (i % 7) * 180, ty = Math.floor(i / 7) * 86;
+      const tx = (i % 7) * 180, ty = Math.floor(i / 7) * 102;
       c.x += (tx - c.x) * Math.min(1, dt * 12);
       c.y += (ty - c.y) * Math.min(1, dt * 12);
       c.e.style.opacity = c.alpha;
@@ -1678,6 +1696,7 @@ export class View3D {
       const def = TASK_TYPES[t.type];
       c.steps.forEach((st, k) => { st.className = 'st ' + (k < t.step ? 'done' : k === t.step ? 'cur' : 'next'); });
       const ratio = Math.max(0, t.timeLeft / t.deadline);
+      c.e.querySelector('.t-countdown').textContent = `${Math.ceil(Math.max(0, t.mess ? t.messLeft : t.timeLeft))}s`;
       c.time.style.width = `${ratio * 154}px`;
       c.time.style.background = hex(ratio > 0.5 ? 0x66bb6a : ratio > 0.25 ? 0xffca28 : 0xef5350);
       const need = t.step < def.steps.length ? g.needHits(t) : 0;
@@ -1863,6 +1882,7 @@ export class View3D {
     const B = this.boss;
     B.root.visible = b.state !== 'inside';
     this.animChar(B, b.x, b.y, dt, { moving: b.state === 'out' || b.state === 'back', face: b.state === 'drop' ? 0 : null, heavy: true });
+    updateBossPose(B, b, p, dt);
     // 你手上工作爆量、或任務清空要加碼時：臉紅、頭頂冒蒸氣
     this.faceFor(B, dt, g.tooMuch || g.refillPending ? 'angry' : 'stern');
     const bossMad = B.root.visible && B.expr === 'angry';
@@ -1883,7 +1903,12 @@ export class View3D {
       const out = c.out > 0;
       const pile = c.pile ?? [];
       const face = isNear && !out ? Math.atan2(wx(p.x) - wx(c.x), wz(p.y) - wz(c.y)) : (c.restHeading ?? Math.PI);
-      this.animChar(v, c.x, c.y, dt, { moving: false, working: isNear || out || !pile.length ? null : 'typing', face, down: out });
+      // c.moving / c.working：有人在外面驅動同事（目前是 ?preview=crew 的巡走）時才會有
+      this.animChar(v, c.x, c.y, dt, {
+        moving: !!c.moving && !out,
+        working: c.working !== undefined ? c.working : isNear || out || !pile.length ? null : 'typing',
+        face: c.moving ? null : face, down: out,
+      });
       const full = !out && (c.grudge >= (c.grudgeMax ?? TUNE.grudgeMax) - 1 || (c.tr?.breakAt && pile.length >= c.tr.breakAt - 1));
       v.body.position.x = full || out ? (Math.random() - 0.5) * (out ? 0.1 : 0.06) : 0;
       // 崩潰中：整個人垮掉、低頭

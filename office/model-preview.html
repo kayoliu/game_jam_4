@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Player model preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #c9ccd2; overflow: hidden; font-family: sans-serif; }
+  #info { position: fixed; top: 8px; left: 8px; background: #0008; color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="info">載入中…</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xc9ccd2);
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.01, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.autoRotate = true;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x888899, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2);
+sun.position.set(2, 4, 3); sun.castShadow = true;
+scene.add(sun);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48), new THREE.ShadowMaterial({ opacity: 0.25 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
+scene.add(ground);
+
+const info = document.getElementById('info');
+// ?m=player_lowpoly picks the file; &flat=1 forces flat (faceted) shading.
+const params = new URLSearchParams(location.search);
+const file = (params.get('m') || 'player_lowpoly') + '.glb';
+const flat = params.get('flat') === '1';
+new GLTFLoader().load('./assets/' + file, (gltf) => {
+  const model = gltf.scene;
+  // Normalize: 1 unit tall, feet on y=0, centered on x/z.
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3());
+  const s = 1 / size.y;
+  model.scale.setScalar(s);
+  box.setFromObject(model);
+  const c = box.getCenter(new THREE.Vector3());
+  model.position.x -= c.x; model.position.z -= c.z; model.position.y -= box.min.y;
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    if (flat) { o.material.flatShading = true; o.material.needsUpdate = true; }
+  });
+  scene.add(model);
+
+  let tris = 0;
+  model.traverse(o => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+  info.textContent = `${file}${flat ? ' (flat)' : ''} ·${Math.round(tris).toLocaleString()} 三角面 · 拖曳旋轉 / 滾輪縮放`;
+  window.__modelInfo = { tris: Math.round(tris), size: size.toArray() };
+
+  camera.position.set(0, 0.6, 2.4);
+  controls.target.set(0, 0.5, 0);
+}, undefined, (e) => { info.textContent = '載入失敗：' + e.message; console.error(e); });
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+</body>
+</html>

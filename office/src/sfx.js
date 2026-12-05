@@ -1,17 +1,107 @@
-// 用 WebAudio 即時合成的佔位音效，不需要音檔。之後可換成真的音效。
+// 音效：assets/audio/ 有音檔就播音檔，沒有或載入失敗就退回 WebAudio 即時合成的佔位音。
+// 上班 BGM（assets/audio/bgm_work.mp3）：遊戲在上班中（game.mode === 'play'）淡入，其他畫面淡出。
 let ctx = null;
-let master = null;
+let master = null;   // 合成音
+let sfxBus = null;   // 音檔音效
+let musicBus = null; // BGM
+
+// 音量（0～1）。合成音本身很大聲，所以三條分開調
+const VOLUME = { synth: 0.35, sfx: 0.8, music: 0.3 };
+
+// sfx 名稱 → 音檔。沒列在這裡的照舊用合成音
+const SFX_FILES = {
+  good: 'good.mp3',
+  perfect: 'perfect.mp3',
+  bossDrop: 'bossDrop.mp3',
+};
+const MUSIC_FILE = 'bgm_work.mp3';
+
+const buffers = {}; // 名稱 → AudioBuffer（載入成功才有）
+const audioUrl = (file) => new URL(`../assets/audio/${file}`, import.meta.url).href;
+
+async function loadBuffer(name, file) {
+  try {
+    const res = await fetch(audioUrl(file));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    buffers[name] = await ctx.decodeAudioData(await res.arrayBuffer());
+  } catch (err) {
+    console.warn(`[sfx] ${file} 載入失敗，改用合成音`, err);
+  }
+}
 
 export function unlockAudio() {
   if (!ctx) {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain();
-    master.gain.value = 0.35;
+    master.gain.value = VOLUME.synth;
     master.connect(ctx.destination);
+    sfxBus = ctx.createGain();
+    sfxBus.gain.value = VOLUME.sfx;
+    sfxBus.connect(ctx.destination);
+    musicBus = ctx.createGain();
+    musicBus.gain.value = 0; // 上班時才淡入
+    musicBus.connect(ctx.destination);
+    for (const [name, file] of Object.entries(SFX_FILES)) loadBuffer(name, file);
+    loadBuffer('_music', MUSIC_FILE);
+    setInterval(updateMusic, 250);
   }
   if (ctx.state === 'suspended') ctx.resume();
 }
 
+// 播音檔；沒有這個音檔就回傳 false，讓呼叫的地方改用合成音
+function playFile(name, vol = 1) {
+  const buf = buffers[name];
+  if (!ctx || !buf) return false;
+  const s = ctx.createBufferSource();
+  const g = ctx.createGain();
+  g.gain.value = vol;
+  s.buffer = buf;
+  s.connect(g).connect(sfxBus);
+  s.start();
+  return true;
+}
+
+// ---------- BGM ----------
+let musicSource = null;
+let musicOn = false;
+
+function wantMusic() {
+  const game = window.__game; // main.js / main3d.js / practice-main3d.js 都有設
+  if (!game || document.hidden) return false;
+  if (document.documentElement.classList.contains('crew-preview')) return false;
+  return game.mode === 'play';
+}
+
+function updateMusic() {
+  if (!ctx || !buffers._music) return;
+  const want = wantMusic();
+  if (want === musicOn) return;
+  musicOn = want;
+  if (want && !musicSource) {
+    // 一直循環播放；離開上班畫面只把音量降到 0，回來時接著播
+    musicSource = ctx.createBufferSource();
+    musicSource.buffer = buffers._music;
+    musicSource.loop = true;
+    musicSource.connect(musicBus);
+    musicSource.start();
+  }
+  const t = ctx.currentTime;
+  musicBus.gain.cancelScheduledValues(t);
+  musicBus.gain.setValueAtTime(musicBus.gain.value, t);
+  musicBus.gain.linearRampToValueAtTime(want ? VOLUME.music : 0, t + (want ? 1.2 : 0.6));
+}
+
+export function setMusicVolume(v) {
+  VOLUME.music = Math.max(0, Math.min(1, v));
+  if (musicBus && musicOn) musicBus.gain.setTargetAtTime(VOLUME.music, ctx.currentTime, 0.1);
+}
+
+export function setSfxVolume(v) {
+  VOLUME.sfx = Math.max(0, Math.min(1, v));
+  if (sfxBus) sfxBus.gain.setTargetAtTime(VOLUME.sfx, ctx.currentTime, 0.05);
+}
+
+// ---------- 合成音 ----------
 function tone(freq, dur, { type = 'square', vol = 0.5, slide = 0, delay = 0 } = {}) {
   if (!ctx) return;
   const t0 = ctx.currentTime + delay;
@@ -42,8 +132,8 @@ function noise(dur, vol = 0.3, delay = 0) {
 }
 
 export const sfx = {
-  good: () => tone(660, 0.07, { vol: 0.25 }),
-  perfect: () => { tone(880, 0.06, { vol: 0.3 }); tone(1320, 0.12, { vol: 0.25, delay: 0.05 }); },
+  good: () => playFile('good') || tone(660, 0.07, { vol: 0.25 }),
+  perfect: () => playFile('perfect') || (tone(880, 0.06, { vol: 0.3 }), tone(1320, 0.12, { vol: 0.25, delay: 0.05 })),
   miss: () => tone(160, 0.15, { type: 'sawtooth', vol: 0.3, slide: -60 }),
   step: () => tone(520, 0.08, { type: 'triangle', vol: 0.4, slide: 200 }),
   stamp: () => { noise(0.035, 0.15); tone(145, 0.05, { type: 'triangle', vol: 0.22, slide: -65 }); },
@@ -53,7 +143,7 @@ export const sfx = {
   },
   fail: () => { tone(300, 0.25, { type: 'sawtooth', vol: 0.35, slide: -200 }); noise(0.2, 0.15); },
   warn: () => { tone(740, 0.12, { vol: 0.3 }); tone(740, 0.12, { vol: 0.3, delay: 0.2 }); },
-  bossDrop: () => { noise(0.25, 0.35); tone(110, 0.25, { type: 'square', vol: 0.4, slide: -40 }); },
+  bossDrop: () => playFile('bossDrop') || (noise(0.25, 0.35), tone(110, 0.25, { type: 'square', vol: 0.4, slide: -40 })),
   phone: () => { for (let i = 0; i < 4; i++) tone(i % 2 ? 1100 : 1300, 0.06, { vol: 0.2, delay: i * 0.07 }); },
   coffee: () => tone(300, 0.3, { type: 'sine', vol: 0.4, slide: 500 }),
   combo: () => [0, 7, 12, 19].forEach((s, i) => tone(660 * 2 ** (s / 12), 0.09, { vol: 0.3, delay: i * 0.06 })),
@@ -64,3 +154,6 @@ export const sfx = {
   win: () => [0, 4, 7, 12, 16].forEach((s, i) => tone(523 * 2 ** (s / 12), 0.18, { type: 'triangle', vol: 0.35, delay: i * 0.09 })),
   lose: () => [0, -3, -7, -12].forEach((s, i) => tone(330 * 2 ** (s / 12), 0.25, { type: 'sawtooth', vol: 0.3, delay: i * 0.15 })),
 };
+
+// 除錯：在 Console 打 __audio.setMusicVolume(0.5)
+window.__audio = { sfx, setMusicVolume, setSfxVolume, buffers };
