@@ -38,12 +38,8 @@ if (crewPreview) {
   ].map(([id, name, x]) => ({
     id, name, x, y: 385, r: 45, grudge: 0, cool: 0, shirt: 0x728396, hair: 0x33261e,
     restHeading: 0,
-    // _rig.glb = 用 Blender 綁上主角 Mixamo 骨架的版本，主角的動畫檔可以直接共用
-    modelSpec: {
-      file: `coworkers/${id}_rig.glb`,
-      anims: { idle: 'Idle', run: 'Run' },
-      animFiles: { walk: 'anims/walking.fbx', work: 'anims/piano_playing.fbx', phone: 'anims/phone_call.fbx' },
-    },
+    pile: [], out: 0,
+    modelSpec: { file: `coworkers/${id}_mixamo.glb` },
   }));
   Object.assign(game.player, { x: 775, y: 495 });
   Object.assign(game.boss, { x: 975, y: 285, state: 'drop' });
@@ -56,12 +52,16 @@ function updateCrewPatrol(dt) {
     c.home ??= { x: c.x, y: c.y };
     c.patrolT = (c.patrolT ?? i * 2.2) + dt;
     const t = c.patrolT % 11;
-    const walkOut = t < 1, work = t < 4, walkBack = t >= 4 && t < 5, phone = t >= 6 && t < 9;
+    const walkOut = t < 1, work = t < 4, runBack = t >= 4 && t < 4.5, phone = t >= 6 && t < 9;
     // 必須跟主角走路速度一樣：動畫播放速度是依移速換算的，速度不同，
     // 腳步和（固定頻率的）身體彈跳就對不上，看起來會抖
     const sp = 230; // 像素 / 秒 = TUNE.walkSpeed
     if (walkOut) c.y = c.home.y + t * sp;
-    else if (walkBack) c.y = c.home.y + (1 - (t - 4)) * sp;    c.moving = walkOut || walkBack;
+    else if (work) c.y = c.home.y + sp;
+    else if (runBack) c.y = c.home.y + (1 - (t - 4) * 2) * sp;
+    else c.y = c.home.y;
+    c.running = runBack;
+    c.moving = walkOut || runBack;
     c.working = c.moving ? null : work ? 'typing' : phone ? 'phone' : null;
     c.restHeading = 0;
     if (!c.moving) c.y = Math.round(c.y);

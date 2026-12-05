@@ -1906,6 +1906,7 @@ export class View3D {
       // c.moving / c.working：有人在外面驅動同事（目前是 ?preview=crew 的巡走）時才會有
       this.animChar(v, c.x, c.y, dt, {
         moving: !!c.moving && !out,
+        running: !!c.running && !out,
         working: c.working !== undefined ? c.working : isNear || out || !pile.length ? null : 'typing',
         face: c.moving ? null : face, down: out,
       });

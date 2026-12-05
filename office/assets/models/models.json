@@ -1,5 +1,8 @@
 {
   "characters": {
+    "aming": { "file": "coworkers/it_mixamo.glb" },
+    "mei": { "file": "coworkers/admin_mixamo.glb" },
+    "chen": { "file": "coworkers/rookie_mixamo.glb" },
     "player": {
       "file": "office_boy_anim.glb",
       "anims": { "idle": "Idle", "run": "Run" },
