@@ -27,7 +27,8 @@ key 是 `player`、`boss`、`coworker`（三個同事共用），或同事個別
 | `rot` | 朝向修正，單位是度。角色要**面向鏡頭**才對，模型背對鏡頭就填 `180` |
 | `y` | 離地高度（例如放在桌上填 `1.0`） |
 | `anims` | 角色動畫名稱對照（見下） |
-| `runSpeed` | 角色。移動多快（單位/秒）時走路/跑步動畫用原速播，預設 5.5；腳看起來在滑就調整它。主角正常 7.5、累了 5.25 |
+| `animFiles` | 角色。另外的動畫檔（Mixamo FBX），`{ 狀態: 檔名 }`，例如 `{ "walk": "anims/walking.fbx" }`；骨架要是同一套 Mixamo（`mixamorig:*`） |
+| `walkSpeed` / `runSpeed` | 角色。移動多快（單位/秒）時走路 / 跑步動畫用原速播，預設 3.5 / 5.5；腳看起來在滑就調整它。主角走路 5.75、跑步 8.5（`game3d.js` 的 `TUNE.walkSpeed` / `runSpeed` ÷ 40） |
 
 ## 角色動畫
 模型有內建動畫就會自動播。程式用動畫名稱裡的關鍵字（不分大小寫）找：
@@ -35,8 +36,10 @@ key 是 `player`、`boss`、`coworker`（三個同事共用），或同事個別
 | 狀態 | 找名字含有 |
 |---|---|
 | `idle` 站著 | idle、stand |
-| `walk` 走路 | walk、run |
-| `work` 打字／做事 | type、typing、work、punch |
+| `walk` 走路 | walk（沒有就用 run） |
+| `run` 跑步（按住 Shift） | run、sprint（沒有就用 walk） |
+| `work` 打字／做事 | type、typing、work、punch、piano |
+| `phone` 講電話（📞 電話站） | phone、call、talk（沒有就用 work） |
 | `drink` 喝咖啡／喝水 | drink、yes、wave |
 | `down` 同事崩潰 | death、die、sad、sit |
 
@@ -46,3 +49,15 @@ key 是 `player`、`boss`、`coworker`（三個同事共用），或同事個別
 ## 模型建議
 - 低面數（一個 1 萬面以內）、貼圖 1024px 以下，網頁才跑得動。
 - 免費 CC0 素材：Kenney.nl、Quaternius、Poly Pizza。用 fal 生成 3D 時照專案根目錄 `fal-AI使用說明.md` 做。
+
+## 動畫檔（`anims/`）
+主角已經用 `models.json` 的 `animFiles` 接上這三個 Mixamo FBX：
+
+| 檔案 | 狀態 | 什麼時候播 |
+|---|---|---|
+| `anims/walking.fbx` | `walk` | 平常移動 |
+| `office_boy_anim.glb` 內建的 `Run` | `run` | 按住 Shift 跑步（手機：搖桿推到底） |
+| `anims/piano_playing.fbx` | `work` | 在 💻 電腦寫程式（代替打字）。彈鋼琴是坐姿，你的椅子會滑到身體下面；印表機、交給老闆是站著 |
+| `anims/phone_call.fbx` | `phone` | 在 📞 電話站接電話 |
+
+載入時會自動：只留角色身上有的骨頭、把 Hips 換到角色的座標系（有的檔案多一層旋轉，不換會整個人躺平）、身高比例換算、水平固定在原地。

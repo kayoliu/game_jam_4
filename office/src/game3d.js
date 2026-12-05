@@ -35,6 +35,12 @@ export const TUNE = {
   coffeeHold: 0.8,          // 按住幾秒喝完一杯
   coffeeHeal: 20,           // 一杯回多少體力
   coffeeCooldown: 15,       // 喝完要等幾秒才能再喝
+  // 走路 / 跑步（像素/秒）：預設走路不花體力；按住 Shift（手機：搖桿推到底）跑步
+  walkSpeed: 230,           // 走路
+  runSpeed: 340,            // 跑步
+  runStamina: 3,            // 跑步每秒扣多少體力
+  runMinRatio: 0.15,        // 體力低於這個比例就跑不動，自動變走路（跑步本身不會把你送醫院）
+  tiredSpeedMul: 0.75,      // 體力低於 25% 時走路 / 跑步都再慢一點
   // 任務欄全空 → 老闆馬上加碼
   refillDelay: 1.2,         // 清空後幾秒老闆出門
   refillExtra: 2,           // 加碼那波多幾份
@@ -187,7 +193,7 @@ export class Game {
     this.offer = [];            // 下班抽卡的選項
     this.refreshMods();
     this.stamina = this.mod.staminaMax; // 體力每天回滿
-    this.player = { x: 690, y: 420, facing: 1, moving: false, working: null };
+    this.player = { x: 690, y: 420, facing: 1, moving: false, running: false, winded: false, working: null };
     this.kpiDay = 0;
     this.doneCount = 0;
     this.passed = 0;
@@ -583,8 +589,15 @@ export class Game {
     let { dx, dy } = input;
     const len = Math.hypot(dx, dy);
     p.moving = len > 0 && !input.work;
+    // 跑步：按住才跑，體力太低跑不動
+    const wantRun = p.moving && !!input.run;
+    const canRun = this.staminaRatio > TUNE.runMinRatio;
+    if (wantRun && !canRun && !p.winded) this.emit('hint', { text: '😮‍💨 喘不過氣，跑不動了' });
+    p.winded = wantRun && !canRun;
+    p.running = wantRun && canRun;
+    if (p.running) this.stamina -= TUNE.runStamina * dt;
     if (p.moving) {
-      const speed = (this.staminaRatio < 0.25 ? 210 : 300) * this.mod.speed;
+      const speed = (p.running ? TUNE.runSpeed : TUNE.walkSpeed) * (this.staminaRatio < 0.25 ? TUNE.tiredSpeedMul : 1) * this.mod.speed;
       dx = (dx / len) * speed * dt; dy = (dy / len) * speed * dt;
       if (!this.blocked(p.x + dx, p.y)) p.x += dx;
       if (!this.blocked(p.x, p.y + dy)) p.y += dy;
