@@ -6,6 +6,7 @@ import { createTouchControls } from './touch.js';
 import { netFromUrl } from './net.js';
 import { createMenu } from './menu.js';
 import { createGameSkin } from './ui-skin.js';
+import { createPassUi } from './pass-ui.js';
 
 // 手機：連點 / 雙指不要放大頁面（iOS Safari 不理 viewport 的 user-scalable=no，要自己擋）
 // 只擋瀏覽器預設的縮放；遊戲用的是 pointer 事件，不受影響
@@ -107,7 +108,7 @@ function syncSeats() {
 function netStatus() {
   return {
     stress: Math.round(game.stress), stressMax: game.stressMax, stamina: Math.round(game.stamina), staminaMax: game.staminaMax,
-    kpi: game.kpi, wallet: game.wallet, kpiDay: game.kpiDay, quota: game.quota, strikes: game.strikes, rank: game.rankName, tasks: game.tasks.length, mode: game.mode, day: game.dayName, week: game.week,
+    kpi: game.kpi, passTotal: game.passTotal, bounceTotal: game.bounceTotal, wallet: game.wallet, kpiDay: game.kpiDay, quota: game.quota, strikes: game.strikes, rank: game.rankName, tasks: game.tasks.length, mode: game.mode, day: game.dayName, week: game.week,
   };
 }
 
@@ -119,7 +120,7 @@ if (net) {
     view.netWaiting = false;
     game.continueSlot();
   });
-  net.on('pass', (m) => game.receiveTask(m.task, m.fromName));
+  net.on('pass', (m) => game.receiveTask(m.task, m.fromName, m.from)); // 先飛過來，可以彈回去
   // 全員出局 → 整間房從週一重來
   // 回到房間視窗，可以重新調整 AI
   net.on('reset', () => { view.netWaiting = false; game.newRun(); view.shownMode = null; menu.open('room'); });
@@ -222,6 +223,14 @@ const touch = createTouchControls({
 });
 function readTouch() {
   const tc = touch.poll();
+  // 工作鈕的字跟著情境換：工作飛過來 = 彈回、站在同事 / 玩家旁邊 = 甩鍋
+  if (game.mode === 'play') {
+    const p = game.player;
+    const near = !game.minigame && !game.meter && game.coworkerAt(p.x, p.y) && !game.stationAt(p.x, p.y);
+    if (game.incoming?.length) touch.setLabel('work', '↩彈回', 'bounce');
+    else if (near) touch.setLabel('work', '甩鍋', 'pass');
+    else touch.setLabel('work', '工作');
+  }
   touchWorkHeld = tc.held.has('work');
   if (tc.pressed.size) unlockAudio();
   if (game.mode === 'play') {
@@ -236,6 +245,7 @@ function readTouch() {
   return tc;
 }
 
+const passUi = createPassUi(game, view);
 const skin = createGameSkin(game, view, document.getElementById('stage'), {
   work: () => {
     unlockAudio();
@@ -271,7 +281,7 @@ function frame(now) {
   const events = game.drainEvents();
   if (net) {
     for (const e of events) {
-      if (e.type === 'passRemote') net.send('pass', { to: e.to, task: e.job });
+      if (e.type === 'passRemote' || e.type === 'bounced') net.send('pass', { to: e.to, task: e.job });
       if (e.type === 'gameOver' && game.over !== 'win') { net.send('out'); net.send('status', { s: netStatus() }); }
     }
   }
@@ -280,6 +290,7 @@ function frame(now) {
   if (game.mode !== view.shownMode) view.showStage();
   view.update(dt);
   skin.update();
+  passUi.update();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
