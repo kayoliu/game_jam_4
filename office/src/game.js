@@ -126,6 +126,24 @@ export const URGENCY = [
 
 export const DAY_NAMES = ['週一', '週二', '週三', '週四', '週五'];
 
+// 上班前拉霸：1×3 盤面，每個符號給一層當天有效的 buff；三個一樣 = 大獎（效果大幅提高）
+// per = 每出現一個給多少，jackpot = 三個一樣時直接給多少
+export const SLOT_SYMBOLS = {
+  speed:   { icon: '👟', name: '跑得快', per: 0.10, jackpot: 0.50, text: (v) => `移動速度 +${Math.round(v * 100)}%` },
+  stress:  { icon: '🧘', name: '抗壓',   per: 15,   jackpot: 60,   text: (v) => `壓力上限 +${v}` },
+  stamina: { icon: '🔋', name: '體力',   per: 15,   jackpot: 60,   text: (v) => `體力上限 +${v}` },
+  pass:    { icon: '🎫', name: '甩鍋券', per: 1,    jackpot: 4,    text: (v) => `甩鍋券 ×${v}（甩給同事不加怨氣、不會被抓、不會被告狀）` },
+};
+
+// 盤面 → 每種符號的效果值
+export function slotBuff(reels) {
+  const out = {};
+  const jackpot = reels.every((r) => r === reels[0]) ? reels[0] : null;
+  if (jackpot) out[jackpot] = SLOT_SYMBOLS[jackpot].jackpot;
+  else for (const r of reels) out[r] = (out[r] ?? 0) + SLOT_SYMBOLS[r].per;
+  return { values: out, jackpot };
+}
+
 // 下班後三選一的升級：每個都有好處，也都有代價（讓老闆更期待，或別的副作用）
 export const UPGRADES = {
   monitor:    { icon: '🖥️', name: '第二台螢幕', good: '電腦計時條綠區 +40%',     bad: '老闆期待每天 +10',        apply: (m) => { m.zone.pc *= 1.4; m.expectStart += 10; } },
@@ -204,8 +222,8 @@ export class Game {
   get level() { return (this.week - 1) * 5 + (this.day - 1); } // 第幾天（0 起算），難度用
   get friday() { return this.day === 5; }
   get dayName() { return DAY_NAMES[this.day - 1]; }
-  // 目前畫面該顯示什麼：intro = 上班前、play、shop = 下班選升級、lose
-  get mode() { return !this.started ? 'intro' : !this.over ? 'play' : this.over === 'win' ? 'shop' : 'lose'; }
+  // 目前畫面該顯示什麼：intro = 上班前、slot = 拉完霸還沒上班、play、shop = 下班選升級、lose
+  get mode() { return !this.started ? (this.slot ? 'slot' : 'intro') : !this.over ? 'play' : this.over === 'win' ? 'shop' : 'lose'; }
 
   // 重置當天狀態（考績、升級、週數保留）
   reset() {
@@ -219,6 +237,8 @@ export class Game {
     this.expect = clamp(this.carry.expect + this.mod.expectStart, 0, 95); // 老闆期待值
     this.expectStartToday = this.expect;
     this.offer = [];
+    this.slot = null;           // 上班前的拉霸結果：{ reels, jackpot, values }
+    this.buff = { speed: 0, stress: 0, stamina: 0, pass: 0 };
     this.money = 0;
     this.doneCount = 0;
     this.unpaidCount = 0;
@@ -247,6 +267,21 @@ export class Game {
     });
     this.events = [];
   }
+
+  // 上班前拉一次霸（每天一次），結果當天有效
+  spinSlot() {
+    if (this.started || this.slot) return false;
+    const keys = Object.keys(SLOT_SYMBOLS);
+    const reels = [0, 1, 2].map(() => pick(keys));
+    const { values, jackpot } = slotBuff(reels);
+    this.slot = { reels, jackpot, values };
+    this.buff = { speed: 0, stress: 0, stamina: 0, pass: 0, ...values };
+    this.emit('slotSpin', { slot: this.slot });
+    return true;
+  }
+
+  get staminaMax() { return 100 + this.buff.stamina; }
+  get stressMax() { return 100 + this.buff.stress; }
 
   // 下班後：三選一
   rollOffer() {
@@ -292,7 +327,8 @@ export class Game {
     return TASK_TYPES[t.type].steps[t.step] === 'printer' ? Math.max(1, base + this.mod.printerHits) : base;
   }
 
-  get idle() { return this.stamina >= TUNE.staminaIdleMax + this.mod.idleMax; }
+  get idleAt() { return (TUNE.staminaIdleMax + this.mod.idleMax) * this.staminaMax / 100; } // 體力上限變高，太閒的門檻跟著變高
+  get idle() { return this.stamina >= this.idleAt; }
   get tooMuch() { return this.tasks.length >= TUNE.tooMuchAt; }
   get load() { return this.tasks.length / TUNE.tooMuchAt; }
   get minutes() { return (this.time / TUNE.daySeconds) * 540; }
@@ -505,6 +541,14 @@ export class Game {
     if (this.meter && this.meter.taskId === t.id) this.meter = null;
     this.passed++;
 
+    // 拉霸拿到的甩鍋券：這份由同事乾淨收下（不加怨氣、不會被抓、不告狀、不會做壞丟回來）
+    if (this.buff.pass > 0) {
+      this.buff.pass--;
+      if (t.mess) this.dumped++;
+      this.emit('passFree', { coworker: c, task: t, mess: !!t.mess, left: this.buff.pass, text: pick(LINES_PUSHOVER) });
+      return;
+    }
+
     // 老闆在外面看到：當場抓包，工作還給你（爛攤子照樣繼續冒煙）
     if (this.boss.state !== 'inside') {
       const mul = t.mess ? TUNE.messCaughtMul : 1;
@@ -603,7 +647,7 @@ export class Game {
     const len = Math.hypot(dx, dy);
     p.moving = len > 0 && !input.work;
     if (p.moving) {
-      const speed = (this.stamina < 25 ? 210 : 300) * this.mod.speed;
+      const speed = (this.stamina < 25 ? 210 : 300) * this.mod.speed * (1 + this.buff.speed);
       dx = (dx / len) * speed * dt; dy = (dy / len) * speed * dt;
       if (!this.blocked(p.x + dx, p.y)) p.x += dx;
       if (!this.blocked(p.x, p.y + dy)) p.y += dy;
@@ -664,14 +708,14 @@ export class Game {
     this.updatePhone(dt);
     this.updateCoworkers(dt);
 
-    this.stamina = clamp(this.stamina, 0, 100);
-    this.stress = clamp(this.stress, 0, 100);
+    this.stamina = clamp(this.stamina, 0, this.staminaMax);
+    this.stress = clamp(this.stress, 0, this.stressMax);
     this.expect = clamp(this.expect, 0, 100);
     this.perf = clamp(this.perf, 0, 100);
 
     if (this.perf <= 0) this.end('fired');
     else if (this.stamina <= 0) this.end('hospital');
-    else if (this.stress >= 100) this.end('breakdown');
+    else if (this.stress >= this.stressMax) this.end('breakdown');
     else if (this.time >= TUNE.daySeconds) { this.totalMoney += this.money; this.rollOffer(); this.end('win'); }
   }
 
