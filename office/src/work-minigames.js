@@ -7,7 +7,7 @@ export const MINIGAME_TASKS = {
   printData: { name: '列印資料', icon: '🖨️', steps: ['printer'], hits: [1], pay: 200, deadline: 30 },
   expense: { name: '核銷費用', icon: '🧾', steps: ['pc'], hits: [1], pay: 300, deadline: 30 },
   clearBugs: { name: '清除 BUG', icon: '🐛', steps: ['pc'], hits: [1], pay: 300, deadline: 35 },
-  reviseAgain: { name: '再改一版', icon: '↻', steps: ['pc'], hits: [1], pay: 500, deadline: 35 },
+  reviseAgain: { name: '再改一版', icon: '↻', steps: ['pc', 'boss'], hits: [1, 1], pay: 500, deadline: 35 },
   stampFiles: { name: '處理文件', icon: '📑', steps: ['cabinet'], hits: [1], pay: 300, deadline: 35 },
 };
 
@@ -19,7 +19,6 @@ export const SENIOR_MINIGAMES = {
   perfectTime: 4,
   reactionGrace: 0.18,
   restartQuiet: 0.45,
-  eventWindow: [0.9, 3.4],
   feedbackTime: 0.45,
   resumeTime: 0.25,
   tapFeedbackTime: 0.18,
@@ -27,20 +26,21 @@ export const SENIOR_MINIGAMES = {
   clearBugs: {
     mash: true, initial: [8, 10], stressExtra: 2, programs: [1, 2], stressPrograms: 1,
     programHold: [0.6, 0.8], wrongProgramBugs: 2,
-    eventChance: 0.18, stressEventChance: 0.22, addedBugs: [1, 2],
   },
   reviseAgain: {
     mash: true, perPress: 12, decay: 5, stressDecay: 0.6,
-    eventChance: 0.3, stressEventChance: 0.35, setback: 15,
-    firstReviewWindow: [0.65, 1.1], firstReviewProgress: 50, reviewHold: 0.8,
-    wrongReviewProgress: 5, stressExtraReviewChance: 0.7, extraReviewGap: [0.65, 1.05],
   },
   stampFiles: {
-    mash: true, initial: [4, 5], stressExtra: 1, stampRange: [1, 3],
-    stressExtraStampChance: 0.45, maxTotalStamps: 15, fileHold: [0.4, 0.5],
+    sort: true, initial: [4, 5], stressExtra: 1, duration: 6, perfectTime: 4,
+    directionThreshold: 0.55, neutralThreshold: 0.25,
   },
 };
 export const SENIOR_TASKS = ['clearBugs', 'reviseAgain', 'stampFiles'];
+export const FILE_CATEGORIES = [
+  { name: '人事', icon: '👤' },
+  { name: '財務', icon: '💰' },
+  { name: '行政', icon: '📋' },
+];
 
 export const WORK_MINIGAMES = {
   duration: 3,
@@ -53,7 +53,10 @@ export const WORK_MINIGAMES = {
     heatSpeed: 0.78, coolingSpeed: 0.85, stressHeat: 0.55, warningHeat: 0.8,
   },
   printData: { hold: true, duration: 5, speed: 2.25, stressSpeed: 0.55, targetRange: [3, 8], increment: 1, tolerance: 1 },
-  expense: { hold: true, duration: 5, speed: 18, stressSpeed: 0.55, targetRange: [280, 620], increment: 10, tolerance: 20 },
+  expense: {
+    hold: true, duration: 5, speed: 18, stressSpeed: 0.55, targetRange: [280, 620],
+    increment: 10, tolerance: 20, slowRange: 40, slowStepSeconds: 0.18,
+  },
   clearBugs: SENIOR_MINIGAMES.clearBugs,
   reviseAgain: SENIOR_MINIGAMES.reviseAgain,
   stampFiles: SENIOR_MINIGAMES.stampFiles,
@@ -62,6 +65,14 @@ export const STAFF_TASKS = ['documentReport', 'printData', 'expense'];
 
 export function filingOffset(pos) {
   return (pos * 2 - 1) * WORK_MINIGAMES.filing.sweepWidths;
+}
+
+export function expenseNearTarget(value, target) {
+  return Math.abs(value - target) <= WORK_MINIGAMES.expense.slowRange;
+}
+
+export function isWorkDelivery(task) {
+  return task?.type === 'reviseAgain' && task.step === 1;
 }
 
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
@@ -93,13 +104,20 @@ export function workTarget(type) {
 export class WorkMinigames {
   constructor(game) { this.game = game; }
 
-  startMinigame(task, station, work = true) {
+  startMinigame(task, station, work = true, direction = 0) {
     const difficulty = clamp(this.game.stress / (this.game.stressMax ?? 100), 0, 1);
     this.game.focusId = task.id;
     this.game.minigame = { task, station, difficulty, elapsed: 0, pos: 0 };
     const cfg = WORK_MINIGAMES[task.type];
     if (cfg.mash) {
       this.startSeniorMinigame(this.game.minigame, cfg);
+    } else if (cfg.sort) {
+      const target = randomInt(cfg.initial) + Math.round(cfg.stressExtra * difficulty);
+      const documents = Array.from({ length: target }, () => randomInt([0, FILE_CATEGORIES.length - 1]));
+      Object.assign(this.game.minigame, {
+        target, documents, value: 0, mistakes: 0, selected: 1,
+        directionArmed: Math.abs(direction) <= cfg.neutralThreshold, noticeUntil: 0,
+      });
     } else if (cfg.hold) {
       Object.assign(this.game.minigame, { ready: !work, charging: false, progress: 0, heat: 0, units: 0, value: 0 });
     }
@@ -111,8 +129,6 @@ export class WorkMinigames {
     Object.assign(m, {
       target, value: 0, mistakes: 0, stopUntil: 0, graceUntil: 0,
       goUntil: 0, noticeUntil: 0, lastPress: -Infinity,
-      eventAt: cfg.eventChance && Math.random() < cfg.eventChance + cfg.stressEventChance * m.difficulty
-        ? randomTime(SENIOR_MINIGAMES.eventWindow) : Infinity,
     });
     if (type === 'clearBugs') {
       m.value = target;
@@ -122,22 +138,6 @@ export class WorkMinigames {
       m.programs = Array.from({ length: count }, (_, i) => randomInt([
         1 + Math.floor(i * (target - 1) / count), Math.floor((i + 1) * (target - 1) / count),
       ]));
-    } else if (type === 'reviseAgain') {
-      m.reviewAt = randomTime(cfg.firstReviewWindow);
-      m.reviews = 0;
-      m.extraReview = Math.random() < cfg.stressExtraReviewChance * m.difficulty;
-    } else {
-      const [minStamps, maxStamps] = cfg.stampRange;
-      let stampBudget = Math.max(cfg.maxTotalStamps, target * minStamps);
-      m.stampTargets = Array.from({ length: target }, (_, i) => {
-        const stamps = randomInt(cfg.stampRange);
-        const reserve = (target - 1 - i) * minStamps;
-        const required = Math.min(maxStamps, stampBudget - reserve,
-          stamps + Number(Math.random() < cfg.stressExtraStampChance * m.difficulty));
-        stampBudget -= required;
-        return required;
-      });
-      m.stamps = 0;
     }
   }
 
@@ -180,6 +180,8 @@ export class WorkMinigames {
       this.game.finishMinigame(m, 'miss');
     } else if (cfg.mash) {
       this.updateMashMinigame(m, cfg, dt, input.workPressCount ?? Number(!!input.workPressed));
+    } else if (cfg.sort) {
+      this.updateFileSorting(m, cfg, input);
     } else if (cfg.hold) {
       this.updateHeldMinigame(m, cfg, dt, input);
     } else if (input.workPressed) {
@@ -192,10 +194,9 @@ export class WorkMinigames {
 
   updateMashMinigame(m, cfg, dt, presses) {
     const type = m.task.type;
-    if (m.stopUntil) this.updateSeniorStop(m, cfg, dt, presses);
+    if (m.stopUntil) this.updateBugStop(m, cfg, dt, presses);
     else if (type === 'clearBugs') this.updateBugTargets(m, cfg, presses);
-    else if (type === 'reviseAgain') this.updateRevision(m, cfg, dt, presses);
-    else this.updateDocumentStamps(m, cfg, presses);
+    else this.updateRevision(m, cfg, dt, presses);
   }
 
   stopSeniorWork(m, duration) {
@@ -230,84 +231,50 @@ export class WorkMinigames {
         return;
       }
     }
-    if (m.mistakes === 0 && m.elapsed >= Math.max(m.eventAt, m.goUntil)) {
-      m.eventAt = Infinity;
-      const added = randomInt(cfg.addedBugs);
-      m.value += added;
-      this.showSeniorNotice(m, `+BUG ×${added}`);
-    }
   }
 
   updateRevision(m, cfg, dt, presses) {
     m.value = Math.max(0, m.value - cfg.decay * (1 + cfg.stressDecay * m.difficulty) * dt);
-    for (let i = 0; i <= presses; i++) {
-      if (m.elapsed >= m.reviewAt || (m.reviews === 0 && m.value >= cfg.firstReviewProgress)) {
-        m.reviews++;
-        m.reviewAt = Infinity;
-        this.stopSeniorWork(m, cfg.reviewHold);
-        return;
-      }
-      if (i === presses) break;
+    if (presses > 0) {
       m.lastPress = m.elapsed;
-      m.value = Math.min(m.target, m.value + cfg.perPress);
-      if (m.value >= m.target && m.reviews > 0) {
-        this.completeSeniorWork(m);
-        return;
-      }
-    }
-    if (m.elapsed >= Math.max(m.eventAt, m.goUntil)) {
-      m.eventAt = Infinity;
-      m.value = Math.max(0, m.value - cfg.setback);
-      this.showSeniorNotice(m, '再改一版！');
+      m.value = Math.min(m.target, m.value + cfg.perPress * presses);
+      if (m.value >= m.target) this.completeSeniorWork(m);
     }
   }
 
-  updateDocumentStamps(m, cfg, presses) {
-    for (let i = 0; i < presses; i++) {
-      m.lastPress = m.elapsed;
-      m.stamps++;
-      this.game.emit('documentStamp');
-      if (m.stamps === m.stampTargets[m.value]) {
-        this.stopSeniorWork(m, randomTime(cfg.fileHold));
-        return;
-      }
+  updateFileSorting(m, cfg, input) {
+    const dx = input.dx ?? 0;
+    if (Math.abs(dx) <= cfg.neutralThreshold) m.directionArmed = true;
+    else if (m.directionArmed && Math.abs(dx) >= cfg.directionThreshold) {
+      m.selected = clamp(m.selected + Math.sign(dx), 0, FILE_CATEGORIES.length - 1);
+      m.directionArmed = false;
+    }
+    if (!input.workPressed) return;
+    if (m.selected !== m.documents[m.value]) {
+      m.mistakes++;
+      this.showSeniorNotice(m, '分類錯誤，再試一次');
+      return;
+    }
+    m.value++;
+    m.noticeUntil = 0;
+    if (m.value === m.target) {
+      const grade = m.mistakes === 0 && m.elapsed <= cfg.perfectTime ? 'perfect' : 'good';
+      this.game.finishMinigame(m, grade);
     }
   }
 
-  updateSeniorStop(m, cfg, dt, presses) {
-    const type = m.task.type;
+  updateBugStop(m, cfg, dt, presses) {
     // 輸入是在前一張畫面顯示期間收集的，依當時的 STOP／緩衝判定。
-    if (presses > 0 && m.elapsed - dt >= m.graceUntil) {
-      if (type === 'clearBugs') {
-        if (!m.stopMistake) {
-          m.stopMistake = true;
-          m.mistakes++;
-          m.value += cfg.wrongProgramBugs;
-          this.showSeniorNotice(m, `誤刪 +BUG ×${cfg.wrongProgramBugs}`);
-        }
-      } else if (type === 'reviseAgain') {
-        m.mistakes += presses;
-        m.value = Math.max(0, m.value - presses * cfg.wrongReviewProgress);
-        this.showSeniorNotice(m, `確認中勿按 −${presses * cfg.wrongReviewProgress}%`);
-      } else {
-        m.mistakes++;
-        m.stamps = 0;
-        m.stopUntil = 0;
-        this.showSeniorNotice(m, '蓋太多！這份重來');
-        return;
-      }
+    if (presses > 0 && m.elapsed - dt >= m.graceUntil && !m.stopMistake) {
+      m.stopMistake = true;
+      m.mistakes++;
+      m.value += cfg.wrongProgramBugs;
+      this.showSeniorNotice(m, `誤刪 +BUG ×${cfg.wrongProgramBugs}`);
     }
     if (m.elapsed < m.stopUntil) return;
 
     m.stopUntil = 0;
     m.goUntil = m.elapsed + SENIOR_MINIGAMES.resumeTime;
-    if (type === 'reviseAgain' && m.reviews === 1 && m.extraReview) {
-      m.reviewAt = m.elapsed + randomTime(cfg.extraReviewGap);
-    } else if (type === 'stampFiles') {
-      m.value++;
-      m.stamps = 0;
-      if (m.value === m.target) this.completeSeniorWork(m);
-    }
   }
 
   updateHeldMinigame(m, cfg, dt, input) {
@@ -334,9 +301,11 @@ export class WorkMinigames {
       return;
     }
     if (!m.charging) return;
-    if (input.workReleased && m.value > 0) {
+    if (input.workReleased && (m.value > 0 || m.task.type === 'expense')) {
       const error = Math.abs(m.value - m.task.target);
       this.game.finishMinigame(m, error === 0 ? 'perfect' : error <= cfg.tolerance ? 'good' : 'miss');
+    } else if (input.work && m.task.type === 'expense') {
+      this.updateExpense(m, cfg, dt);
     } else if (input.work) {
       m.units += dt * cfg.speed * (1 + cfg.stressSpeed * m.difficulty);
       m.value = Math.floor(m.units) * cfg.increment;
@@ -344,6 +313,23 @@ export class WorkMinigames {
       m.charging = false;
       m.units = 0;
       m.value = 0;
+    }
+  }
+
+  updateExpense(m, cfg, dt) {
+    const fullInterval = 1 / (cfg.speed * (1 + cfg.stressSpeed * m.difficulty));
+    let remaining = dt;
+    while (remaining > 0) {
+      const interval = expenseNearTarget(m.value, m.task.target)
+        ? Math.max(fullInterval, cfg.slowStepSeconds) : fullInterval;
+      const toNext = (1 - m.units) * interval;
+      if (remaining < toNext) {
+        m.units += remaining / interval;
+        return;
+      }
+      remaining -= toNext;
+      m.units = 0;
+      m.value += cfg.increment;
     }
   }
 }
