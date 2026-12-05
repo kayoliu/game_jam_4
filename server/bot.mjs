@@ -3,6 +3,7 @@
 // 「簡單」= 反應慢、按計時條手很歪、常挑錯工作、很少甩鍋給真人。
 
 import { Game, COWORKERS, STATIONS, TASK_TYPES, METERS, TUNE } from '../office/src/game.js';
+import { LEGACY_TASK_FOR } from '../office/src/work-minigames.js';
 
 const EASY = {
   think: [0.6, 1.2],     // 每隔幾秒重新決定要做什麼
@@ -40,7 +41,10 @@ export class Bot {
   onMsg(m) {
     const g = this.game;
     if (m.t === 'go' && g.mode === 'slot') g.started = true;
-    if (m.t === 'pass') g.receiveTask(m.task, m.fromName);
+    if (m.t === 'pass' && m.task) {
+      const type = LEGACY_TASK_FOR[m.task.type] ?? m.task.type;
+      if (Object.hasOwn(TASK_TYPES, type)) g.receiveTask({ ...m.task, type }, m.fromName);
+    }
     if (m.t === 'reset') { g.newRun(); this.readySent = false; this.outSent = false; this.target = null; this.flowT = rand(1, 2); }
   }
 

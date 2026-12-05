@@ -45,7 +45,9 @@ const SLOTS = [
 
 export function createTouchControls({ buttons, isPlaying, canTap = () => false, onTap = () => {} }) {
   const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-  if (!isTouch) return { enabled: false, poll: () => ({ dx: 0, dy: 0, held: new Set(), pressed: new Set() }) };
+  if (!isTouch) return { enabled: false, poll: () => ({
+    dx: 0, dy: 0, held: new Set(), pressed: new Set(), pressCount: new Map(), released: new Set(),
+  }) };
 
   document.documentElement.classList.add('touch');
   const style = document.createElement('style');
@@ -102,6 +104,8 @@ export function createTouchControls({ buttons, isPlaying, canTap = () => false, 
   // ---------- 按鈕 ----------
   const held = new Set();
   let pressed = new Set();
+  let pressCount = new Map();
+  let released = new Set();
   const btnEls = buttons.map((b, i) => {
     const el = document.createElement('div');
     const slot = SLOTS[i];
@@ -115,16 +119,24 @@ export function createTouchControls({ buttons, isPlaying, canTap = () => false, 
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       capture(el, e.pointerId);
-      if (!ids.size) { held.add(b.key); pressed.add(b.key); navigator.vibrate?.(8); }
+      if (!ids.size) {
+        held.add(b.key);
+        pressed.add(b.key);
+        pressCount.set(b.key, (pressCount.get(b.key) ?? 0) + 1);
+        navigator.vibrate?.(8);
+      }
       ids.add(e.pointerId);
       el.classList.add('on');
     });
     const up = (e) => {
-      ids.delete(e.pointerId);
-      if (!ids.size) { held.delete(b.key); el.classList.remove('on'); }
+      if (!ids.delete(e.pointerId) || ids.size) return;
+      held.delete(b.key);
+      if (e.type === 'pointerup') released.add(b.key);
+      el.classList.remove('on');
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
     el._release = () => { ids.clear(); held.delete(b.key); el.classList.remove('on'); };
     root.appendChild(el);
     return el;
@@ -145,12 +157,20 @@ export function createTouchControls({ buttons, isPlaying, canTap = () => false, 
     const playing = isPlaying();
     if (playing !== wasPlaying) {
       root.classList.toggle('playing', playing);
-      if (!playing) { endJoy(); btnEls.forEach((el) => el._release()); }
+      if (!playing) {
+        endJoy();
+        btnEls.forEach((el) => el._release());
+        pressed.clear();
+        pressCount.clear();
+        released.clear();
+      }
       wasPlaying = playing;
     }
     root.classList.toggle('tap', !playing && canTap());
-    const out = { dx, dy, held: new Set(held), pressed };
+    const out = { dx, dy, held: new Set(held), pressed, pressCount, released };
     pressed = new Set();
+    pressCount = new Map();
+    released = new Set();
     return out;
   }
 

@@ -2,8 +2,9 @@
 // 場景用方塊拼出的低多邊形辦公室，配置對照 game.js 的 OBSTACLES / STATIONS（1 單位 = 40 像素）。
 // 文字類 UI（HUD、工作單、對話泡泡、計時條）是 DOM，投影到 3D 位置上。
 import * as THREE from 'three';
-import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES, COWORKERS, TRAITS, WORK_MINIGAMES, SENIOR_MINIGAMES, filingOffset } from './practice-game.js';
+import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES, COWORKERS, TRAITS } from './practice-game.js';
 import { sfx } from './sfx.js';
+import { WorkGameView } from './work-game-view.js';
 
 const S = 40;
 const wx = (x) => (x - W / 2) / S;
@@ -571,31 +572,7 @@ export class View3D {
       bg: this.meterEl.querySelector('.m-bg'), zone: this.meterEl.querySelector('.m-zone'),
       perf: this.meterEl.querySelector('.m-perf'), needle: this.meterEl.querySelector('.m-needle'), pips: this.meterEl.querySelector('.m-pips'),
     };
-    this.workGame = $('workGame');
-    this.workGameTitle = $('workGameTitle');
-    this.workTiming = this.workGame.querySelector('.work-timing');
-    this.workNeedle = this.workGame.querySelector('.work-needle');
-    this.workFaces = this.workGame.querySelectorAll('.work-face');
-    this.workZone = this.workGame.querySelector('.work-zone');
-    this.workPerfect = this.workGame.querySelector('.work-perfect');
-    this.workFiles = this.workGame.querySelector('.work-files');
-    this.workSheet = this.workGame.querySelector('.work-loose-sheet');
-    this.staffWork = this.workGame.querySelector('.staff-work');
-    this.staffInstruction = this.staffWork.querySelector('.staff-instruction');
-    this.staffReport = $('staffReport');
-    this.reportProgress = $('reportProgress');
-    this.reportHeat = $('reportHeat');
-    this.staffCounter = $('staffCounter');
-    this.staffTarget = $('staffTarget');
-    this.staffPapers = $('staffPapers');
-    this.staffValue = $('staffValue');
-    this.seniorWork = this.workGame.querySelector('.senior-work');
-    this.seniorValue = $('seniorValue');
-    this.seniorTime = $('seniorTime');
-    this.seniorProgress = $('seniorProgress');
-    this.seniorIcons = $('seniorIcons');
-    this.seniorNotice = $('seniorNotice');
-    this.workGrade = $('workGrade');
+    this.workGames = new WorkGameView(this, this.stage);
     this.holdEl = el('', '<div></div>');
     this.holdEl.id = 'hold';
     this.qHint = el('', 'Q 換一份');
@@ -638,7 +615,7 @@ export class View3D {
 
   // ---------- 上班前 / 下班選升級 / 輸了 ----------
   setOverlay(title, lines, top = 230, lineHeight = 40) {
-    this.workFeedback = null;
+    this.workGames.reset();
     this.overlay.style.display = 'block';
     this.bannerLife = 0;
     this.bannerEl.style.opacity = 0;
@@ -748,9 +725,8 @@ export class View3D {
   hideOverlay() { this.overlay.style.display = 'none'; this.cardsEl.innerHTML = ''; }
 
   clearPracticeDisplay() {
-    this.workFeedback = null;
+    this.workGames.reset();
     this.hitstop = 0;
-    this.workGame.hidden = this.workGrade.hidden = true;
     this.ticketsEl.replaceChildren();
     this.tickets.clear();
   }
@@ -806,7 +782,7 @@ export class View3D {
         case 'documentStamp': sfx.stamp(); break;
         case 'hit': {
           const s = this.game.stations[e.station];
-          if (e.minigame) this.workFeedback = { ...e, age: 0 };
+          this.workGames.noteHit(e);
           if (e.grade === 'perfect') {
             sfx.perfect();
             if (!e.minigame) this.floatAt(this.pHead(P, 0.9), 'PERFECT!', 0xffd54f);
@@ -826,9 +802,9 @@ export class View3D {
           sfx.done(e.mult);
           this.burst(this.pHead(P, -1), 0xffffff, 16, 7);
           this.hitstop = 0.08;
-          if (this.workFeedback && this.workFeedback.station === TASK_TYPES[e.task.type].steps[0]) {
+          if (this.workGames.feedback && this.workGames.feedback.station === TASK_TYPES[e.task.type].steps[0]) {
             const ticket = this.tickets.get(e.task.id);
-            if (ticket && this.workFeedback.minigame === e.task.type) ticket.prog.style.width = '156px';
+            if (ticket && this.workGames.feedback.minigame === e.task.type) ticket.prog.style.width = '156px';
           }
           if (e.pay > 0) this.floatAt(this.pHead(P, 1.4), `+$${e.pay}${e.mult > 1 ? ` (×${e.mult})` : ''}  壓力↓`, 0x9ccc65);
           else this.floatAt(this.pHead(P, 1.4), '😴 太閒了，沒有獎勵', 0x90caf9);
@@ -943,137 +919,6 @@ export class View3D {
   }
 
   // ---------- 工作單 ----------
-  drawStaffWork(m) {
-    const type = m.task.type;
-    const report = type === 'documentReport';
-    this.staffReport.hidden = !report;
-    this.staffCounter.hidden = report;
-    this.staffInstruction.textContent = !m.ready ? '放開工作鍵後再長按'
-      : report ? '長按製作，放開散熱' : '長按增加，放開確認';
-    if (report) {
-      this.reportProgress.style.width = `${m.progress * 100}%`;
-      this.reportHeat.style.width = `${m.heat * 100}%`;
-      this.reportHeat.style.background = `hsl(${115 * (1 - m.heat)} 78% 56%)`;
-      this.reportHeat.parentElement.classList.toggle('overheat', m.heat >= WORK_MINIGAMES.documentReport.warningHeat);
-    } else {
-      const printing = type === 'printData';
-      this.staffPapers.hidden = !printing;
-      this.staffTarget.textContent = printing ? `目標 ${m.task.target} 張` : `目標 $${m.task.target}`;
-      this.staffValue.textContent = printing ? `${m.value}/${m.task.target}` : `$${m.value}`;
-      if (printing) {
-        const rows = WORK_MINIGAMES.printData.targetRange[1];
-        this.staffPapers.textContent = '▤'.repeat(Math.min(m.value, rows)) + (m.value > rows ? '…' : '');
-      }
-    }
-  }
-
-  drawSeniorWork(m) {
-    const type = m.task.type;
-    const isRevision = type === 'reviseAgain';
-    const isBugs = type === 'clearBugs';
-    const stopped = m.stopUntil > 0;
-    const notice = m.elapsed < m.noticeUntil ? m.notice : '';
-    const recentPress = m.elapsed - m.lastPress < SENIOR_MINIGAMES.tapFeedbackTime;
-    const limit = SENIOR_MINIGAMES.iconLimit;
-    const stopLabel = isBugs ? '正常程式' : isRevision ? '老闆確認中' : 'OK，等下一份';
-    const goLabel = isBugs ? '連打清除 BUG' : isRevision ? '繼續修改' : '按指定次數蓋章';
-    this.workGame.classList.toggle('senior-alert', !!notice);
-    this.seniorNotice.classList.toggle('is-stop', stopped);
-    this.seniorNotice.classList.toggle('is-alert', !!notice);
-    this.seniorNotice.textContent = stopped ? `STOP｜${notice || stopLabel}`
-      : notice || (isRevision && m.elapsed >= m.goUntil ? '修改中' : `GO｜${goLabel}`);
-    this.seniorTime.textContent = `${(Math.ceil((SENIOR_MINIGAMES.duration - m.elapsed) * 10) / 10).toFixed(1)} 秒`;
-    this.seniorProgress.hidden = !isRevision;
-    this.seniorIcons.hidden = isRevision;
-    if (isRevision) {
-      this.seniorValue.textContent = `${Math.floor(m.value)}%`;
-      const bar = this.seniorProgress.firstElementChild;
-      bar.style.width = `${m.value}%`;
-      bar.classList.toggle('receding', !!notice);
-      bar.classList.toggle('reviewing', stopped && !notice);
-    } else if (isBugs) {
-      this.seniorValue.textContent = `剩餘 ${m.value} 隻`;
-      const icons = stopped
-        ? '<span class="senior-target senior-program">💾 正常程式</span>'
-        : '<span class="senior-target senior-bug">🐛 BUG</span>' + '🐛'.repeat(Math.min(limit - 1, m.value - 1));
-      if (this.seniorIcons.innerHTML !== icons) this.seniorIcons.innerHTML = icons;
-    } else {
-      this.seniorValue.textContent = `文件 ${m.value}/${m.target}`;
-      const status = stopped ? '<span>OK</span>' : '📄';
-      const icons = `<span class="senior-file${recentPress ? ' fresh' : ''}">${status}</span>`
-        + `<span>蓋章 ${m.stamps}/${m.stampTargets[m.value]} 次</span>`;
-      if (this.seniorIcons.innerHTML !== icons) this.seniorIcons.innerHTML = icons;
-    }
-  }
-
-  drawWorkGame(dt, head) {
-    const m = this.game.minigame;
-    const feedback = this.workFeedback;
-    if (feedback) {
-      feedback.age += dt;
-      if (feedback.age >= 0.9) this.workFeedback = null;
-    }
-    const result = m ? null : this.workFeedback;
-    const filingResult = result?.minigame === 'filing' ? result : null;
-    const showBoard = m || filingResult;
-    const showGrade = result && (!filingResult || filingResult.age >= 0.26);
-    this.workGame.hidden = !showBoard;
-    this.workGrade.hidden = !showGrade;
-    if (!m && !result) return;
-
-    const [x, y] = this.project(head);
-    const filing = m?.task.type === 'filing' || !!filingResult;
-    const staff = !!(m && WORK_MINIGAMES[m.task.type].hold);
-    const senior = !!(m && WORK_MINIGAMES[m.task.type].mash);
-    const tall = filing || staff || senior;
-    const cardBottom = Math.min(410, 66 + Math.ceil(this.game.tasks.length / 7) * 86);
-    const left = Math.max(132, Math.min(W - 132, x));
-    const top = Math.max(cardBottom + (filing ? 34 : 8), Math.min(H - (tall ? 296 : 242), y - (tall ? 138 : 94)));
-    const position = (el, offset = 0) => {
-      el.style.transform = `translate(${left}px, ${top + offset}px) translateX(-50%)`;
-    };
-    if (showBoard) {
-      const type = m?.task.type ?? filingResult.minigame;
-      const task = TASK_TYPES[type];
-      const filing = type === 'filing';
-      this.workGame.className = `wui work-${type}`;
-      this.workGameTitle.textContent = `${task.icon} ${task.name}`;
-      this.workTiming.hidden = filing || staff || senior;
-      this.workFiles.hidden = !filing;
-      this.staffWork.hidden = !staff;
-      this.seniorWork.hidden = !senior;
-      if (senior) {
-        this.drawSeniorWork(m);
-      } else if (staff) {
-        this.drawStaffWork(m);
-      } else if (filing) {
-        const fall = filingResult ? Math.min(1, filingResult.age / 0.26) : 0;
-        const align = filingResult && filingResult.grade !== 'miss' ? Math.max(0, 1 - (filingResult.age - 0.26) / 0.12) : 1;
-        const offset = filingOffset(m?.pos ?? filingResult.pos) * Math.min(1, align);
-        this.workSheet.style.setProperty('--paper-offset', `${offset * 100}%`);
-        this.workSheet.style.setProperty('--paper-fall', `${47 * fall ** 2}px`);
-      } else {
-        const phone = type === 'client';
-        for (const face of this.workFaces) face.hidden = phone;
-        this.workZone.hidden = this.workPerfect.hidden = !phone;
-        if (phone) {
-          const { z0, z1, p0, p1 } = this.game.minigameZones(m);
-          this.workZone.style.left = `${z0 * 100}%`;
-          this.workZone.style.width = `${(z1 - z0) * 100}%`;
-          this.workPerfect.style.left = `${p0 * 100}%`;
-          this.workPerfect.style.width = `${(p1 - p0) * 100}%`;
-        }
-        this.workNeedle.style.left = `${m.pos * 100}%`;
-      }
-      position(this.workGame);
-    }
-    if (showGrade) {
-      this.workGrade.textContent = result.reason === 'overheat' ? 'MISS 過熱' : result.grade.toUpperCase();
-      this.workGrade.style.color = { perfect: '#ffd54f', good: '#97e88b', miss: '#ff6868' }[result.grade];
-      position(this.workGrade, filingResult ? -30 : 12);
-    }
-  }
-
   makeTicket(task) {
     const def = TASK_TYPES[task.type];
     const u = URGENCY[task.urgency];
@@ -1300,7 +1145,7 @@ export class View3D {
 
     // ----- 投影到 3D 的 DOM -----
     const head = this.pHead(P, 0.25);
-    this.drawWorkGame(dt, head);
+    this.workGames.drawWorkGame(dt, head);
     const m = g.meter;
     this.meterEl.style.display = m ? 'block' : 'none';
     if (m) {

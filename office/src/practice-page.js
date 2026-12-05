@@ -29,81 +29,6 @@ export function mountPracticePage() {
     #meter .m-pips { display: flex; gap: 6px; justify-content: center; margin-top: 8px; }
     #meter .m-pips span { width: 12px; height: 12px; border-radius: 50%; background: #111; border: 2px solid #fff; }
     #meter .m-pips span.on { background: #4fc3f7; }
-    #workGameUi { z-index: 1; }
-    #workGame {
-      width: 240px; min-height: 74px; box-sizing: border-box; padding: 8px 12px;
-      background: #171923; border: 3px solid #090a0e; box-shadow: 3px 3px #0008;
-      text-align: center; font-size: 22px; line-height: 24px;
-    }
-    #workGame[hidden], #workGame [hidden], #workGrade[hidden] { display: none; }
-    .work-timing { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-    .work-track { flex: 1; position: relative; height: 22px; background: #333640; border: 2px solid #090a0e; }
-    .work-email .work-track { background: linear-gradient(90deg, #dc3a3c 0%, #ffcf42 55%, #51c866 100%); }
-    .work-zone, .work-perfect { position: absolute; top: 0; bottom: 0; }
-    .work-zone { background: #4caf56; }
-    .work-perfect { background: #ffda46; }
-    .work-needle {
-      position: absolute; top: -5px; bottom: -5px; width: 5px; background: #fff;
-      outline: 2px solid #111; transform: translateX(-50%);
-    }
-    .work-files {
-      --sheet-width: 60px; --stack-top: 52px;
-      position: relative; height: 76px; margin-top: 5px; overflow: hidden;
-    }
-    .work-files::before {
-      content: ''; position: absolute; top: 22px; left: 50%;
-      width: var(--sheet-width); height: calc(var(--stack-top) - 22px);
-      box-sizing: border-box; transform: translateX(-50%);
-      border-inline: 3px dashed #9ada91; pointer-events: none;
-    }
-    .work-sheet {
-      position: absolute; left: 50%; width: var(--sheet-width); height: 22px; box-sizing: border-box;
-      border: 2px solid #564737; background: repeating-linear-gradient(#f8edd2 0 5px, #c2b290 5px 7px);
-      box-shadow: 2px 2px #0008;
-    }
-    .work-stack { top: var(--stack-top); transform: translateX(-50%); box-shadow: 0 4px #b4a183, 0 7px #564737; }
-    .work-loose-sheet { top: 0; transform: translate(calc(-50% + var(--paper-offset, 0%)), var(--paper-fall, 0px)); }
-    .staff-work { margin-top: 4px; }
-    .staff-meter { display: grid; grid-template-columns: 28px 1fr; gap: 6px; align-items: center; font-size: 19px; }
-    .staff-meter-track { height: 13px; border: 2px solid #090a0e; background: #333640; }
-    .staff-meter-track > div { width: 0; height: 100%; background: #61c873; }
-    .staff-meter-track.overheat { outline: 2px solid #ff574f; animation: heat-alert 0.45s steps(2, end) infinite; }
-    @keyframes heat-alert { 50% { outline-color: transparent; } }
-    @media (prefers-reduced-motion: reduce) { .staff-meter-track.overheat { animation: none; } }
-    .staff-instruction { font-size: 16px; line-height: 20px; color: #fbe2a1; }
-    #staffTarget { font-size: 18px; line-height: 22px; }
-    #staffPapers { min-height: 22px; line-height: 22px; font-size: 18px; color: #f8e7b6; }
-    #staffValue { font-variant-numeric: tabular-nums; }
-    .work-expense #staffValue {
-      margin: 2px 10px; padding: 2px 6px; border: 2px solid #57695d;
-      background: #101f18; color: #a8f0b1; font-family: monospace; letter-spacing: 0.12em;
-    }
-    .senior-work { margin-top: 5px; }
-    .senior-status { display: flex; justify-content: space-between; font-size: 19px; font-variant-numeric: tabular-nums; }
-    .senior-progress { margin-top: 4px; }
-    .senior-progress > div.receding { background: #f06a64; }
-    .senior-progress > div.reviewing { background: #e9ba43; }
-    .senior-icons { height: 27px; display: flex; gap: 7px; justify-content: center; align-items: center; }
-    #workGame .senior-icons[hidden] { display: none; }
-    .senior-target { padding: 0 5px; border: 1px solid currentColor; font-size: 17px; }
-    .senior-bug { color: #ffb0a6; }
-    .senior-program { color: #9cdcff; }
-    .senior-file {
-      display: inline-grid; place-items: center; width: 28px; height: 22px;
-      background: #ebe3cc; border: 2px solid #84795d; color: #247037; font-size: 13px; line-height: 1;
-    }
-    .senior-file span { border: 1px solid currentColor; padding: 1px; transform: rotate(-10deg); }
-    .senior-file.fresh { transform: scale(1.15); }
-    .senior-notice { min-height: 20px; font-size: 18px; line-height: 20px; color: #b7edac; }
-    .senior-notice.is-stop { color: #ffdc77; font-weight: 800; }
-    .senior-notice.is-alert { color: #ff9e97; }
-    #workGame.senior-alert { border-color: #d75850; animation: senior-alert 0.35s steps(2, end); }
-    @keyframes senior-alert { 50% { border-color: #ffd1cb; } }
-    @media (prefers-reduced-motion: reduce) {
-      .senior-file.fresh { transform: none; }
-      #workGame.senior-alert { animation: none; }
-    }
-    #workGrade { width: 160px; text-align: center; font-size: 30px; }
     #overlay { z-index: 2; }
     #touchControls { display: none; z-index: 3; }
     @media (any-pointer: coarse) {
@@ -207,42 +132,6 @@ export function mountPracticePage() {
   <div id="gameViewport">
   <div id="stage">
     <div id="worldUi" class="layer"></div>
-    <div id="workGameUi" class="layer">
-      <div id="workGame" class="wui" hidden>
-        <div id="workGameTitle"></div>
-        <div class="work-timing">
-          <span class="work-face" aria-label="生氣">😠</span>
-          <div class="work-track">
-            <div class="work-zone" hidden></div><div class="work-perfect" hidden></div>
-            <div class="work-needle"></div>
-          </div>
-          <span class="work-face" aria-label="開心">😊</span>
-        </div>
-        <div class="work-files" hidden aria-hidden="true">
-          <div class="work-sheet work-stack"></div>
-          <div class="work-sheet work-loose-sheet"></div>
-        </div>
-        <div class="staff-work" hidden>
-          <div id="staffReport" hidden>
-            <div class="staff-meter"><span aria-label="報告進度">📄</span><div class="staff-meter-track"><div id="reportProgress"></div></div></div>
-            <div class="staff-meter"><span aria-label="電腦溫度">🌡️</span><div class="staff-meter-track"><div id="reportHeat"></div></div></div>
-          </div>
-          <div id="staffCounter" hidden>
-            <div id="staffTarget"></div>
-            <div id="staffPapers" aria-hidden="true"></div>
-            <div id="staffValue"></div>
-          </div>
-          <div class="staff-instruction"></div>
-        </div>
-        <div class="senior-work" hidden>
-          <div class="senior-status"><span id="seniorValue"></span><span id="seniorTime"></span></div>
-          <div id="seniorProgress" class="staff-meter-track senior-progress" hidden><div></div></div>
-          <div id="seniorIcons" class="senior-icons" hidden></div>
-          <div id="seniorNotice" class="senior-notice"></div>
-        </div>
-      </div>
-      <div id="workGrade" class="wui float" aria-live="polite" hidden></div>
-    </div>
     <div class="layer">
       <div id="redV" class="vignette"></div>
       <div id="darkV" class="vignette"></div>

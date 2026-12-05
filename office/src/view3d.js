@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, COWORKERS, DAY_NAMES } from './game3d.js';
 import { RANKS, DAY_BUFFS, WEEK_BUFFS, CARDS, CARD_TIERS, effectText } from './progress3d.js';
 import { sfx } from './sfx.js';
+import { WorkGameView } from './work-game-view.js';
 import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance } from './models.js';
 
 const S = 40;
@@ -864,6 +865,7 @@ export class View3D {
 
   // ---------- DOM ----------
   bindDom() {
+    this.workGames = new WorkGameView(this, this.stage);
     const $ = (id) => document.getElementById(id);
     this.ui = $('worldUi');
     const el = (cls, html = '') => {
@@ -938,6 +940,7 @@ export class View3D {
 
   // 依照遊戲階段換畫面
   showStage() {
+    if (this.game.mode !== 'play') this.workGames.reset();
     const mode = this.game.mode;
     this.shownMode = mode;
     this.slotAnim = null;
@@ -981,10 +984,10 @@ export class View3D {
   // 說明畫面：只有整輪開始時出現
   showIntro() {
     this.setOverlay('社畜的一天', [
-      '方向鍵 / WASD 移動　在工作站上看準時機按 空白鍵：綠區 = 1 下，金區 PERFECT = 2 下　Q 換一份做',
+      '方向鍵 / WASD 移動　到工作站按 Enter 或空白鍵開始，再依頭頂提示操作　Q 換一份做',
       '老闆會一波波丟工作：手上越多，壓力漲越快；壓力越高，每 3 秒扣的體力越多。體力 0 → 送醫院',
       '完成工作 → KPI ↑、壓力 ↓。時限內連續完成 = 連擊，KPI 和減壓都會加倍',
-      '💻 寫程式　📄 報告 = 電腦 › 印表機 › 老闆　📞 電話　⚠ 任務欄一旦全空，老闆會馬上加碼',
+      '試用期從 Email、整理資料和聯絡客戶開始，升職會解鎖新工作卡。清空任務欄後，老闆會加碼',
       '🙋 站到同事旁邊按空白鍵甩鍋（沒有 KPI）',
       '💧 摸魚：按住空白鍵慢慢回體力　☕ 咖啡：按住空白鍵喝一杯，立刻回體力（喝完要等一下）　被老闆看到會加壓力',
       'KPI 跨關卡累積，達標就升職　每天上班前拉霸、下班抽卡，週五下班再拉一次永久加成',
@@ -1284,13 +1287,15 @@ export class View3D {
     const P = this.player;
     for (const e of events) {
       switch (e.type) {
+        case 'documentStamp': sfx.stamp(); break;
         case 'hit': {
+          this.workGames.noteHit(e);
           const s = STATIONS[e.station];
           P.squashT = e.grade === 'miss' ? 0 : 0.12;
           if (e.grade === 'miss') this.setExpr(P, 'panic', 0.5);
           if (e.grade === 'perfect') {
             sfx.perfect();
-            this.floatAt(this.pHead(P, 0.9), 'PERFECT!', 0xffd54f);
+            if (!e.minigame) this.floatAt(this.pHead(P, 0.9), 'PERFECT!', 0xffd54f);
             this.burst(this.pHead(P, 0.2), 0xffd54f, 8, 4);
             this.hitstop = 0.05;
           } else if (e.grade === 'good') {
@@ -1298,7 +1303,7 @@ export class View3D {
             this.burst(this.pHead(P, 0.2), s.color, 4, 3);
           } else {
             sfx.miss();
-            this.floatAt(this.pHead(P, 0.9), 'MISS', 0xef5350);
+            if (!e.minigame) this.floatAt(this.pHead(P, 0.9), 'MISS', 0xef5350);
             this.shake = Math.max(this.shake, 0.1);
           }
           break;
@@ -1767,6 +1772,7 @@ export class View3D {
 
     // ----- 投影到 3D 的 DOM -----
     const head = this.pHead(P, 0.25);
+    this.workGames.drawWorkGame(dt, head);
     const m = g.meter;
     this.meterEl.style.display = m ? 'block' : 'none';
     if (m) {
@@ -1791,7 +1797,7 @@ export class View3D {
       bar.style.background = working === 'coffee' ? '#ffcc80' : '#90caf9';
       this.place(this.holdEl, head);
     }
-    const showQ = !!here && g.candidatesAt(here).length > 1;
+    const showQ = !!here && !g.minigame && g.candidatesAt(here).length > 1;
     this.qHint.style.display = showQ ? 'block' : 'none';
     if (showQ) this.place(this.qHint, head, -50, -100, m ? -62 : -22);
 

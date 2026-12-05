@@ -67,8 +67,11 @@ if (net) {
 }
 
 const keys = new Set();
-let workPressed = false;
-const WORK_KEYS = ['Space', 'KeyE', 'KeyJ'];
+let workPressCount = 0;
+let workReleased = false;
+let touchWorkHeld = false;
+const WORK_KEYS = ['Enter', 'NumpadEnter', 'Space', 'KeyE', 'KeyJ'];
+const keyboardWorkHeld = () => WORK_KEYS.some((k) => keys.has(k));
 
 // 非上班畫面的空白鍵：說明 → 地圖 → 拉霸 → 拉下去 → 看結果 → 上班；輸了 → 重來
 function onSpace() {
@@ -92,13 +95,15 @@ view.onChoose = (i) => { unlockAudio(); game.chooseCard(i); };
 
 window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('.lil-gui')) return; // 在調參面板裡打字，不要動到遊戲
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'F1', 'F3', 'F4'].includes(e.code)) e.preventDefault();
+  if ((game.mode === 'play' && WORK_KEYS.includes(e.code))
+      || ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'F1', 'F3', 'F4'].includes(e.code)) e.preventDefault();
   unlockAudio();
   if (e.repeat) return;
   if (menu.isOpen) { // 開頭視窗：只有房間裡的 B / N 加減 AI
     if (menu.screen === 'room' && (e.code === 'KeyB' || e.code === 'KeyN')) net.send(e.code === 'KeyB' ? 'addBot' : 'removeBot');
     return;
   }
+  const workWasHeld = keyboardWorkHeld() || touchWorkHeld;
   keys.add(e.code);
   if (e.code === 'KeyC') view.toggleCamera();
   if (e.code === 'KeyP') view.togglePixel();
@@ -116,10 +121,18 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'F2') view.debug = !view.debug;
   if (e.code === 'KeyQ' || e.code === 'Tab') game.cycleFocus();
-  if (WORK_KEYS.includes(e.code)) workPressed = true;
+  if (WORK_KEYS.includes(e.code) && !workWasHeld) workPressCount++;
 });
-window.addEventListener('keyup', (e) => keys.delete(e.code));
-window.addEventListener('blur', () => keys.clear());
+window.addEventListener('keyup', (e) => {
+  if (keys.delete(e.code) && WORK_KEYS.includes(e.code) && !keyboardWorkHeld() && !touchWorkHeld) {
+    workReleased = true;
+  }
+});
+window.addEventListener('blur', () => {
+  keys.clear();
+  workPressCount = 0;
+  workReleased = false;
+});
 
 const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換一份' }, { key: 'cam', label: '鏡頭' }]; // 3D 規則沒有當面推掉
 // 手機觸控：左半邊虛擬搖桿，右下按鈕；說明 / 地圖 / 拉霸 / 送醫院 點一下畫面 = 空白鍵；抽卡直接點卡片
@@ -131,9 +144,13 @@ const touch = createTouchControls({
 });
 function readTouch() {
   const tc = touch.poll();
+  touchWorkHeld = tc.held.has('work');
   if (tc.pressed.size) unlockAudio();
   if (game.mode === 'play') {
-    if (tc.pressed.has('work')) workPressed = true;
+    if (!keyboardWorkHeld()) {
+      workPressCount += tc.pressCount.get('work') ?? 0;
+      workReleased ||= tc.released.has('work') && !touchWorkHeld;
+    }
     if (tc.pressed.has('cycle')) game.cycleFocus();
   }
   if (tc.pressed.has('cam')) view.toggleCamera();
@@ -148,11 +165,12 @@ function frame(now) {
   const clamp1 = (v) => Math.max(-1, Math.min(1, v));
   const dx = clamp1((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + tc.dx);
   const dy = clamp1((keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + tc.dy);
-  const work = WORK_KEYS.some((k) => keys.has(k)) || tc.held.has('work');
+  const work = keyboardWorkHeld() || tc.held.has('work');
   if (view.hitstop > 0) view.hitstop -= dt;
   else {
-    game.update(dt, { dx, dy, work, workPressed });
-    workPressed = false;
+    game.update(dt, { dx, dy, work, workPressed: workPressCount > 0, workPressCount, workReleased });
+    workPressCount = 0;
+    workReleased = false;
   }
   const events = game.drainEvents();
   if (net) {

@@ -4,6 +4,8 @@
 // 一天的流程：地圖（星期）→ 拉霸（當天加成）→ 上班 → 下班結算 + 抽卡 →（週五再拉一次永久加成）→ 下一天
 // 影響值：體力、壓力、單項任務時限、KPI。體力歸零 = 送醫院（整輪重來）。
 import { RANKS, DAY_BUFFS, WEEK_BUFFS, CARDS, CARD_TIERS, computeMods } from './progress3d.js';
+import { MINIGAME_TASKS, LEGACY_TASK_FOR, OFFICE_TASK_TYPES, SENIOR_MINIGAMES,
+  WORK_MINIGAMES, WorkMinigames, availableWorkTasks, workTarget } from './work-minigames.js';
 
 export const W = 1376;
 export const H = 768;
@@ -25,8 +27,10 @@ export const TUNE = {
   stressCaught: 8,          // 摸魚 / 甩鍋被老闆看到
   missLock: 0.3,            // 按歪後鎖住的秒數（防亂按）
   // 完成任務：加 KPI、減壓力（都會乘上連擊倍率）
-  kpiDone: { code: 10, report: 20, call: 6 },
-  stressDone: { code: 10, report: 16, call: 7 },
+  kpiDone: { code: 10, report: 20, call: 6, email: 10, filing: 20, client: 6,
+    documentReport: 20, printData: 10, expense: 10, clearBugs: 10, reviseAgain: 20, stampFiles: 20 },
+  stressDone: { code: 10, report: 16, call: 7, email: 10, filing: 16, client: 7,
+    documentReport: 16, printData: 10, expense: 10, clearBugs: 10, reviseAgain: 16, stampFiles: 16 },
   // 連擊：每份都在時限內完成就一直接下去，有任務逾期就斷
   comboTiers: [[10, 2.5], [6, 2], [3, 1.5]], // [連擊數, 倍率]
   // 回體力（茶水間）
@@ -77,7 +81,8 @@ const LINES_RETURN = ['這些還你！', '我不是你的垃圾桶', '自己的�
 const LINES_MESS = ['這都燒起來了吧？！', '為什麼是我背鍋…', '你是不是故意的', '我記住了喔'];
 
 export const STATIONS = {
-  pc:      { name: '你的電腦', icon: '💻', x: 385,  y: 312, r: 50, color: 0x4fc3f7 },
+  pc:      { name: '你的電腦', icon: '✉️', x: 385,  y: 312, r: 50, color: 0x4fc3f7 },
+  cabinet: { name: '檔案櫃', icon: '📁', x: 790, y: 240, r: 35, color: 0xffca72 },
   printer: { name: '印表機',   icon: '🖨️', x: 290,  y: 570, r: 55, color: 0xffb74d },
   phone:   { name: '電話',     icon: '📞', x: 955,  y: 615, r: 55, color: 0x81c784 },
   boss:    { name: '交給老闆', icon: '🚪', x: 985,  y: 300, r: 50, color: 0xe57373 },
@@ -98,6 +103,7 @@ export const TASK_TYPES = {
   code:   { name: '寫程式', icon: '💻', steps: ['pc'],                    hits: [4],       deadline: 30 },
   report: { name: '做報告', icon: '📄', steps: ['pc', 'printer', 'boss'], hits: [2, 2, 1], deadline: 40 },
   call:   { name: '回電話', icon: '📞', steps: ['phone'],                 hits: [3],       deadline: 15 },
+  ...MINIGAME_TASKS,
 };
 
 // 緊急層級：越急時限越短，但 KPI、降壓力、逾期懲罰都越大
@@ -146,6 +152,7 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 export class Game {
   constructor() {
+    this.workGames = new WorkMinigames(this);
     this.remoteSeats = {};      // 多人：同事位置 id → { id, name, out }（其他玩家坐在這個位置）
     this.newRun();
   }
@@ -176,6 +183,7 @@ export class Game {
   get diffT() { return clamp(this.level / TUNE.diffDays, 0, 1); }
   get rankName() { return RANKS[this.rank].name; }
   get nextRank() { return RANKS[this.rank + 1] ?? null; }
+  get availableTasks() { return availableWorkTasks(this.rank); }
 
   // 重置當天狀態（KPI、職級、永久加成保留）
   resetDay() {
@@ -205,6 +213,9 @@ export class Game {
     this.stressClock = 0;
     this.lastDrain = 0;
     this.meter = null;          // 計時條：{ station, taskId, pos, dir, zoneStart, lock }
+    this.minigame = null;
+    this.workRetryLock = 0;
+    this.seniorQuiet = 0;
     this.wave = 0;
     this.refillPending = false;
     this.refills = 0;
@@ -381,6 +392,7 @@ export class Game {
     if (c.length < 2) return;
     const cur = this.focusTask();
     this.focusId = c[(c.indexOf(cur) + 1) % c.length].id;
+    this.minigame = null;
     this.emit('focus');
   }
 
@@ -389,16 +401,19 @@ export class Game {
     const urgency = opts.urgency ?? this.rollUrgency();
     const deadline = def.deadline * URGENCY[urgency].deadline * this.diff.deadline * this.mod.deadline;
     const t = { id: this.nextId++, type, urgency, step: 0, progress: 0, deadline, timeLeft: deadline, wave: opts.wave ?? 0, from: opts.from ?? null };
+    Object.assign(t, workTarget(type));
     this.tasks.push(t);
     this.peakTasks = Math.max(this.peakTasks, this.tasks.length);
     this.emit('taskAdded', { task: t });
     if (this.tasks.length === TUNE.tooMuchAt) this.emit('tooMuch');
+    return t;
   }
 
   removeTask(t) {
     this.tasks.splice(this.tasks.indexOf(t), 1);
     if (this.focusId === t.id) this.focusId = null;
     if (this.meter && this.meter.taskId === t.id) this.meter = null;
+    if (this.minigame?.task === t) this.minigame = null;
   }
 
   blocked(x, y) {
@@ -427,7 +442,7 @@ export class Game {
 
   updateMeter(dt, here) {
     const t = here && METERS[here] ? this.focusTask() : null;
-    if (!t) { this.meter = null; return; }
+    if (!t || WORK_MINIGAMES[t.type]) { this.meter = null; return; }
     let m = this.meter;
     if (!m || m.station !== here || m.taskId !== t.id) {
       m = this.meter = { station: here, taskId: t.id, pos: 0, dir: 1, zoneStart: 0, lock: 0 };
@@ -462,7 +477,23 @@ export class Game {
     this.advance(t, gain);
   }
 
-  advance(t, gain) {
+  finishMinigame(m, grade, reason) {
+    this.minigame = null;
+    if (WORK_MINIGAMES[m.task.type].mash) this.seniorQuiet = SENIOR_MINIGAMES.restartQuiet;
+    this.emit('hit', { grade, station: m.station, minigame: m.task.type, pos: m.pos, reason });
+    if (grade === 'miss') {
+      this.workRetryLock = TUNE.missLock;
+      this.addStress(TUNE.stressMiss);
+      this.breakCombo('miss');
+      return;
+    }
+    if (grade === 'perfect') this.perfects++;
+    const { kpi } = WORK_MINIGAMES;
+    const bonus = kpi.base * (kpi.multiplier[grade] - kpi.multiplier.good);
+    this.advance(m.task, this.needHits(m.task), bonus);
+  }
+
+  advance(t, gain, kpiBonus = 0) {
     const def = TASK_TYPES[t.type];
     t.progress += gain;
     if (t.progress < this.needHits(t)) return;
@@ -480,7 +511,7 @@ export class Game {
     const mult = this.comboMult;
     if (mult > prevMult) this.emit('comboTier', { mult, combo: this.combo });
     const u = URGENCY[t.urgency];
-    const kpi = Math.round(TUNE.kpiDone[t.type] * u.kpi * mult * this.mod.kpi);
+    const kpi = Math.round((TUNE.kpiDone[t.type] + kpiBonus) * u.kpi * mult * this.mod.kpi);
     this.addKpi(kpi);
     this.stress -= TUNE.stressDone[t.type] * u.stress * mult * this.mod.relief;
     this.emit('taskDone', { task: t, kpi, combo: this.combo, mult });
@@ -507,9 +538,10 @@ export class Game {
 
   // 其他玩家甩過來的工作：至少是 ⚡急件，截止時間重算；爛攤子照樣冒煙
   receiveTask(job, fromName) {
-    if (this.mode !== 'play') return false;
-    this.addTask(job.type, { urgency: Math.max(1, job.urgency ?? 0), from: 'remote' });
-    const t = this.tasks[this.tasks.length - 1];
+    if (this.mode !== 'play' || !Object.hasOwn(TASK_TYPES, job?.type)) return false;
+    const type = this.availableTasks.includes(job.type) ? job.type : OFFICE_TASK_TYPES[LEGACY_TASK_FOR[job.type] ?? job.type];
+    const urgency = Number.isInteger(job.urgency) ? clamp(job.urgency, 1, URGENCY.length - 1) : 1;
+    const t = this.addTask(type, { urgency, from: 'remote' });
     t.fromName = fromName;
     t.locked = !!job.locked;
     if (job.mess) { t.mess = true; t.messLeft = TUNE.messTime; t.timeLeft = 0; }
@@ -553,7 +585,7 @@ export class Game {
     c.grudge = 0;
     this.emit('passed', { coworker: c, task: t, mess: !!t.mess, text: '' });
     for (let i = 0; i < TUNE.grudgeReturn; i++) {
-      this.addTask(i === 0 ? t.type : (Math.random() < 0.5 ? 'code' : 'report'), { urgency: 1, from: c.id });
+      this.addTask(i === 0 ? t.type : pick(this.availableTasks), { urgency: 1, from: c.id });
     }
     this.addStress(TUNE.stressCaught);
     this.emit('grudgeBurst', { coworker: c, count: TUNE.grudgeReturn, text: pick(LINES_RETURN) });
@@ -578,11 +610,15 @@ export class Game {
     if (this.stage !== 'play' || this.over) return;
     this.time += dt;
     const p = this.player;
+    this.workRetryLock = Math.max(0, this.workRetryLock - dt);
+    if (this.seniorQuiet > 0) {
+      this.seniorQuiet = input.work || input.workPressed ? SENIOR_MINIGAMES.restartQuiet : Math.max(0, this.seniorQuiet - dt);
+    }
 
     // 移動（體力低時變慢）
     let { dx, dy } = input;
     const len = Math.hypot(dx, dy);
-    p.moving = len > 0 && !input.work;
+    p.moving = len > 0 && !input.work && !input.workPressed && !this.minigame;
     if (p.moving) {
       const speed = (this.staminaRatio < 0.25 ? 210 : 300) * this.mod.speed;
       dx = (dx / len) * speed * dt; dy = (dy / len) * speed * dt;
@@ -596,14 +632,25 @@ export class Game {
     p.working = null;
 
     // 摸魚 / 咖啡：按住；工作：看準時機按
-    if (input.work && (here === 'cooler' || here === 'coffee')) this.doHold(here, dt);
+    if (this.minigame) this.workGames.updateMinigame(dt, input);
+    else if (input.work && (here === 'cooler' || here === 'coffee')) this.doHold(here, dt);
     else if (input.workPressed) {
-      if (this.meter) this.hit();
+      const task = here && here !== 'coworker' ? this.focusTask() : null;
+      const cfg = task && WORK_MINIGAMES[task.type];
+      if (cfg) {
+        if (!this.workRetryLock && !(cfg.mash && this.seniorQuiet > 0) && task.timeLeft > dt) {
+          this.workGames.startMinigame(task, here, input.work);
+          if (cfg.mash && input.workPressCount > 1) {
+            this.workGames.updateMashMinigame(this.minigame, cfg, 0, input.workPressCount - 1);
+          }
+        }
+      } else if (this.meter) this.hit();
       else if (here === 'coworker') this.passTask();
       else if (!here) this.emit('hint', { text: '要站到工作站上' });
       else if (here !== 'cooler' && here !== 'coffee') this.emit('hint', { text: '這裡沒事做' });
     }
-    if (this.meter) p.working = this.meter.station;
+    if (this.minigame) p.working = this.minigame.station;
+    else if (this.meter) p.working = this.meter.station;
     if (p.working !== 'coffee') this.coffeeProgress = 0;
     if (this.coffeeCd > 0) this.coffeeCd -= dt;
 
@@ -632,6 +679,7 @@ export class Game {
         t.messLeft = TUNE.messTime;
         if (this.focusId === t.id) this.focusId = null;
         if (this.meter && this.meter.taskId === t.id) this.meter = null;
+        if (this.minigame?.task === t) this.minigame = null;
         this.emit('messStart', { task: t });
         this.breakCombo('late'); // 沒在時限內完成 → 連擊中斷
       }
@@ -724,7 +772,8 @@ export class Game {
         const refill = this.refillPending;
         const n = this.diff.wave + (refill ? TUNE.refillExtra : 0);
         if (refill) { this.refillPending = false; this.refills++; }
-        for (let i = 0; i < n; i++) this.addTask(Math.random() < 0.5 ? 'code' : 'report', { wave: this.wave });
+        const pool = this.availableTasks.filter((type) => type !== 'client');
+        for (let i = 0; i < n; i++) this.addTask(pick(pool), { wave: this.wave });
         const lines = refill ? LINES_REFILL : this.tooMuch ? LINES_TOO_MUCH : LINES_NORMAL;
         this.emit('bossSay', { text: pick(lines), count: n, wave: this.wave, refill });
         b.state = 'drop';
@@ -745,7 +794,7 @@ export class Game {
   updatePhone(dt) {
     this.phoneTimer -= dt;
     if (this.phoneTimer <= 0) {
-      this.addTask('call');
+      this.addTask('client');
       this.emit('phoneRing');
       this.phoneTimer = this.diff.phone * (0.8 + Math.random() * 0.4);
     }
@@ -778,6 +827,7 @@ export class Game {
   }
 
   end(result) {
+    this.minigame = null;
     this.over = result;
     if (result === 'win') {
       this.history.push({ week: this.week, day: this.day, kpi: this.kpiDay, done: this.doneCount, maxCombo: this.maxCombo, promotions: [...this.promotions] });
