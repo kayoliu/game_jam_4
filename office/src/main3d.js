@@ -1,14 +1,59 @@
 // 3D 版入口：規則在 game3d.js（2D 版仍用 game.js），畫面是 View3D，F1 開調參面板。
-import { Game } from './game3d.js';
+import { Game, COWORKERS } from './game3d.js';
 import { View3D } from './view3d.js';
 import { unlockAudio } from './sfx.js';
 import { createTouchControls } from './touch.js';
+import { netFromUrl } from './net.js';
+import { createMenu } from './menu.js';
 
 const game = new Game();
 const view = new View3D(game);
 view.init(document.getElementById('stage'));
 // 調參面板從 CDN 載入 lil-gui；載不到也不影響遊戲
 import('./tunepanel3d.js').then((m) => m.initTunePanel(game)).catch((err) => console.warn('調參面板載入失敗', err));
+
+// ---------- 多人（網址有 ?room= 才啟用） ----------
+// 其他玩家依座位順序坐進同事的位置（阿明 → 小美 → 小陳），站過去按工作鍵 = 甩鍋給他
+const net = netFromUrl();
+view.net = net;
+view.netWaiting = false;
+
+// 開頭視窗：沒有房號 → 單人 / 多人選單；有房號 → 房間視窗（＋AI / －AI）
+const menu = createMenu(document.getElementById('stage'), {
+  net,
+  onSolo: () => { view.shownMode = null; },
+  onEnter: () => { view.shownMode = null; },
+});
+menu.open(net ? 'room' : 'main');
+
+function syncSeats() {
+  const map = {};
+  net.others.sort((a, b) => a.seat - b.seat).slice(0, COWORKERS.length)
+    .forEach((p, i) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out, bot: p.bot }; });
+  game.setRemoteSeats(map);
+}
+
+function netStatus() {
+  return {
+    stress: Math.round(game.stress), stressMax: 100, stamina: Math.round(game.stamina), staminaMax: game.mod.staminaMax,
+    kpi: game.kpi, rank: game.rankName, tasks: game.tasks.length, mode: game.mode, day: game.dayName, week: game.week,
+  };
+}
+
+if (net) {
+  net.on('change', () => { syncSeats(); view.updateNet(); menu.update(); });
+  // 大家都準備好 → 一起上班
+  net.on('go', () => {
+    if (game.mode !== 'daySlot' || !view.netWaiting) return;
+    view.netWaiting = false;
+    game.continueSlot();
+  });
+  net.on('pass', (m) => game.receiveTask(m.task, m.fromName));
+  // 全員出局 → 整間房從週一重來
+  // 回到房間視窗，可以重新調整 AI
+  net.on('reset', () => { view.netWaiting = false; game.newRun(); view.shownMode = null; menu.open('room'); });
+  setInterval(() => net.send('status', { s: netStatus() }), 1000);
+}
 
 const keys = new Set();
 let workPressed = false;
@@ -23,9 +68,12 @@ function onSpace() {
     case 'weekSlot':
       if (!game.slot) { game.spinSlot(); view.spinSlot(); }
       else if (view.slotSpinning) view.finishSlot();
+      else if (net && game.mode === 'daySlot') { // 多人：按準備，等大家一起上班
+        if (!view.netWaiting && net.connected) { view.netWaiting = true; net.send('ready'); view.updateNet(); }
+      }
       else game.continueSlot();
       break;
-    case 'lose': game.newRun(); break;
+    case 'lose': if (!net) game.newRun(); break; // 多人：出局後觀戰
   }
 }
 view.onSpace = () => { unlockAudio(); onSpace(); };
@@ -36,13 +84,19 @@ window.addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'F1', 'F3', 'F4'].includes(e.code)) e.preventDefault();
   unlockAudio();
   if (e.repeat) return;
+  if (menu.isOpen) { // 開頭視窗：只有房間裡的 B / N 加減 AI
+    if (menu.screen === 'room' && (e.code === 'KeyB' || e.code === 'KeyN')) net.send(e.code === 'KeyB' ? 'addBot' : 'removeBot');
+    return;
+  }
   keys.add(e.code);
   if (e.code === 'KeyC') view.toggleCamera();
   if (e.code === 'KeyP') view.togglePixel();
-  if (e.code === 'KeyR') { game.newRun(); view.shownMode = null; return; } // R 一律從第 1 週週一重來
-  // 測試工具：F3 直接下班，F4 完成手上所有任務
-  if (e.code === 'F3') { e.preventDefault(); game.debugFinishDay(); return; }
-  if (e.code === 'F4') { e.preventDefault(); game.debugCompleteAll(); return; }
+  if (e.code === 'KeyR' && !net) { game.newRun(); view.shownMode = null; return; } // R 一律從第 1 週週一重來；多人不能自己重來
+  // 多人、還沒開始：B 加入 AI 玩家、N 移除
+  if (net && !net.started && (e.code === 'KeyB' || e.code === 'KeyN')) net.send(e.code === 'KeyB' ? 'addBot' : 'removeBot');
+  // 測試工具：F3 直接下班，F4 完成手上所有任務（多人時關掉）
+  if (e.code === 'F3' && !net) { e.preventDefault(); game.debugFinishDay(); return; }
+  if (e.code === 'F4' && !net) { e.preventDefault(); game.debugCompleteAll(); return; }
   if (game.mode !== 'play') {
     if (e.code === 'Space') { onSpace(); keys.delete('Space'); }
     const n = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
@@ -61,7 +115,7 @@ const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換�
 const touch = createTouchControls({
   buttons: BUTTONS,
   isPlaying: () => game.mode === 'play',
-  canTap: () => ['intro', 'map', 'daySlot', 'weekSlot', 'lose'].includes(game.mode),
+  canTap: () => !menu.isOpen && ['intro', 'map', 'daySlot', 'weekSlot', 'lose'].includes(game.mode),
   onTap: () => { unlockAudio(); onSpace(); },
 });
 function readTouch() {
@@ -89,7 +143,14 @@ function frame(now) {
     game.update(dt, { dx, dy, work, workPressed });
     workPressed = false;
   }
-  view.play(game.drainEvents());
+  const events = game.drainEvents();
+  if (net) {
+    for (const e of events) {
+      if (e.type === 'passRemote') net.send('pass', { to: e.to, task: e.job });
+      if (e.type === 'gameOver' && game.over !== 'win') { net.send('out'); net.send('status', { s: netStatus() }); }
+    }
+  }
+  view.play(events);
   // 畫面跟著遊戲階段切換（地圖 / 拉霸 / 上班 / 抽卡 / 送醫院）
   if (game.mode !== view.shownMode) view.showStage();
   view.update(dt);

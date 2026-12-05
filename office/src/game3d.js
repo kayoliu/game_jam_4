@@ -57,6 +57,7 @@ export const TUNE = {
   messTime: 4,              // 逾期的工作冒煙幾秒才算搞砸，這段時間可以甩給同事
   messGrudge: 2,            // 甩爛攤子一次加幾格怨氣
   messCaughtMul: 2,         // 甩爛攤子被老闆抓到，懲罰倍率
+  remotePassCool: 3,        // 多人：甩給玩家後幾秒內不能再甩（避免狂丟）
   // 拉霸 / 抽卡
   slotMatchMul: [1, 1.5, 2.5], // 拉霸 1 / 2 / 3 個相同時的加成倍率
   cardBase: 3,              // 下班抽卡基本選項數
@@ -69,6 +70,7 @@ export const TUNE = {
 export const COWORKERS = [
   { id: 'aming', name: '阿明', x: 200, y: 322, r: 55, shirt: 0x6d8b74, hair: 0x2a1d14 },
   { id: 'mei',   name: '小美', x: 600, y: 322, r: 55, shirt: 0xc77d9b, hair: 0x6b3b22 },
+  { id: 'chen',  name: '小陳', x: 440, y: 586, r: 50, shirt: 0xe8c547, hair: 0x1a1a1a }, // 第 3 個座位：多人最多 4 人
 ];
 const LINES_PASS = ['蛤…好啦', '我也很忙欸', '又是我？', '這次就算了', '你欠我一次'];
 const LINES_RETURN = ['這些還你！', '我不是你的垃圾桶', '自己的工作自己做！', '老闆，這是他的'];
@@ -143,7 +145,10 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 export class Game {
-  constructor() { this.newRun(); }
+  constructor() {
+    this.remoteSeats = {};      // 多人：同事位置 id → { id, name, out }（其他玩家坐在這個位置）
+    this.newRun();
+  }
 
   // ---------- 整輪（局外） ----------
   // 新的一輪：第 1 週週一、試用期、沒有任何加成
@@ -205,7 +210,8 @@ export class Game {
     this.refills = 0;
     this.phoneTimer = TUNE.phoneFirst;
     this.boss = { state: 'inside', x: BOSS_DOOR.x, y: BOSS_DOOR.y, timer: TUNE.bossFirst, wait: 0, warned: false, caughtThisTrip: false, facing: -1 };
-    this.coworkers = COWORKERS.map((c) => ({ ...c, grudge: 0, cool: 0 }));
+    this.coworkers = COWORKERS.map((c) => ({ ...c, grudge: 0, cool: 0, remote: this.remoteSeats[c.id] ?? null }));
+    this.passCool = 0;
     this.events = [];
   }
 
@@ -492,10 +498,32 @@ export class Game {
   }
 
   // ---------- 甩鍋 ----------
+  // ---------- 多人 ----------
+  // 設定哪些同事位置坐的是其他玩家：{ aming: { id, name, out }, ... }
+  setRemoteSeats(map) {
+    this.remoteSeats = map;
+    for (const c of this.coworkers) c.remote = map[c.id] ?? null;
+  }
+
+  // 其他玩家甩過來的工作：至少是 ⚡急件，截止時間重算；爛攤子照樣冒煙
+  receiveTask(job, fromName) {
+    if (this.mode !== 'play') return false;
+    this.addTask(job.type, { urgency: Math.max(1, job.urgency ?? 0), from: 'remote' });
+    const t = this.tasks[this.tasks.length - 1];
+    t.fromName = fromName;
+    t.locked = !!job.locked;
+    if (job.mess) { t.mess = true; t.messLeft = TUNE.messTime; t.timeLeft = 0; }
+    this.emit('received', { task: t, fromName, mess: !!job.mess, locked: t.locked });
+    return true;
+  }
+
   passTask() {
     const c = this.coworkerAt(this.player.x, this.player.y);
     const t = this.focusTask();
     if (!c || !t) { this.emit('hint', { text: '手上沒工作可以丟' }); return; }
+    if (c.remote && c.remote.out) { this.emit('hint', { text: `${c.remote.name} 已經出局了` }); return; }
+    if (c.remote && this.passCool > 0) { this.emit('hint', { text: `甩太快了，${Math.ceil(this.passCool)} 秒後再甩` }); return; }
+    if (t.locked) { this.emit('hint', { text: `這份是 ${t.fromName ?? '別人'} 用甩鍋券丟來的，甩不掉` }); return; }
     this.removeTask(t);
     this.passed++;
 
@@ -505,6 +533,13 @@ export class Game {
       this.tasks.push(t);
       this.addStress(TUNE.stressCaught * mul);
       this.emit('passCaught', { coworker: c, task: t, stress: Math.round(TUNE.stressCaught * mul * this.mod.stressGain) });
+      return;
+    }
+
+    // 甩給其他玩家：沒有怨氣，直接丟到他手上
+    if (c.remote) {
+      this.passCool = TUNE.remotePassCool;
+      this.emit('passRemote', { coworker: c, to: c.remote.id, task: t, job: { type: t.type, urgency: t.urgency, mess: !!t.mess } });
       return;
     }
 
@@ -525,8 +560,9 @@ export class Game {
   }
 
   updateCoworkers(dt) {
+    if (this.passCool > 0) this.passCool -= dt;
     for (const c of this.coworkers) {
-      if (c.grudge <= 0) continue;
+      if (c.remote || c.grudge <= 0) continue; // 其他玩家：他自己的遊戲在跑
       c.cool -= dt;
       if (c.cool <= 0) { c.grudge--; c.cool = TUNE.grudgeCool; }
     }
