@@ -15,7 +15,7 @@ html.touch, html.touch body { overscroll-behavior: none; touch-action: manipulat
   background: rgba(255,255,255,.12); border: 3px solid rgba(255,255,255,.45); display: none; }
 #touch .knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%;
   background: rgba(255,255,255,.55); border: 3px solid rgba(0,0,0,.35); }
-#touch .zone.idle::after { content: '拖曳移動'; position: absolute; left: calc(24px + env(safe-area-inset-left)); bottom: 28px;
+#touch .zone.idle::after { content: '拖曳移動'; position: absolute; left: calc(24px + env(safe-area-inset-left)); bottom: calc(28px + env(safe-area-inset-bottom));
   width: 110px; height: 110px; line-height: 110px; text-align: center; border-radius: 50%; color: rgba(255,255,255,.55);
   font-size: 16px; border: 3px dashed rgba(255,255,255,.3); }
 #touch .btn { position: absolute; display: none; align-items: center; justify-content: center; border-radius: 50%;
@@ -24,7 +24,7 @@ html.touch, html.touch body { overscroll-behavior: none; touch-action: manipulat
 #touch.playing .btn { display: flex; pointer-events: auto; }
 #touch .btn.big { font-size: 24px; background: rgba(67,160,71,.7); }
 #touch .btn.on { transform: scale(.92); background: rgba(255,235,59,.75); color: #222; text-shadow: none; }
-#touch .hint { position: absolute; left: 50%; top: 44px; transform: translateX(-50%); padding: 8px 18px; border-radius: 20px;
+#touch .hint { position: absolute; left: 50%; top: calc(44px + env(safe-area-inset-top)); transform: translateX(-50%); padding: 8px 18px; border-radius: 20px;
   background: rgba(0,0,0,.6); color: #ffeb3b; font-size: 18px; white-space: nowrap; display: none; }
 #touch.tap .hint { display: block; }
 #touch .rotate { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center;
@@ -108,7 +108,7 @@ export function createTouchControls({ buttons, isPlaying, canTap = () => false, 
     el.className = `btn${i === 0 ? ' big' : ''}`;
     el.textContent = b.label;
     Object.assign(el.style, {
-      right: `calc(${slot.r}px + env(safe-area-inset-right))`, bottom: `${slot.b}px`,
+      right: `calc(${slot.r}px + env(safe-area-inset-right))`, bottom: `calc(${slot.b}px + env(safe-area-inset-bottom))`,
       width: `${slot.s}px`, height: `${slot.s}px`,
     });
     const ids = new Set();

@@ -1,0 +1,1438 @@
+// Three.js 3D 畫面：讀 Game 的狀態來畫，events 播成演出。介面和 view.js 相同。
+// 場景用方塊拼出的低多邊形辦公室，配置對照 game.js 的 OBSTACLES / STATIONS（1 單位 = 40 像素）。
+// 文字類 UI（HUD、工作單、對話泡泡、計時條）是 DOM，投影到 3D 位置上。
+import * as THREE from 'three';
+import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES, COWORKERS, TRAITS, WORK_MINIGAMES, SENIOR_MINIGAMES, filingOffset } from './practice-game.js';
+import { sfx } from './sfx.js';
+
+const S = 40;
+const wx = (x) => (x - W / 2) / S;
+const wz = (y) => (y - H / 2) / S;
+const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+const lerp = (a, b, t) => a + (b - a) * t;
+const ROOM = { x0: 62, x1: 1313, y0: 90, y1: 722 };
+const WALL_H = 3.2;
+
+// 工作時面向哪裡（rotation.y，0 = 面向鏡頭 +z）
+const FACE = { pc: Math.PI, boss: Math.PI, coffee: Math.PI, printer: 0, phone: Math.PI / 2, cooler: Math.PI / 2 };
+
+// ---------- 小工具 ----------
+const matCache = new Map();
+function mat(color, opts = {}) {
+  const key = color + JSON.stringify(opts);
+  if (!matCache.has(key)) matCache.set(key, new THREE.MeshLambertMaterial({ color, ...opts }));
+  return matCache.get(key);
+}
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+
+// y 是底部高度
+function box(parent, w, h, d, m, x, y, z, shadow = true) {
+  const mesh = new THREE.Mesh(BOX, typeof m === 'number' ? mat(m) : m);
+  mesh.scale.set(w, h, d);
+  mesh.position.set(x, y + h / 2, z);
+  mesh.castShadow = shadow;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+// 用背景圖像素座標放方塊（x0, y0 = 左上，w, d = 寬深，h = 高度單位）
+function pbox(parent, x0, y0, w, d, h, m, yb = 0, shadow = true) {
+  return box(parent, w / S, h, d / S, m, wx(x0 + w / 2), yb, wz(y0 + d / 2), shadow);
+}
+function cyl(parent, rt, rb, h, m, x, y, z, seg = 12) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), typeof m === 'number' ? mat(m) : m);
+  mesh.position.set(x, y + h / 2, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  return t;
+}
+
+// ---------- 方塊角色 ----------
+function makeChar(pal, big = 1) {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const mats = [];
+  const M = (c) => { const m = new THREE.MeshLambertMaterial({ color: c }); mats.push(m); return m; };
+  const skin = M(pal.skin), shirt = M(pal.shirt), pants = M(pal.pants), shoe = M(pal.shoe), hair = M(pal.hair), tie = M(pal.tie), eye = M(0x1a1a1a);
+  const jacket = pal.jacket ? M(pal.jacket) : null;
+
+  const leg = (sx) => {
+    const g = new THREE.Group();
+    g.position.set(sx * 0.17, 0.75, 0);
+    body.add(g);
+    box(g, 0.27, 0.66, 0.3, pants, 0, -0.66, 0);
+    box(g, 0.29, 0.12, 0.38, shoe, 0, -0.75, 0.04);
+    return g;
+  };
+  const legL = leg(-1), legR = leg(1);
+
+  box(body, 0.72, 0.8, 0.42, jacket ?? shirt, 0, 0.75, 0);
+  if (jacket) box(body, 0.24, 0.62, 0.02, shirt, 0, 0.92, 0.215, false);
+  box(body, 0.08, 0.5, 0.02, tie, 0, 0.98, 0.225, false);
+  box(body, 0.1, 0.08, 0.03, tie, 0, 1.44, 0.225, false);
+
+  const arm = (sx) => {
+    const g = new THREE.Group();
+    g.position.set(sx * 0.47, 1.5, 0);
+    body.add(g);
+    box(g, 0.21, 0.62, 0.25, jacket ?? shirt, 0, -0.62, 0);
+    box(g, 0.19, 0.14, 0.22, skin, 0, -0.76, 0);
+    return g;
+  };
+  const armL = arm(-1), armR = arm(1);
+
+  const head = new THREE.Group();
+  head.position.set(0, 1.55, 0);
+  body.add(head);
+  box(head, 0.82, 0.78, 0.76, skin, 0, 0, 0);
+  box(head, 0.11, 0.14, 0.02, eye, -0.17, 0.32, 0.385, false);
+  box(head, 0.11, 0.14, 0.02, eye, 0.17, 0.32, 0.385, false);
+  if (pal.bald) {
+    box(head, 0.9, 0.3, 0.6, hair, 0, 0.3, -0.12);
+    box(head, 0.3, 0.08, 0.03, hair, 0, 0.17, 0.39, false); // 小鬍子
+  } else {
+    box(head, 0.9, 0.24, 0.84, hair, 0, 0.7, 0);
+    box(head, 0.9, 0.62, 0.16, hair, 0, 0.2, -0.38);
+    box(head, 0.12, 0.45, 0.7, hair, -0.44, 0.35, -0.04);
+    box(head, 0.12, 0.45, 0.7, hair, 0.44, 0.35, -0.04);
+    box(head, 0.32, 0.16, 0.08, hair, -0.22, 0.6, 0.38);
+    box(head, 0.22, 0.2, 0.08, hair, 0.12, 0.56, 0.38);
+    box(head, 0.18, 0.18, 0.18, hair, 0.28, 0.9, -0.1); // 亂翹
+  }
+  root.scale.setScalar(big);
+
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.45, 16), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.25 }));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.015;
+  root.add(shadow);
+  return { root, body, legL, legR, armL, armR, head, mats, height: 2.45 * big, heading: 0, walkT: 0 };
+}
+
+export class View3D {
+  constructor(game) {
+    this.game = game;
+    this.tickets = new Map();
+    this.floats = [];
+    this.particles = [];
+    this.debug = false;
+    this.hitstop = 0;
+    this.shake = 0;
+    this.camMode = 0; // 0 = 全景（微跟隨），1 = 近距離跟隨
+    this.pixel = true;
+  }
+
+  init(stage) {
+    this.stage = stage;
+    const viewport = stage.parentElement;
+    const fit = () => {
+      const s = Math.min(viewport.clientWidth / W, viewport.clientHeight / H);
+      stage.style.transform = `translate(${-W * s / 2}px, ${-H * s / 2}px) scale(${s})`;
+    };
+    fit();
+    addEventListener('resize', fit);
+
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: false });
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    stage.prepend(r.domElement);
+    this.applyPixel();
+
+    const scene = this.scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0c12);
+    this.camera = new THREE.PerspectiveCamera(36, W / H, 0.5, 200);
+    this.camPos = new THREE.Vector3(0, 26, 19);
+    this.camTarget = new THREE.Vector3(0, 0, 0.6);
+
+    this.hemi = new THREE.HemisphereLight(0xfff3dd, 0x6b5440, 2.2);
+    scene.add(this.hemi);
+    const sun = this.sun = new THREE.DirectionalLight(0xfff0d8, 2.4);
+    sun.position.set(-9, 22, 12);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 16, bottom: -16, near: 1, far: 60 });
+    sun.shadow.bias = -0.0008;
+    scene.add(sun, sun.target);
+
+    this.buildRoom();
+    this.buildFurniture();
+    this.buildBossOffice();
+    this.buildStations();
+    this.buildDebug();
+
+    this.player = makeChar({ skin: 0xf1c7a0, shirt: 0xeef0f4, pants: 0x2b2f3a, shoe: 0x111111, hair: 0x5a3a22, tie: 0xb03a3a });
+    this.boss = makeChar({ skin: 0xe8b48f, shirt: 0xf2f2f2, jacket: 0x2d3447, pants: 0x2d3447, shoe: 0x0d0d0d, hair: 0x3a2a20, tie: 0xc62828, bald: true }, 1.15);
+    scene.add(this.player.root, this.boss.root);
+
+    // 同事：站在自己桌前，可以甩鍋的對象
+    this.coworkerViews = {};
+    for (const c of COWORKERS) {
+      const v = makeChar({ skin: 0xf1c7a0, shirt: c.shirt, pants: 0x2b2f3a, shoe: 0x111111, hair: c.hair, tie: c.shirt });
+      v.root.position.set(wx(c.x), 0, wz(c.y));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(c.r / S - 0.07, c.r / S, 40), new THREE.MeshBasicMaterial({ color: 0xce93d8, transparent: true, opacity: 0.35, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(wx(c.x), 0.02, wz(c.y));
+      scene.add(v.root, ring);
+      v.ring = ring;
+      this.coworkerViews[c.id] = v;
+      // 自己手上的工作：桌上的紙堆
+      const desk = { aming: [232, 168], mei: [652, 168], chen: [446, 440] }[c.id] ?? [c.x, c.y - 120];
+      v.stack = new THREE.Group();
+      v.stack.position.set(wx(desk[0]), 1.0, wz(desk[1]));
+      scene.add(v.stack);
+      v.reams = [];
+      for (let i = 0; i < 6; i++) {
+        const r = box(v.stack, 0.7, 0.14, 0.9, i % 2 ? 0xfafafa : 0xf0ede4, (Math.random() - 0.5) * 0.1, i * 0.15, (Math.random() - 0.5) * 0.1);
+        r.rotation.y = (Math.random() - 0.5) * 0.3;
+        r.visible = false;
+        v.reams.push(r);
+      }
+    }
+
+    // 粒子（紙片）
+    this.particleGeo = new THREE.PlaneGeometry(0.2, 0.26);
+
+    this.bindDom();
+    this.onChoose = null; // main3d.js 設定：點卡片時呼叫
+    this.showIntro();
+  }
+
+  applyPixel() {
+    const q = this.pixel ? 0.5 : Math.min(devicePixelRatio, 2);
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(Math.round(W * q), Math.round(H * q), false);
+    this.renderer.domElement.classList.toggle('pixel', this.pixel);
+  }
+  togglePixel() { this.pixel = !this.pixel; this.applyPixel(); }
+  toggleCamera() { this.camMode = 1 - this.camMode; }
+
+  // ---------- 房間 ----------
+  buildRoom() {
+    const scene = this.scene;
+    const room = new THREE.Group();
+    scene.add(room);
+
+    // 外圍地面
+    const outside = new THREE.Mesh(new THREE.PlaneGeometry(120, 80), mat(0x15161d));
+    outside.rotation.x = -Math.PI / 2;
+    outside.position.y = -0.02;
+    room.add(outside);
+
+    // 地磚
+    const tileTex = canvasTex(32, 32, (c) => {
+      c.fillStyle = '#d9ae84'; c.fillRect(0, 0, 32, 32);
+      c.fillStyle = '#d2a57a'; c.fillRect(2, 2, 28, 28);
+      c.fillStyle = '#ddb48b'; c.fillRect(3, 3, 12, 12);
+      c.fillStyle = '#b98d64'; c.fillRect(0, 0, 32, 1); c.fillRect(0, 0, 1, 32);
+    });
+    tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping;
+    const fw = (ROOM.x1 - ROOM.x0) / S, fd = (ROOM.y1 - ROOM.y0) / S;
+    tileTex.repeat.set(fw / 1.7, fd / 1.7);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd), new THREE.MeshLambertMaterial({ map: tileTex }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(wx((ROOM.x0 + ROOM.x1) / 2), 0, wz((ROOM.y0 + ROOM.y1) / 2));
+    floor.receiveShadow = true;
+    room.add(floor);
+
+    const wall = 0xf0e4c8, trim = 0x5a3a22, base = 0x8a5a33;
+    // 後牆（老闆辦公室那段另外蓋）
+    pbox(room, ROOM.x0, ROOM.y0 - 14, 893 - ROOM.x0, 14, WALL_H, wall);
+    pbox(room, ROOM.x0, ROOM.y0 - 2, 893 - ROOM.x0, 4, 0.35, base);
+    pbox(room, ROOM.x0 - 4, ROOM.y0 - 18, 893 - ROOM.x0 + 4, 22, 0.18, trim, WALL_H);
+    // 左右牆
+    pbox(room, ROOM.x0 - 18, ROOM.y0 - 18, 18, ROOM.y1 - ROOM.y0 + 36, WALL_H, trim);
+    pbox(room, ROOM.x1, ROOM.y0 - 18, 18, ROOM.y1 - ROOM.y0 + 36, WALL_H, trim);
+    // 前牆：矮牆 + 門口
+    pbox(room, ROOM.x0 - 18, ROOM.y1, 630 - ROOM.x0 + 18, 18, 0.5, trim);
+    pbox(room, 752, ROOM.y1, ROOM.x1 + 18 - 752, 18, 0.5, trim);
+    pbox(room, 632, ROOM.y1 - 10, 118, 40, 0.03, 0xc0392b, 0, false); // 紅地毯
+
+    // 牆上的畫、白板、時鐘
+    const paint = canvasTex(48, 24, (c) => {
+      c.fillStyle = '#8fc3e6'; c.fillRect(0, 0, 48, 24);
+      c.fillStyle = '#5f9e4f'; c.beginPath(); c.moveTo(0, 24); c.lineTo(14, 9); c.lineTo(26, 18); c.lineTo(36, 6); c.lineTo(48, 16); c.lineTo(48, 24); c.fill();
+      c.fillStyle = '#fff6c0'; c.fillRect(38, 3, 4, 4);
+    });
+    pbox(room, 560, ROOM.y0 - 2, 130, 3, 0.95, 0x6b4426, 1.55);
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.75), new THREE.MeshLambertMaterial({ map: paint }));
+    pic.position.set(wx(625), 2.02, wz(ROOM.y0 + 2));
+    room.add(pic);
+    pbox(room, 190, ROOM.y0 - 2, 70, 3, 0.7, 0xf7f7f7, 1.8);
+    pbox(room, 196, ROOM.y0, 58, 2, 0.08, 0x9aa7c7, 2.25, false);
+    const clock = cyl(room, 0.32, 0.32, 0.06, 0xfafafa, wx(720), 2.3, wz(ROOM.y0 + 1), 16);
+    clock.rotation.x = Math.PI / 2;
+  }
+
+  // ---------- 家具 ----------
+  desk(x0, y0, w, d, opts = {}) {
+    const g = this.scene;
+    const wood = 0xb8733d, dark = 0x8a4f26, top = 1.0;
+    pbox(g, x0, y0, w, d, 0.1, wood, top - 0.1);
+    pbox(g, x0 + 6, y0 + 6, 62, d - 12, top - 0.1, dark);
+    for (let i = 0; i < 3; i++) {
+      pbox(g, x0 + 10, y0 + d - 8, 54, 3, 0.24, 0xa5643a, 0.08 + i * 0.29, false);
+      pbox(g, x0 + 32, y0 + d - 6, 10, 3, 0.05, 0xd8b26a, 0.2 + i * 0.29, false);
+    }
+    pbox(g, x0 + w - 16, y0 + 6, 10, d - 12, top - 0.1, dark);
+    pbox(g, x0 + 68, y0 + 8, w - 84, 5, 0.6, dark, 0.3);
+    const cx = x0 + w / 2 + 10;
+    // CRT 螢幕
+    pbox(g, cx - 28, y0 + 10, 56, 42, 0.85, 0xd9d1b8, top);
+    pbox(g, cx - 20, y0 + 6, 40, 12, 0.6, 0xc9c0a5, top + 0.1);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.62), new THREE.MeshBasicMaterial({ color: opts.mine ? 0x3fbf6f : 0x1f5a3a }));
+    scr.position.set(wx(cx), top + 0.45, wz(y0 + 52) + 0.01);
+    g.add(scr);
+    if (opts.mine) this.myScreen = scr;
+    pbox(g, cx - 28, y0 + 60, 56, 16, 0.06, 0xe4e0d4, top);
+    pbox(g, cx + 34, y0 + 64, 9, 12, 0.06, 0xe4e0d4, top);
+    // 主機
+    pbox(g, x0 + w - 48, y0 + d - 34, 26, 30, 1.1, 0xd9d1b8);
+    // 桌上雜物
+    if (opts.binders) opts.binders.forEach((c, i) => pbox(g, x0 + 10 + i * 10, y0 + 12, 8, 30, 0.75, c, top));
+    if (opts.papers) {
+      for (let i = 0; i < opts.papers; i++) pbox(g, x0 + (opts.binders ? 52 : 14) + (i % 2) * 2, y0 + 16 + (i % 3), 36, 44, 0.06, i % 2 ? 0xfafafa : 0xeeeeea, top + i * 0.06);
+    }
+    if (opts.lamp) {
+      const lx = x0 + w - 30;
+      cyl(g, 0.16, 0.2, 0.06, 0x333333, wx(lx), top, wz(y0 + 24));
+      pbox(g, lx - 2, y0 + 22, 4, 4, 0.7, 0x333333, top);
+      const shade = cyl(g, 0.08, 0.24, 0.24, 0x2c2c2c, wx(lx - 6), top + 0.58, wz(y0 + 30));
+      shade.rotation.z = 0.5;
+    }
+    pbox(g, x0 + 22, y0 + d - 34, 26, 20, 0.02, 0xfafafa, top, false);
+    if (opts.note) pbox(g, cx - 40, y0 + 48, 10, 10, 0.02, 0xfff176, top, false);
+  }
+
+  chair(x, y, rot = Math.PI) {
+    const c = new THREE.Group();
+    c.position.set(wx(x), 0, wz(y));
+    c.rotation.y = rot;
+    const dark = 0x2a2d35;
+    box(c, 0.9, 0.06, 0.08, dark, 0, 0.05, 0);
+    box(c, 0.08, 0.06, 0.9, dark, 0, 0.05, 0);
+    box(c, 0.1, 0.45, 0.1, 0x555b66, 0, 0.1, 0);
+    box(c, 0.85, 0.14, 0.8, dark, 0, 0.55, 0);
+    box(c, 0.8, 0.85, 0.12, dark, 0, 0.75, -0.38);
+    box(c, 0.08, 0.3, 0.6, dark, -0.42, 0.65, 0);
+    box(c, 0.08, 0.3, 0.6, dark, 0.42, 0.65, 0);
+    this.scene.add(c);
+    return c;
+  }
+
+  trash(x, y) {
+    const g = this.scene;
+    cyl(g, 0.42, 0.34, 0.75, 0x6f8fb3, wx(x), 0, wz(y), 10);
+    cyl(g, 0.37, 0.37, 0.02, 0x2a3442, wx(x), 0.74, wz(y), 10);
+    const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), mat(0xf2f2f2));
+    ball.position.set(wx(x) + 0.08, 0.78, wz(y) - 0.05);
+    g.add(ball);
+  }
+
+  plant(x, y, s = 1) {
+    const p = new THREE.Group();
+    p.position.set(wx(x), 0, wz(y));
+    p.scale.setScalar(s);
+    cyl(p, 0.42, 0.3, 0.6, 0xb5562f, 0, 0, 0, 10);
+    cyl(p, 0.46, 0.46, 0.1, 0x9c4626, 0, 0.55, 0, 10);
+    cyl(p, 0.38, 0.38, 0.02, 0x4a3020, 0, 0.62, 0, 10);
+    const leafM = mat(0x3f9a45), leafM2 = mat(0x2f7d3a);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.1, 4), i % 2 ? leafM : leafM2);
+      leaf.position.set(Math.cos(a) * 0.22, 1.05, Math.sin(a) * 0.22);
+      leaf.rotation.set(Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7);
+      leaf.castShadow = true;
+      p.add(leaf);
+    }
+    const mid = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.3, 4), leafM);
+    mid.position.y = 1.2;
+    mid.castShadow = true;
+    p.add(mid);
+    this.scene.add(p);
+    return p;
+  }
+
+  cabinet(x0, y0) {
+    const g = this.scene;
+    pbox(g, x0, y0, 64, 64, 2.1, 0x9aa1a8);
+    for (let i = 0; i < 4; i++) {
+      pbox(g, x0 + 5, y0 + 62, 54, 3, 0.44, 0xb2b8be, 0.1 + i * 0.5, false);
+      pbox(g, x0 + 24, y0 + 64, 16, 3, 0.06, 0x5e656c, 0.4 + i * 0.5, false);
+    }
+  }
+
+  buildFurniture() {
+    const g = this.scene;
+    // 上排三張桌子（中間那張是你的）
+    this.desk(68, 100, 202, 118, { papers: 4, lamp: true });
+    this.desk(276, 100, 202, 118, { mine: true, note: true, binders: [0x1e5aa8, 0x2e8b57, 0xe0a030] });
+    this.desk(484, 100, 202, 118, { binders: [0xc0392b, 0x1e5aa8, 0x2a3f8f], papers: 2, lamp: true });
+    // 中排兩張
+    this.desk(68, 372, 202, 112, { binders: [0xc0392b, 0x2e8b57, 0x1e5aa8], papers: 3 });
+    this.desk(276, 372, 202, 112, { papers: 6 });
+    this.chair(170, 258);
+    this.chair(448, 270, Math.PI + 0.7); // 你的椅子被推開了
+    this.chair(585, 258);
+    this.chair(170, 520);
+    this.chair(375, 522);
+
+    // 你桌上的工作堆：工作越多疊越高
+    this.stack = new THREE.Group();
+    this.stack.position.set(wx(312), 1.0, wz(176));
+    g.add(this.stack);
+    this.reams = [];
+    for (let i = 0; i < 14; i++) {
+      const r = box(this.stack, 0.85, 0.15, 1.05, i % 2 ? 0xfafafa : 0xf0ede4, (Math.random() - 0.5) * 0.12, i * 0.16, (Math.random() - 0.5) * 0.12);
+      r.rotation.y = (Math.random() - 0.5) * 0.25;
+      r.visible = false;
+      this.reams.push(r);
+    }
+
+    [[100, 312], [516, 450], [722, 172], [1135, 436], [585, 690]].forEach(([x, y]) => this.trash(x, y));
+    [[861, 254], [1275, 255], [1284, 499], [1276, 667], [100, 667]].forEach(([x, y]) => this.plant(x, y));
+
+    this.cabinet(760, 120);
+    this.cabinet(828, 120);
+    pbox(g, 772, 132, 30, 22, 0.25, 0xc89b5e, 2.1);
+    this.plant(860, 150, 0.45).position.y = 2.1;
+
+    // 印表機
+    pbox(g, 170, 600, 172, 110, 1.05, 0xbfc3c7);
+    pbox(g, 174, 604, 164, 102, 0.16, 0xdfe2e5, 1.05);
+    pbox(g, 186, 612, 100, 70, 0.08, 0x8f959b, 1.21);
+    pbox(g, 290, 615, 44, 56, 0.25, 0xa9aeb3, 1.21);
+    pbox(g, 296, 622, 34, 42, 0.04, 0xffffff, 1.46, false);
+    for (let i = 0; i < 3; i++) pbox(g, 178, 702, 150, 4, 0.18, 0x9ea3a8, 0.15 + i * 0.3, false);
+    this.printerLight = pbox(g, 318, 706, 10, 4, 0.08, new THREE.MeshBasicMaterial({ color: 0x66bb6a }), 0.9, false);
+
+    // 層架
+    for (const [x0, w] of [[352, 88], [446, 100]]) {
+      pbox(g, x0, 640, w, 70, 0.08, 0x8a4f26, 0);
+      pbox(g, x0, 640, w, 70, 0.08, 0x9c5a2c, 0.95);
+      pbox(g, x0, 640, w, 70, 0.08, 0x9c5a2c, 0.48);
+      pbox(g, x0, 640, 6, 70, 1.03, 0x8a4f26);
+      pbox(g, x0 + w - 6, 640, 6, 70, 1.03, 0x8a4f26);
+    }
+    pbox(g, 362, 650, 30, 40, 0.3, 0xf5f5f5, 1.03);
+    pbox(g, 362, 650, 30, 40, 0.3, 0xe8e8e8, 0.56);
+    pbox(g, 460, 652, 14, 14, 0.35, 0x3a7d44, 1.03);
+    pbox(g, 482, 652, 14, 14, 0.25, 0xc0392b, 1.03);
+    cyl(g, 0.12, 0.12, 0.45, 0x5b8ed6, wx(520), 1.03, wz(662));
+    pbox(g, 456, 660, 70, 36, 0.3, 0x3e5a8a, 0.56);
+
+    // 飲水機
+    pbox(g, 1040, 370, 62, 56, 1.35, 0xeef0f2);
+    pbox(g, 1050, 424, 12, 3, 0.1, 0x3d7bd9, 0.95, false);
+    pbox(g, 1078, 424, 12, 3, 0.1, 0xd94a3d, 0.95, false);
+    const jug = cyl(g, 0.55, 0.55, 0.95, new THREE.MeshLambertMaterial({ color: 0x5fb4ff, transparent: true, opacity: 0.75 }), wx(1071), 1.35, wz(398), 14);
+    jug.castShadow = false;
+    this.jug = jug;
+
+    // 咖啡櫃
+    pbox(g, 1168, 330, 142, 140, 1.0, 0x8a4f26);
+    pbox(g, 1164, 326, 150, 148, 0.1, 0xb8733d, 1.0);
+    pbox(g, 1172, 466, 64, 4, 0.8, 0x9c5a2c, 0.1, false);
+    pbox(g, 1242, 466, 64, 4, 0.8, 0x9c5a2c, 0.1, false);
+    pbox(g, 1238, 340, 62, 54, 1.0, 0x2b2b2e, 1.1);
+    pbox(g, 1252, 392, 34, 4, 0.3, 0x111111, 1.35, false);
+    this.coffeeLight = pbox(g, 1286, 393, 6, 2, 0.06, new THREE.MeshBasicMaterial({ color: 0xff7043 }), 1.85, false);
+    for (const [x, y] of [[1186, 350], [1206, 362], [1186, 380], [1210, 395], [1268, 420]]) {
+      cyl(g, 0.13, 0.11, 0.26, 0xf7f3ec, wx(x), 1.1, wz(y), 8);
+    }
+
+    // 電話桌（L 型）
+    pbox(g, 1000, 528, 205, 72, 0.1, 0xb8733d, 0.9);
+    pbox(g, 1000, 600, 74, 100, 0.1, 0xb8733d, 0.9);
+    pbox(g, 1004, 532, 66, 160, 0.9, 0x8a4f26);
+    pbox(g, 1190, 534, 10, 60, 0.9, 0x8a4f26);
+    const phone = this.phone = new THREE.Group();
+    phone.position.set(wx(1050), 1.0, wz(560));
+    box(phone, 0.7, 0.18, 0.55, 0xd8dadc, 0, 0, 0);
+    box(phone, 0.75, 0.14, 0.2, 0x9ea3a8, 0, 0.18, -0.12);
+    g.add(phone);
+    pbox(g, 1110, 540, 36, 46, 0.12, 0xfafafa, 1.0);
+    pbox(g, 1018, 616, 34, 40, 0.03, 0xfafafa, 1.0, false);
+    this.chair(1160, 640, Math.PI * 0.85);
+  }
+
+  buildBossOffice() {
+    const g = this.scene;
+    const wall = 0xf0e4c8, trim = 0x5a3a22, wallH = 2.6;
+    const fy = 262; // 前牆
+    // 後牆 + 左牆
+    pbox(g, 893, ROOM.y0 - 14, ROOM.x1 - 893, 14, WALL_H, wall);
+    pbox(g, 889, ROOM.y0 - 18, ROOM.x1 - 889, 22, 0.18, trim, WALL_H);
+    pbox(g, 893, ROOM.y0, 12, fy - ROOM.y0 + 12, wallH, wall);
+    pbox(g, 889, ROOM.y0, 20, fy - ROOM.y0 + 14, 0.14, trim, wallH);
+    // 前牆：門（950–1020）、窗（1050–1300）
+    pbox(g, 893, fy, 57, 12, wallH, wall);
+    pbox(g, 1020, fy, 30, 12, wallH, wall);
+    pbox(g, 1300, fy, ROOM.x1 - 1300, 12, wallH, wall);
+    pbox(g, 1050, fy, 250, 12, 0.9, wall);
+    pbox(g, 950, fy, 70, 12, wallH - 2.25, wall, 2.25);
+    pbox(g, 1050, fy, 250, 12, wallH - 2.2, wall, 2.2);
+    pbox(g, 889, fy - 2, ROOM.x1 - 889, 16, 0.14, trim, wallH);
+    pbox(g, 893, fy + 10, ROOM.x1 - 893, 4, 0.3, 0x8a5a33, 0, false);
+    // 窗框 + 玻璃
+    pbox(g, 1046, fy - 2, 258, 16, 0.08, 0x8a4f26, 0.9);
+    pbox(g, 1046, fy - 2, 258, 16, 0.08, 0x8a4f26, 2.14);
+    for (const x of [1046, 1171, 1296]) pbox(g, x, fy - 2, 8, 16, 1.3, 0x8a4f26, 0.9);
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(250 / S, 1.24), new THREE.MeshLambertMaterial({ color: 0xbfe3f2, transparent: true, opacity: 0.35 }));
+    glass.position.set(wx(1175), 1.55, wz(fy + 6));
+    g.add(glass);
+
+    // 門（以門軸旋轉）
+    const door = this.door = new THREE.Group();
+    door.position.set(wx(950), 0, wz(fy + 10));
+    box(door, 70 / S, 2.25, 0.1, 0xa0562a, 70 / S / 2, 0, 0);
+    box(door, 70 / S - 0.3, 0.9, 0.02, 0x8f4b23, 70 / S / 2, 0.25, 0.06, false);
+    box(door, 70 / S - 0.3, 0.6, 0.02, 0x8f4b23, 70 / S / 2, 1.3, 0.06, false);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mat(0xe0b040));
+    knob.position.set(70 / S - 0.18, 1.05, 0.08);
+    door.add(knob);
+    const plateTex = canvasTex(48, 16, (c) => {
+      c.fillStyle = '#d4a63a'; c.fillRect(0, 0, 48, 16);
+      c.strokeStyle = '#7a5410'; c.strokeRect(0.5, 0.5, 47, 15);
+      c.fillStyle = '#5a3a08'; c.font = 'bold 12px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('BOSS', 24, 9);
+    });
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.3), new THREE.MeshLambertMaterial({ map: plateTex }));
+    plate.position.set(70 / S / 2, 1.78, 0.06);
+    door.add(plate);
+    g.add(door);
+    this.doorAngle = 0;
+
+    // 室內
+    pbox(g, 1090, 120, 160, 60, 0.1, 0x7a4524, 0.9);
+    pbox(g, 1094, 124, 152, 52, 0.9, 0x6a3a1e);
+    pbox(g, 1180, 130, 40, 30, 0.5, 0x2a2a2a, 1.0);
+    this.chair(1150, 108, 0);
+    this.plant(1270, 140, 0.8);
+    pbox(g, 915, 110, 40, 120, 1.8, 0x7a4524);
+  }
+
+  // ---------- 工作站地面標記 / 標籤 ----------
+  buildStations() {
+    this.stationViews = {};
+    for (const [id, s] of Object.entries(this.game.stations)) {
+      const r = s.r / S;
+      const fill = new THREE.Mesh(new THREE.CircleGeometry(r, 32), new THREE.MeshBasicMaterial({ color: s.color, transparent: true, opacity: 0.15, depthWrite: false }));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.08, r, 40), new THREE.MeshBasicMaterial({ color: s.color, transparent: true, opacity: 0.8, depthWrite: false }));
+      for (const m of [fill, ring]) {
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(wx(s.x), 0.02, wz(s.y));
+        this.scene.add(m);
+      }
+      this.stationViews[id] = { fill, ring };
+    }
+  }
+
+  buildDebug() {
+    this.debugGroup = new THREE.Group();
+    const m = new THREE.MeshBasicMaterial({ color: 0xff00ff, wireframe: true });
+    for (const [x, y, w, h] of OBSTACLES) {
+      const b = new THREE.Mesh(BOX, m);
+      b.scale.set(w / S, 0.3, h / S);
+      b.position.set(wx(x + w / 2), 0.15, wz(y + h / 2));
+      this.debugGroup.add(b);
+    }
+    this.debugGroup.visible = false;
+    this.scene.add(this.debugGroup);
+  }
+
+  // ---------- DOM ----------
+  bindDom() {
+    const $ = (id) => document.getElementById(id);
+    this.ui = $('worldUi');
+    const el = (cls, html = '') => {
+      const d = document.createElement('div');
+      d.className = 'wui ' + cls;
+      d.innerHTML = html;
+      this.ui.appendChild(d);
+      return d;
+    };
+    this.el = el;
+    this.labels = {};
+    for (const [id, s] of Object.entries(this.game.stations)) {
+      this.labels[id] = el('slabel', `${s.icon} ${s.name}<b></b><small></small>`);
+    }
+    this.meterEl = el('', '<div class="m-bg"><div class="m-zone"></div><div class="m-perf"></div><div class="m-needle"></div></div><div class="m-pips"></div>');
+    this.meterEl.id = 'meter';
+    this.meterParts = {
+      bg: this.meterEl.querySelector('.m-bg'), zone: this.meterEl.querySelector('.m-zone'),
+      perf: this.meterEl.querySelector('.m-perf'), needle: this.meterEl.querySelector('.m-needle'), pips: this.meterEl.querySelector('.m-pips'),
+    };
+    this.workGame = $('workGame');
+    this.workGameTitle = $('workGameTitle');
+    this.workTiming = this.workGame.querySelector('.work-timing');
+    this.workNeedle = this.workGame.querySelector('.work-needle');
+    this.workFaces = this.workGame.querySelectorAll('.work-face');
+    this.workZone = this.workGame.querySelector('.work-zone');
+    this.workPerfect = this.workGame.querySelector('.work-perfect');
+    this.workFiles = this.workGame.querySelector('.work-files');
+    this.workSheet = this.workGame.querySelector('.work-loose-sheet');
+    this.staffWork = this.workGame.querySelector('.staff-work');
+    this.staffInstruction = this.staffWork.querySelector('.staff-instruction');
+    this.staffReport = $('staffReport');
+    this.reportProgress = $('reportProgress');
+    this.reportHeat = $('reportHeat');
+    this.staffCounter = $('staffCounter');
+    this.staffTarget = $('staffTarget');
+    this.staffPapers = $('staffPapers');
+    this.staffValue = $('staffValue');
+    this.seniorWork = this.workGame.querySelector('.senior-work');
+    this.seniorValue = $('seniorValue');
+    this.seniorTime = $('seniorTime');
+    this.seniorProgress = $('seniorProgress');
+    this.seniorIcons = $('seniorIcons');
+    this.seniorNotice = $('seniorNotice');
+    this.workGrade = $('workGrade');
+    this.holdEl = el('', '<div></div>');
+    this.holdEl.id = 'hold';
+    this.qHint = el('', 'Q 換一份');
+    this.qHint.id = 'qHint';
+    this.doorWarn = el('stroke', '❗');
+    this.doorWarn.id = 'doorWarn';
+    this.doorWarn.style.color = '#ff1744';
+    this.doorWarn.style.webkitTextStroke = '6px #fff';
+
+    this.hud = {
+      clock: $('clock'), money: $('money'), buff: $('buff'), idle: $('idle'),
+      perf: $('m-perf'), stamina: $('m-stamina'), stress: $('m-stress'), expect: $('m-expect'),
+    };
+    const st = this.hud.stamina;
+    this.staminaZone = st.querySelector('.zone');
+    this.staminaTick = st.querySelector('.tick');
+    st.querySelector('.zone').style.right = '2px';
+    this.ticketsEl = $('tickets');
+    this.comboEl = $('combo'); this.comboText = $('comboText'); this.comboSub = $('comboSub'); this.comboBar = $('comboBar').firstElementChild;
+    this.bannerEl = $('banner');
+    this.tooMuchEl = $('tooMuch');
+    this.redV = $('redV'); this.darkV = $('darkV');
+    this.overlay = $('overlay'); this.overTitle = $('overTitle'); this.overBody = $('overBody'); this.cardsEl = $('cards');
+    this.cwLabels = {};
+    for (const c of COWORKERS) this.cwLabels[c.id] = el('cwname', `${TRAITS[c.trait].icon} ${c.name}・${TRAITS[c.trait].label}<span class="grudge"></span>`);
+    this.passHint = el('', '');
+    this.passHint.id = 'passHint';
+  }
+
+  // 世界座標 → 畫面座標（設計解析度 1376x768）
+  project(v) {
+    const p = v.clone().project(this.camera);
+    return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H];
+  }
+  place(el, v, ax = -50, ay = -100, dy = 0) {
+    const [x, y] = this.project(v);
+    el.style.transform = `translate(${x}px, ${y + dy}px) translate(${ax}%, ${ay}%)`;
+  }
+  gp(x, y, h = 0) { return new THREE.Vector3(wx(x), h, wz(y)); }
+
+  // ---------- 上班前 / 下班選升級 / 輸了 ----------
+  setOverlay(title, lines, top = 230, lineHeight = 40) {
+    this.workFeedback = null;
+    this.overlay.style.display = 'block';
+    this.bannerLife = 0;
+    this.bannerEl.style.opacity = 0;
+    this.tooMuchEl.style.opacity = 0;
+    this.cardsEl.innerHTML = '';
+    this.overTitle.style.marginTop = `${top - 60}px`;
+    this.overTitle.textContent = title;
+    this.overBody.style.lineHeight = `${lineHeight}px`;
+    this.overBody.textContent = lines.join(String.fromCharCode(10));
+  }
+
+  // 同事頭上的狀態：怨氣格、手上的工作、崩潰倒數
+  coworkerStatus(c) {
+    if (c.out > 0) return `💥 崩潰中 ${Math.ceil(c.out)}s`;
+    const grudge = c.grudgeMax === Infinity ? '' : (c.grudge > 0 ? '😠'.repeat(c.grudge) + '·'.repeat(c.grudgeMax - c.grudge) : '');
+    const pile = c.pile.length ? `📄${c.pile.length}${c.tr.breakAt ? `/${c.tr.breakAt}` : ''}` : '';
+    return [grudge, pile].filter(Boolean).join(' ');
+  }
+
+  upgradeIcons() {
+    const g = this.game;
+    return g.upgrades.length ? g.upgrades.map((id) => UPGRADES[id].icon).join(' ') : '（還沒有）';
+  }
+
+  // 第一天顯示完整說明，之後顯示今天的狀況
+  showIntro() {
+    const g = this.game;
+    const first = g.week === 1 && g.day === 1;
+    const title = `${g.week > 1 ? `第 ${g.week} 週　` : ''}${g.dayName}${g.friday ? '：大老闆視察日' : ''}`;
+    const lines = first ? [
+      '方向鍵 / WASD 移動　　到工作站按 Enter 開始，再按一次判定',
+      'Q 換一份做（進度保留）　　工作有 普通 / ⚡急 / 🔥超急，越急薪水越高、逾期罰越重',
+      '🙅 老闆剛丟完、還沒回辦公室時按 X 當面推掉（越推扣越多考績，但老闆期待會降）',
+      '🙋 站到同事旁邊按 空白鍵 甩鍋（Q 選哪份）：怨氣滿了他會丟回 ⚡急件，老闆在外面看到會被抓',
+      `🔥 逾期的工作會變成爛攤子冒煙 ${TUNE.messTime} 秒，這時甩給同事就由他背鍋（怨氣 +${TUNE.messGrudge}），不然扣你考績`,
+      ...COWORKERS.map((c) => `${TRAITS[c.trait].icon} ${c.name}・${TRAITS[c.trait].label}：${TRAITS[c.trait].desc}`),
+      '✉️ 回覆 Email　📁 整理資料　📞 聯絡客戶',
+      '老闆門開一條縫 + ❗ = 下一波要來了。兩波之間是摸魚時機（按住 💧），被看到扣考績',
+      '壓力 100 → 崩潰　體力 0 → 送醫院　體力太高 = 太閒沒薪水　☕ 咖啡：每下算兩下',
+      '撐過週一到週五，每天下班挑一個升級。考績整週累計。　（C 切換鏡頭，P 像素濾鏡，R 從週一重來）',
+      '',
+      '按 空白鍵 開始上班',
+    ] : [
+      g.week > 1 && g.day === 1 ? '週末過完了。又是週一，而且老闆記得你上週有多能幹。' : '',
+      g.friday ? '😈 大老闆來視察：沒有午休，12:00 起就是衝刺，每波更多、截止更短'
+        : g.diff.waveExtra > 0 ? `😓 今天每波多 ${g.diff.waveExtra} 份，老闆出現得更頻繁` : '😓 比昨天更忙一點：老闆出現得更頻繁、截止更短',
+      `老闆期待起始 ${Math.round(g.expect)}%　　考績 ${Math.round(g.perf)}　　體力 ${Math.round(g.stamina)}　　壓力 ${Math.round(g.stress)}`,
+      `你的裝備：${this.upgradeIcons()}`,
+      '',
+      '按 空白鍵 上班',
+    ];
+    this.setOverlay(title, lines, first ? 120 : 260, first ? 34 : 40);
+    if (first) {
+      this.overBody.append('\n');
+      for (const [level, label] of [['staff', '正式員工試玩'], ['senior', '資深員工試玩'], ['ranks', '職位切換測試']]) {
+        const practiceLink = document.createElement('a');
+        practiceLink.className = 'practice-link';
+        practiceLink.href = `#practice=${level}`;
+        practiceLink.textContent = label;
+        this.overBody.append(practiceLink, '　');
+      }
+    }
+  }
+
+  // 下班：結算 + 三選一
+  showShop() {
+    const g = this.game;
+    const weekDone = g.friday;
+    this.setOverlay(weekDone ? '🎉 撐過一整週了！' : `🎉 ${g.dayName} 18:00 下班！`, [
+      `今天薪水 $${g.money}　（累計 $${g.totalMoney}）　　完成 ${g.doneCount} 份　最高連擊 ${g.maxCombo}　PERFECT ${g.perfects}`,
+      `考績 ${Math.round(g.perf)}　　老闆期待 ${Math.round(g.expect)}%${g.expect > 60 ? '（老闆很滿意，明天會更多）' : ''}`,
+      weekDone ? '週末到了……但下週一還是會來。' : '',
+      '挑一個帶到明天（按 1 / 2 / 3 或點卡片）',
+    ], 120);
+    g.offer.forEach((id, i) => {
+      const u = UPGRADES[id];
+      const c = document.createElement('div');
+      c.className = 'card';
+      c.innerHTML = `<div class="key">${i + 1}</div><div class="icon">${u.icon}</div><div class="name">${u.name}</div>`
+        + `<div class="good">✔ ${u.good}</div><div class="bad">✘ ${u.bad}</div>`;
+      c.addEventListener('click', () => this.onChoose?.(i));
+      this.cardsEl.appendChild(c);
+    });
+  }
+
+  // 輸了：整輪結束
+  showLose(result) {
+    const g = this.game;
+    const titles = { fired: '📦 你被開除了', hospital: '🚑 體力耗盡，被送進醫院', breakdown: '🤯 壓力爆表，精神崩潰' };
+    this.setOverlay(titles[result], [
+      `倒在第 ${g.week} 週 ${g.dayName} ${g.clock()}　　總共撐過 ${g.level} 天`,
+      `累計薪水 $${g.totalMoney + g.money}　　今天完成 ${g.doneCount} 份　最高連擊 ${g.maxCombo}`,
+      `考績 ${Math.round(g.perf)}　　體力 ${Math.round(g.stamina)}　　壓力 ${Math.round(g.stress)}　　老闆期待 ${Math.round(g.expect)}%`,
+      `裝備：${this.upgradeIcons()}`,
+      '',
+      '按 空白鍵 或 R 從週一重新開始',
+    ]);
+  }
+
+  showStart() { this.showIntro(); }
+
+  showGameOver(result) {
+    if (result === 'win') this.showShop();
+    else this.showLose(result);
+  }
+
+  hideOverlay() { this.overlay.style.display = 'none'; this.cardsEl.innerHTML = ''; }
+
+  clearPracticeDisplay() {
+    this.workFeedback = null;
+    this.hitstop = 0;
+    this.workGame.hidden = this.workGrade.hidden = true;
+    this.ticketsEl.replaceChildren();
+    this.tickets.clear();
+  }
+
+  // ---------- 演出 ----------
+  floatAt(v, text, color, dy = 0) {
+    const e = this.el('float', text);
+    e.style.color = hex(color);
+    this.floats.push({ e, v: v.clone(), dy, life: 1.2 });
+  }
+  floatScreen(x, y, text, color) {
+    const e = this.el('float', text);
+    e.style.color = hex(color);
+    this.floats.push({ e, sx: x, sy: y, dy: 0, life: 1.2 });
+  }
+  pHead(c, extra = 0) { return c.root.position.clone().add(new THREE.Vector3(0, c.height + extra, 0)); }
+
+  say(who, text, color, textColor) {
+    const c = who === 'boss' ? this.boss : who === 'player' ? this.player : this.coworkerViews[who];
+    if (!c) return;
+    if (c.bubble) c.bubble.remove();
+    const b = this.el('bubble', '');
+    b.textContent = text;
+    b.style.setProperty('--bg', hex(color));
+    b.style.setProperty('--fg', hex(textColor));
+    c.bubble = b;
+    c.bubbleLife = 2.2;
+  }
+
+  burst(v, color, n = 12, speed = 6) {
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(this.particleGeo, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true }));
+      m.position.copy(v);
+      const a = Math.random() * Math.PI * 2, s = speed * (0.4 + Math.random() * 0.8);
+      m.userData = { vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: 3 + Math.random() * 4, life: 0.7 + Math.random() * 0.5, spin: (Math.random() - 0.5) * 20 };
+      m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+      this.scene.add(m);
+      this.particles.push(m);
+    }
+  }
+
+  showBanner(text, color = 0xffffff, life = 1.6) {
+    this.bannerEl.textContent = text;
+    this.bannerEl.style.color = hex(color);
+    this.bannerLife = life;
+  }
+
+  play(events) {
+    const g = this.game;
+    const P = this.player;
+    for (const e of events) {
+      switch (e.type) {
+        case 'documentStamp': sfx.stamp(); break;
+        case 'hit': {
+          const s = this.game.stations[e.station];
+          if (e.minigame) this.workFeedback = { ...e, age: 0 };
+          if (e.grade === 'perfect') {
+            sfx.perfect();
+            if (!e.minigame) this.floatAt(this.pHead(P, 0.9), 'PERFECT!', 0xffd54f);
+            this.burst(this.pHead(P, 0.2), 0xffd54f, 8, 4);
+            this.hitstop = 0.05;
+          } else if (e.grade === 'good') {
+            sfx.good();
+            this.burst(this.pHead(P, 0.2), s.color, 4, 3);
+          } else {
+            sfx.miss();
+            if (!e.minigame) this.floatAt(this.pHead(P, 0.9), 'MISS', 0xef5350);
+            this.shake = Math.max(this.shake, 0.1);
+          }
+          break;
+        }
+        case 'taskDone':
+          sfx.done(e.mult);
+          this.burst(this.pHead(P, -1), 0xffffff, 16, 7);
+          this.hitstop = 0.08;
+          if (this.workFeedback && this.workFeedback.station === TASK_TYPES[e.task.type].steps[0]) {
+            const ticket = this.tickets.get(e.task.id);
+            if (ticket && this.workFeedback.minigame === e.task.type) ticket.prog.style.width = '156px';
+          }
+          if (e.pay > 0) this.floatAt(this.pHead(P, 1.4), `+$${e.pay}${e.mult > 1 ? ` (×${e.mult})` : ''}  壓力↓`, 0x9ccc65);
+          else this.floatAt(this.pHead(P, 1.4), '😴 太閒了，沒有獎勵', 0x90caf9);
+          if (e.combo >= 2) this.comboPop = 0.25;
+          break;
+        case 'stepDone': sfx.step(); this.floatAt(this.pHead(P, 0.9), '✔ 下一步', 0x4fc3f7); break;
+        case 'taskFailed':
+          sfx.fail();
+          this.floatScreen(W / 2, 200, `${TASK_TYPES[e.task.type].icon} 逾期！考績 -${Math.round(TUNE.failPerf * URGENCY[e.task.urgency].fail)}`, 0xef5350);
+          this.shake = 0.3;
+          break;
+        case 'comboTier':
+          sfx.combo();
+          this.showBanner(e.mult >= 2 ? `🔥 HOT STREAK ×${e.mult}` : `COMBO ×${e.mult}`, 0xffa726, 1.4);
+          break;
+        case 'comboBreak':
+          sfx.comboBreak();
+          this.floatScreen(W - 140, 320, `${e.combo} COMBO 中斷`, 0x90a4ae);
+          break;
+        case 'bossWarn': sfx.warn(); break;
+        case 'phase':
+          sfx.phase();
+          if (e.phase === 'lunch') this.showBanner('🍱 12:00 午休：老闆出去吃飯了', 0x81c784, 2.2);
+          if (e.phase === 'afternoon') this.showBanner('😤 13:00 老闆回來了', 0xffffff, 1.8);
+          if (e.phase === 'rush') this.showBanner(g.friday ? '😈 12:00 大老闆視察：沒有午休，直接衝刺！' : '😈 15:00 下午衝刺！每波更多', 0xff5252, 2.2);
+          break;
+        case 'bossSay':
+          sfx.bossDrop();
+          this.say('boss', e.text, 0xffffff, 0x111111);
+          this.floatAt(this.pHead(this.boss, 0.8), `第 ${e.wave} 波 +${e.count} 份`, 0xffa726);
+          this.burst(this.pHead(this.boss, -0.6), 0xf5ecd2, 6 + e.count * 3, 6);
+          this.shake = Math.max(this.shake, 0.18);
+          break;
+        case 'focus': {
+          const t = g.focusTask();
+          if (t) this.say('player', `先做 ${URGENCY[t.urgency].icon}${TASK_TYPES[t.type].name}`, 0xe3f2fd, 0x0d47a1);
+          break;
+        }
+        case 'tooMuch': sfx.tooMuch(); this.tooMuchPop = 0.6; this.shake = 0.35; break;
+        case 'bossOut': this.say('boss', '喂！', 0xffffff, 0x111111); break;
+        case 'refused':
+          sfx.comboBreak();
+          this.say('player', '這個我做不了', 0xf3e5f5, 0x4a148c);
+          this.say('boss', e.text, 0xffffff, 0x111111);
+          this.floatAt(this.pHead(this.boss, 1.2), `推掉 ${TASK_TYPES[e.task.type].icon}  考績 -${e.perf}  期待↓`, 0xce93d8);
+          break;
+        case 'passed': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.step();
+          this.burst(this.pHead(cv, -0.8), e.mess ? 0x616161 : 0xf5ecd2, e.mess ? 14 : 8, 4);
+          if (e.text) this.say(e.coworker.id, e.text, e.mess ? 0xffcdd2 : 0xffffff, e.mess ? 0x8b0000 : 0x333333);
+          this.floatAt(this.pHead(cv, 1.2), e.mess ? `🔥 爛攤子 → ${e.coworker.name} 背鍋` : `甩鍋 ${TASK_TYPES[e.task.type].icon} → ${e.coworker.name}`, e.mess ? 0xff8a65 : 0xce93d8);
+          break;
+        }
+        case 'snitch': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.caught();
+          this.say(e.coworker.id, e.text, 0xfff9c4, 0x6d4c41);
+          this.floatAt(this.pHead(cv, 1.5), `🤭 被告狀！考績 -${e.perf}  老闆期待↑`, 0xffb74d);
+          break;
+        }
+        case 'coworkerBreak': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.tooMuch();
+          this.say(e.coworker.id, e.text, 0xffcdd2, 0x8b0000);
+          this.burst(this.pHead(cv, -0.6), 0xf5ecd2, 24, 9);
+          this.showBanner(`💥 ${e.coworker.name} 崩潰了！丟回 ${e.count} 份 ⚡急件`, 0xff8a65, 2);
+          this.shake = 0.4;
+          break;
+        }
+        case 'rookieFail': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.warn();
+          this.say(e.coworker.id, e.text, 0xffffff, 0x333333);
+          this.burst(this.pHead(cv, -0.6), 0x616161, 12, 5);
+          this.floatAt(this.pHead(cv, 1.5), `🐣 ${e.coworker.name} 搞砸了：🔥爛攤子飛回來`, 0xff7043);
+          break;
+        }
+        case 'messStart':
+          sfx.warn();
+          this.floatAt(this.pHead(P, 1.3), `🔥 ${TASK_TYPES[e.task.type].name} 搞砸了！${TUNE.messTime} 秒內甩給同事`, 0xff7043);
+          this.shake = Math.max(this.shake, 0.15);
+          break;
+        case 'grudgeBurst': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.tooMuch();
+          this.say(e.coworker.id, e.text, 0xffcdd2, 0x8b0000);
+          this.burst(this.pHead(cv, -0.8), 0xf5ecd2, 20, 8);
+          this.showBanner(`😠 ${e.coworker.name} 丟回 ${e.count} 份 ⚡急件！`, 0xce93d8, 1.8);
+          this.shake = 0.35;
+          break;
+        }
+        case 'passCaught':
+          sfx.caught();
+          this.say('boss', '自己的工作自己做！', 0xffcdd2, 0x8b0000);
+          this.floatAt(this.pHead(P, 0.9), `甩鍋被抓 考績 -${e.perf ?? TUNE.passCaughtPerf}`, 0xef5350);
+          this.shake = 0.25;
+          break;
+        case 'caught':
+          sfx.caught();
+          this.say('boss', '又在摸魚？', 0xffcdd2, 0x8b0000);
+          this.floatAt(this.pHead(P, 0.4), '考績 -8', 0xef5350);
+          break;
+        case 'coffee': sfx.coffee(); this.floatAt(this.pHead(P, 0.4), '☕ 每下算兩下！', 0xffcc80); break;
+        case 'phoneRing': sfx.phone(); this.floatAt(this.gp(STATIONS.phone.x + 100, STATIONS.phone.y - 50, 2), '📞 鈴鈴鈴！', 0x81c784); break;
+        case 'gameOver': (e.result === 'win' ? sfx.win : sfx.lose)(); break;
+        case 'hint':
+          if (!this.hintCool || this.hintCool <= 0) { this.say('player', e.text, 0xffffff, 0x333333); this.hintCool = 1.2; }
+          break;
+      }
+    }
+  }
+
+  // ---------- 工作單 ----------
+  drawStaffWork(m) {
+    const type = m.task.type;
+    const report = type === 'documentReport';
+    this.staffReport.hidden = !report;
+    this.staffCounter.hidden = report;
+    this.staffInstruction.textContent = !m.ready ? '放開工作鍵後再長按'
+      : report ? '長按製作，放開散熱' : '長按增加，放開確認';
+    if (report) {
+      this.reportProgress.style.width = `${m.progress * 100}%`;
+      this.reportHeat.style.width = `${m.heat * 100}%`;
+      this.reportHeat.style.background = `hsl(${115 * (1 - m.heat)} 78% 56%)`;
+      this.reportHeat.parentElement.classList.toggle('overheat', m.heat >= WORK_MINIGAMES.documentReport.warningHeat);
+    } else {
+      const printing = type === 'printData';
+      this.staffPapers.hidden = !printing;
+      this.staffTarget.textContent = printing ? `目標 ${m.task.target} 張` : `目標 $${m.task.target}`;
+      this.staffValue.textContent = printing ? `${m.value}/${m.task.target}` : `$${m.value}`;
+      if (printing) {
+        const rows = WORK_MINIGAMES.printData.targetRange[1];
+        this.staffPapers.textContent = '▤'.repeat(Math.min(m.value, rows)) + (m.value > rows ? '…' : '');
+      }
+    }
+  }
+
+  drawSeniorWork(m) {
+    const type = m.task.type;
+    const isRevision = type === 'reviseAgain';
+    const isBugs = type === 'clearBugs';
+    const stopped = m.stopUntil > 0;
+    const notice = m.elapsed < m.noticeUntil ? m.notice : '';
+    const recentPress = m.elapsed - m.lastPress < SENIOR_MINIGAMES.tapFeedbackTime;
+    const limit = SENIOR_MINIGAMES.iconLimit;
+    const stopLabel = isBugs ? '正常程式' : isRevision ? '老闆確認中' : 'OK，等下一份';
+    const goLabel = isBugs ? '連打清除 BUG' : isRevision ? '繼續修改' : '按指定次數蓋章';
+    this.workGame.classList.toggle('senior-alert', !!notice);
+    this.seniorNotice.classList.toggle('is-stop', stopped);
+    this.seniorNotice.classList.toggle('is-alert', !!notice);
+    this.seniorNotice.textContent = stopped ? `STOP｜${notice || stopLabel}`
+      : notice || (isRevision && m.elapsed >= m.goUntil ? '修改中' : `GO｜${goLabel}`);
+    this.seniorTime.textContent = `${(Math.ceil((SENIOR_MINIGAMES.duration - m.elapsed) * 10) / 10).toFixed(1)} 秒`;
+    this.seniorProgress.hidden = !isRevision;
+    this.seniorIcons.hidden = isRevision;
+    if (isRevision) {
+      this.seniorValue.textContent = `${Math.floor(m.value)}%`;
+      const bar = this.seniorProgress.firstElementChild;
+      bar.style.width = `${m.value}%`;
+      bar.classList.toggle('receding', !!notice);
+      bar.classList.toggle('reviewing', stopped && !notice);
+    } else if (isBugs) {
+      this.seniorValue.textContent = `剩餘 ${m.value} 隻`;
+      const icons = stopped
+        ? '<span class="senior-target senior-program">💾 正常程式</span>'
+        : '<span class="senior-target senior-bug">🐛 BUG</span>' + '🐛'.repeat(Math.min(limit - 1, m.value - 1));
+      if (this.seniorIcons.innerHTML !== icons) this.seniorIcons.innerHTML = icons;
+    } else {
+      this.seniorValue.textContent = `文件 ${m.value}/${m.target}`;
+      const status = stopped ? '<span>OK</span>' : '📄';
+      const icons = `<span class="senior-file${recentPress ? ' fresh' : ''}">${status}</span>`
+        + `<span>蓋章 ${m.stamps}/${m.stampTargets[m.value]} 次</span>`;
+      if (this.seniorIcons.innerHTML !== icons) this.seniorIcons.innerHTML = icons;
+    }
+  }
+
+  drawWorkGame(dt, head) {
+    const m = this.game.minigame;
+    const feedback = this.workFeedback;
+    if (feedback) {
+      feedback.age += dt;
+      if (feedback.age >= 0.9) this.workFeedback = null;
+    }
+    const result = m ? null : this.workFeedback;
+    const filingResult = result?.minigame === 'filing' ? result : null;
+    const showBoard = m || filingResult;
+    const showGrade = result && (!filingResult || filingResult.age >= 0.26);
+    this.workGame.hidden = !showBoard;
+    this.workGrade.hidden = !showGrade;
+    if (!m && !result) return;
+
+    const [x, y] = this.project(head);
+    const filing = m?.task.type === 'filing' || !!filingResult;
+    const staff = !!(m && WORK_MINIGAMES[m.task.type].hold);
+    const senior = !!(m && WORK_MINIGAMES[m.task.type].mash);
+    const tall = filing || staff || senior;
+    const cardBottom = Math.min(410, 66 + Math.ceil(this.game.tasks.length / 7) * 86);
+    const left = Math.max(132, Math.min(W - 132, x));
+    const top = Math.max(cardBottom + (filing ? 34 : 8), Math.min(H - (tall ? 296 : 242), y - (tall ? 138 : 94)));
+    const position = (el, offset = 0) => {
+      el.style.transform = `translate(${left}px, ${top + offset}px) translateX(-50%)`;
+    };
+    if (showBoard) {
+      const type = m?.task.type ?? filingResult.minigame;
+      const task = TASK_TYPES[type];
+      const filing = type === 'filing';
+      this.workGame.className = `wui work-${type}`;
+      this.workGameTitle.textContent = `${task.icon} ${task.name}`;
+      this.workTiming.hidden = filing || staff || senior;
+      this.workFiles.hidden = !filing;
+      this.staffWork.hidden = !staff;
+      this.seniorWork.hidden = !senior;
+      if (senior) {
+        this.drawSeniorWork(m);
+      } else if (staff) {
+        this.drawStaffWork(m);
+      } else if (filing) {
+        const fall = filingResult ? Math.min(1, filingResult.age / 0.26) : 0;
+        const align = filingResult && filingResult.grade !== 'miss' ? Math.max(0, 1 - (filingResult.age - 0.26) / 0.12) : 1;
+        const offset = filingOffset(m?.pos ?? filingResult.pos) * Math.min(1, align);
+        this.workSheet.style.setProperty('--paper-offset', `${offset * 100}%`);
+        this.workSheet.style.setProperty('--paper-fall', `${47 * fall ** 2}px`);
+      } else {
+        const phone = type === 'client';
+        for (const face of this.workFaces) face.hidden = phone;
+        this.workZone.hidden = this.workPerfect.hidden = !phone;
+        if (phone) {
+          const { z0, z1, p0, p1 } = this.game.minigameZones(m);
+          this.workZone.style.left = `${z0 * 100}%`;
+          this.workZone.style.width = `${(z1 - z0) * 100}%`;
+          this.workPerfect.style.left = `${p0 * 100}%`;
+          this.workPerfect.style.width = `${(p1 - p0) * 100}%`;
+        }
+        this.workNeedle.style.left = `${m.pos * 100}%`;
+      }
+      position(this.workGame);
+    }
+    if (showGrade) {
+      this.workGrade.textContent = result.reason === 'overheat' ? 'MISS 過熱' : result.grade.toUpperCase();
+      this.workGrade.style.color = { perfect: '#ffd54f', good: '#97e88b', miss: '#ff6868' }[result.grade];
+      position(this.workGrade, filingResult ? -30 : 12);
+    }
+  }
+
+  makeTicket(task) {
+    const def = TASK_TYPES[task.type];
+    const u = URGENCY[task.urgency];
+    const e = document.createElement('div');
+    e.className = `ticket u${task.urgency}`;
+    e.style.borderColor = hex(u.color);
+    e.innerHTML = `<div class="t-title">${def.icon} ${def.name}</div>`
+      + (task.urgency ? `<div class="t-tag" style="background:${hex(u.color)}">${u.icon}${u.name}</div>` : '')
+      + `<div class="t-steps">${def.steps.map((s, i) => `<span class="st">${this.game.stations[s].icon}</span>${i < def.steps.length - 1 ? '<span class="ar">›</span>' : ''}`).join('')}</div>`
+      + '<div class="t-pause">⏸</div><div class="t-refuse">X 推掉</div><div class="t-mess"></div><div class="t-prog"></div><div class="t-time"><i></i></div>';
+    e.style.opacity = 0;
+    this.ticketsEl.appendChild(e);
+    return { e, x: 0, y: 0, alpha: 0, steps: [...e.querySelectorAll('.st')], pause: e.querySelector('.t-pause'), refuse: e.querySelector('.t-refuse'), mess: e.querySelector('.t-mess'), stepsEl: e.querySelector('.t-steps'), prog: e.querySelector('.t-prog'), time: e.querySelector('.t-time i') };
+  }
+
+  syncTickets(dt) {
+    const g = this.game;
+    const alive = new Set(g.tasks.map((t) => t.id));
+    for (const [id, c] of this.tickets) {
+      if (!alive.has(id)) {
+        c.alpha -= dt * 4;
+        c.e.style.opacity = Math.max(0, c.alpha);
+        if (c.alpha <= 0) { c.e.remove(); this.tickets.delete(id); }
+      }
+    }
+    const focus = g.focusTask();
+    const refusable = new Set(g.refusable.map((t) => t.id));
+    const ordered = [...g.tasks].sort((a, b) => (b.mess ? 1 : 0) - (a.mess ? 1 : 0) || b.urgency - a.urgency || a.timeLeft - b.timeLeft);
+    const blink = Math.floor(performance.now() / 200) % 2;
+    ordered.forEach((t, i) => {
+      let c = this.tickets.get(t.id);
+      if (!c) { c = this.makeTicket(t); this.tickets.set(t.id, c); }
+      c.alpha = Math.min(1, c.alpha + dt * 5);
+      const tx = (i % 7) * 180, ty = Math.floor(i / 7) * 86;
+      c.x += (tx - c.x) * Math.min(1, dt * 12);
+      c.y += (ty - c.y) * Math.min(1, dt * 12);
+      c.e.style.opacity = c.alpha;
+      c.e.style.transform = `translate(${c.x}px, ${c.y}px)`;
+      const def = TASK_TYPES[t.type];
+      c.steps.forEach((st, k) => { st.className = 'st ' + (k < t.step ? 'done' : k === t.step ? 'cur' : 'next'); });
+      const ratio = Math.max(0, t.timeLeft / t.deadline);
+      c.time.style.width = `${ratio * 154}px`;
+      c.time.style.background = hex(ratio > 0.5 ? 0x66bb6a : ratio > 0.25 ? 0xffca28 : 0xef5350);
+      const need = t.step < def.steps.length ? g.needHits(t) : 0;
+      c.prog.style.width = `${(need ? t.progress / need : 0) * 156}px`;
+      const canRefuse = refusable.has(t.id);
+      c.refuse.style.display = canRefuse ? 'block' : 'none';
+      c.refuse.style.transform = canRefuse ? `scale(${1 + 0.08 * Math.sin(performance.now() / 70)})` : '';
+      const isFocus = focus && focus.id === t.id;
+      c.e.classList.toggle('focus', !!isFocus);
+      c.e.classList.toggle('blink', ratio < 0.25 && !!blink);
+      c.pause.style.display = !isFocus && !canRefuse && !t.mess && (t.progress > 0 || t.step > 0) ? 'block' : 'none';
+      // 爛攤子：冒煙倒數，只能拿去甩鍋
+      c.e.classList.toggle('mess', !!t.mess);
+      c.stepsEl.style.display = t.mess ? 'none' : 'flex';
+      c.mess.style.display = t.mess ? 'block' : 'none';
+      if (t.mess) {
+        const left = Math.max(0, t.messLeft);
+        c.mess.textContent = `🔥 爛攤子 ${left.toFixed(1)}s 快甩鍋！`;
+        c.time.style.width = `${left / TUNE.messTime * 154}px`;
+        c.time.style.background = blink ? '#ff6d00' : '#d50000';
+        c.e.classList.toggle('blink', !!blink);
+        c.e.style.transform = `translate(${c.x + (Math.random() - 0.5) * 2}px, ${c.y}px)`;
+      }
+    });
+  }
+
+  drawHudMeter(el, value, opts = {}) {
+    const fill = el.querySelector('.fill');
+    const blink = opts.danger && Math.floor(performance.now() / 160) % 2;
+    fill.style.width = `calc(${value}% - ${value / 100 * 4}px)`;
+    fill.style.background = blink ? '#fff' : hex(opts.color);
+    el.style.borderColor = blink ? '#ff5252' : '#3a3e52';
+  }
+
+  // ---------- 角色動作 ----------
+  animChar(c, x, y, dt, { moving, working, face }) {
+    const pos = new THREE.Vector3(wx(x), 0, wz(y));
+    const d = pos.clone().sub(c.root.position);
+    c.root.position.copy(pos);
+    let target = c.heading;
+    if (face != null) target = face;
+    else if (d.lengthSq() > 1e-6) target = Math.atan2(d.x, d.z);
+    let diff = target - c.heading;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    c.heading += diff * Math.min(1, dt * 14);
+    c.root.rotation.y = c.heading;
+
+    const now = performance.now() / 1000;
+    if (moving) {
+      c.walkT += dt * 12;
+      const s = Math.sin(c.walkT);
+      c.legL.rotation.x = s * 0.7; c.legR.rotation.x = -s * 0.7;
+      c.armL.rotation.x = -s * 0.6; c.armR.rotation.x = s * 0.6;
+      c.body.position.y = Math.abs(Math.cos(c.walkT)) * 0.12;
+    } else {
+      c.legL.rotation.x *= 0.7; c.legR.rotation.x *= 0.7;
+      c.body.position.y = 0;
+      if (working === 'typing') {
+        c.armL.rotation.x = -1.1 + Math.sin(now * 30) * 0.15;
+        c.armR.rotation.x = -1.1 - Math.sin(now * 30) * 0.15;
+        c.body.position.y = Math.abs(Math.sin(now * 20)) * 0.03;
+      } else if (working === 'drink') {
+        c.armR.rotation.x = -1.9; c.armL.rotation.x *= 0.7;
+        c.head.rotation.x = -0.25;
+      } else {
+        c.armL.rotation.x *= 0.7; c.armR.rotation.x *= 0.7;
+      }
+    }
+    if (working !== 'drink') c.head.rotation.x *= 0.8;
+  }
+
+  // ---------- 每幀 ----------
+  update(dt) {
+    const g = this.game, p = g.player, b = g.boss;
+    const now = performance.now() / 1000;
+    this.hintCool = (this.hintCool ?? 0) - dt;
+
+    // 玩家
+    const P = this.player;
+    const working = p.working;
+    this.animChar(P, p.x, p.y, dt, {
+      moving: p.moving,
+      working: working === 'cooler' || working === 'coffee' ? 'drink' : working ? 'typing' : null,
+      face: working ? FACE[working] : null,
+    });
+    const flash = Math.floor(performance.now() / 250) % 2;
+    const tint = g.stamina < 25 && flash ? 0x303050 : g.stress > 75 && flash ? 0x602020 : 0x000000;
+    P.mats.forEach((m) => m.emissive.setHex(tint));
+    P.body.position.x = g.stress > 75 && !working ? (Math.random() - 0.5) * 0.06 : 0;
+
+    // 老闆
+    const B = this.boss;
+    B.root.visible = b.state !== 'inside';
+    this.animChar(B, b.x, b.y, dt, { moving: b.state === 'out' || b.state === 'back', face: b.state === 'drop' ? 0 : null });
+
+    // 同事：怨氣滿了會發抖；站在旁邊時圈圈亮起來、轉頭看你
+    const near = g.coworkerAt(p.x, p.y);
+    for (const c of g.coworkers) {
+      const v = this.coworkerViews[c.id];
+      const isNear = near && near.id === c.id;
+      const out = c.out > 0;
+      const face = isNear && !out ? Math.atan2(wx(p.x) - wx(c.x), wz(p.y) - wz(c.y)) : Math.PI;
+      this.animChar(v, c.x, c.y, dt, { moving: false, working: isNear || out || !c.pile.length ? null : 'typing', face });
+      const full = !out && (c.grudge >= c.grudgeMax - 1 || (c.tr.breakAt && c.pile.length >= c.tr.breakAt - 1));
+      v.body.position.x = full || out ? (Math.random() - 0.5) * (out ? 0.1 : 0.06) : 0;
+      // 崩潰中：整個人垮掉、低頭
+      v.body.rotation.x += ((out ? 0.35 : 0) - v.body.rotation.x) * Math.min(1, dt * 6);
+      if (out) v.head.rotation.x = 0.5;
+      v.mats.forEach((m) => m.emissive.setHex(out ? 0x202040 : 0x000000));
+      v.ring.material.opacity = out ? 0.1 : isNear ? 1 : 0.35;
+      v.reams.forEach((r, i) => { r.visible = i < c.pile.length; });
+      v.stack.rotation.z = full ? Math.sin(now * 9) * 0.05 : 0;
+      const lab = this.cwLabels[c.id];
+      const gr = lab.lastElementChild;
+      gr.textContent = this.coworkerStatus(c);
+      gr.style.transform = full ? `scale(${1 + 0.12 * Math.sin(now * 16)})` : '';
+      this.place(lab, this.gp(c.x, c.y + 18), -50, 0);
+    }
+
+    // 門：預告時開一條縫，老闆出來時大開
+    const doorTarget = b.state !== 'inside' ? -1.5 : b.warned ? -0.45 + Math.sin(now * 20) * 0.05 : 0;
+    this.doorAngle += (doorTarget - this.doorAngle) * Math.min(1, dt * 8);
+    this.door.rotation.y = this.doorAngle;
+
+    // 桌上的工作堆
+    const n = g.tasks.length;
+    this.reams.forEach((r, i) => { r.visible = i < n; });
+    this.stack.rotation.z = g.tooMuch ? Math.sin(now * 9) * 0.04 : 0;
+    this.myScreen.material.color.setHex(working === 'pc' && Math.floor(now * 8) % 2 ? 0x8cf0a8 : 0x3fbf6f);
+    // 電話響（有待接的電話就抖）
+    const calls = g.pendingAt('phone');
+    this.phone.rotation.z = calls > 0 ? Math.sin(now * 50) * 0.08 * (Math.floor(now * 2) % 2) : 0;
+    this.printerLight.material.color.setHex(working === 'printer' && Math.floor(now * 10) % 2 ? 0xffee58 : 0x66bb6a);
+    this.coffeeLight.material.color.setHex(g.coffeeBuff > 0 ? 0xffca28 : 0xff7043);
+
+    // 工作站
+    const here = g.here();
+    const pulse = 0.5 + 0.5 * Math.sin(now * 4);
+    for (const [id, s] of Object.entries(g.stations)) {
+      const v = this.stationViews[id];
+      const cnt = g.pendingAt(id);
+      const active = here === id;
+      v.fill.material.opacity = active ? 0.45 : cnt > 0 ? 0.18 + 0.2 * pulse : 0.12;
+      v.ring.material.opacity = active ? 1 : 0.7;
+      v.ring.scale.setScalar(active ? 1.04 : 1);
+      const lab = this.labels[id];
+      lab.querySelector('b').textContent = id === 'cooler' || id === 'coffee' ? '' : `×${cnt}`;
+      lab.lastElementChild.textContent = active && cnt > 0 && !g.minigame ? '按工作鍵' : '';
+      this.place(lab, this.gp(s.x, s.y + s.r * 0.75), -50, 0);
+    }
+
+    // 鏡頭
+    const pp = P.root.position;
+    let wantPos, wantTarget;
+    if (this.camMode === 1) {
+      wantTarget = new THREE.Vector3(pp.x, 0.8, pp.z);
+      wantPos = new THREE.Vector3(pp.x, 12, pp.z + 10);
+    } else {
+      wantTarget = new THREE.Vector3(pp.x * 0.22, 0, 0.6 + pp.z * 0.15);
+      wantPos = new THREE.Vector3(pp.x * 0.22, 26, 19 + pp.z * 0.15);
+    }
+    const k = Math.min(1, dt * 4);
+    this.camPos.lerp(wantPos, k);
+    this.camTarget.lerp(wantTarget, k);
+    this.camera.position.copy(this.camPos);
+    if (this.shake > 0) {
+      this.shake -= dt;
+      this.camera.position.x += (Math.random() - 0.5) * 0.35;
+      this.camera.position.y += (Math.random() - 0.5) * 0.35;
+    }
+    this.camera.lookAt(this.camTarget);
+    this.camera.updateMatrixWorld();
+
+    // 壓力 / 疲勞打光：壓力越高越紅，體力越低越暗
+    const heat = Math.min(1, Math.max(Math.max(0, g.load - 0.4) * 0.9, Math.max(0, g.stress - 50) / 50));
+    const tired = Math.max(0, (35 - g.stamina) / 35);
+    this.hemi.color.setHex(0xfff3dd).lerp(new THREE.Color(0xff5a4a), heat * (0.45 + 0.15 * Math.sin(now * (4 + heat * 8))));
+    this.sun.intensity = 2.4 * (1 - tired * 0.55);
+    this.hemi.intensity = 2.2 * (1 - tired * 0.5);
+
+    this.debugGroup.visible = this.debug;
+    this.renderer.render(this.scene, this.camera);
+
+    // ----- 投影到 3D 的 DOM -----
+    const head = this.pHead(P, 0.25);
+    this.drawWorkGame(dt, head);
+    const m = g.meter;
+    this.meterEl.style.display = m ? 'block' : 'none';
+    if (m) {
+      const t = g.tasks.find((x) => x.id === m.taskId);
+      const { z0, z1, p0, p1 } = g.meterZones(m);
+      const mp = this.meterParts;
+      mp.bg.classList.toggle('locked', m.lock > 0);
+      mp.zone.style.left = `${z0 * 100}%`; mp.zone.style.width = `${(z1 - z0) * 100}%`;
+      mp.perf.style.left = `${p0 * 100}%`; mp.perf.style.width = `${(p1 - p0) * 100}%`;
+      mp.needle.style.left = `${m.pos * 100}%`;
+      const need = t ? g.needHits(t) : 0;
+      if (mp.pips.childElementCount !== need) mp.pips.innerHTML = '<span></span>'.repeat(need);
+      [...mp.pips.children].forEach((sp, i) => sp.classList.toggle('on', t && i < t.progress));
+      this.place(this.meterEl, head);
+    }
+    const hold = working === 'coffee' || working === 'cooler';
+    this.holdEl.style.display = hold ? 'block' : 'none';
+    if (hold) {
+      const prog = working === 'coffee' ? g.coffeeProgress / 0.8 : 1;
+      const bar = this.holdEl.firstElementChild;
+      bar.style.width = `${Math.min(1, prog) * 100}%`;
+      bar.style.background = working === 'coffee' ? '#ffcc80' : '#90caf9';
+      this.place(this.holdEl, head);
+    }
+    const showQ = !!here && g.candidatesAt(here).length > 1;
+    this.qHint.style.display = showQ ? 'block' : 'none';
+    if (showQ) this.place(this.qHint, head, -50, -100, m ? -62 : -22);
+
+    const warn = b.state === 'inside' && b.warned;
+    this.doorWarn.style.display = warn ? 'block' : 'none';
+    if (warn) this.place(this.doorWarn, this.gp(985 + Math.sin(now * 60) * 3, 262, 3.2 + Math.sin(now * 8) * 0.15));
+
+    const showPass = !!near && g.started && !g.over;
+    this.passHint.style.display = showPass ? 'block' : 'none';
+    if (showPass) {
+      const ft = g.focusTask();
+      this.passHint.textContent = near.out > 0 ? `💥 ${near.name}崩潰中，不收` : !ft ? '手上沒工作' : g.boss.state !== 'inside' ? '⚠ 老闆在看！'
+        : ft.mess ? `空白鍵 甩爛攤子 🔥${TASK_TYPES[ft.type].name}（怨氣 +${TUNE.messGrudge}）` : `空白鍵 甩鍋 ${URGENCY[ft.urgency].icon}${TASK_TYPES[ft.type].name}`;
+      this.place(this.passHint, head, -50, -100, showQ ? -46 : -6);
+    }
+
+    for (const c of [P, B, ...Object.values(this.coworkerViews)]) {
+      if (!c.bubble) continue;
+      c.bubbleLife -= dt;
+      if (c.bubbleLife <= 0 || !c.root.visible) { c.bubble.remove(); c.bubble = null; continue; }
+      this.place(c.bubble, this.pHead(c, 0.3), -50, -100, c === P && (m || hold) ? -60 : -10);
+    }
+
+    for (const f of [...this.floats]) {
+      f.life -= dt;
+      f.dy -= 50 * dt;
+      f.e.style.opacity = Math.min(1, f.life * 2);
+      if (f.v) this.place(f.e, f.v, -50, -50, f.dy);
+      else f.e.style.transform = `translate(${f.sx}px, ${f.sy + f.dy}px) translate(-50%, -50%)`;
+      if (f.life <= 0) { f.e.remove(); this.floats.splice(this.floats.indexOf(f), 1); }
+    }
+
+    // 手上有爛攤子：頭上冒黑煙
+    this.smokeT = (this.smokeT ?? 0) - dt;
+    if (g.started && !g.over && this.smokeT <= 0 && g.tasks.some((t) => t.mess)) {
+      this.smokeT = 0.1;
+      const v = this.pHead(P, 0.1);
+      v.x += (Math.random() - 0.5) * 0.4;
+      const m = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: Math.random() < 0.3 ? 0xff7043 : 0x4a4a4a, transparent: true }));
+      m.scale.setScalar(0.18 + Math.random() * 0.14);
+      m.position.copy(v);
+      m.userData = { vx: (Math.random() - 0.5) * 0.6, vz: (Math.random() - 0.5) * 0.6, vy: 2.2, life: 0.9, spin: 2, smoke: true };
+      this.scene.add(m);
+      this.particles.push(m);
+    }
+
+    // 粒子
+    for (const q of [...this.particles]) {
+      const u = q.userData;
+      u.life -= dt;
+      if (u.life <= 0) { this.scene.remove(q); q.material.dispose(); this.particles.splice(this.particles.indexOf(q), 1); continue; }
+      if (u.smoke) { u.vy *= 1 - dt; q.scale.multiplyScalar(1 + dt * 1.2); } else u.vy -= 14 * dt;
+      q.position.x += u.vx * dt; q.position.y = Math.max(0.03, q.position.y + u.vy * dt); q.position.z += u.vz * dt;
+      if (q.position.y <= 0.03) { u.vx *= 0.8; u.vz *= 0.8; }
+      q.rotation.x += u.spin * dt; q.rotation.y += u.spin * 0.5 * dt;
+      q.material.opacity = Math.min(1, u.life * 2);
+    }
+
+    // HUD
+    this.hud.clock.textContent = `${g.dayName} ${g.clock()}`;
+    const idleAt = TUNE.staminaIdleMax + g.mod.idleMax;
+    this.staminaZone.style.left = `${idleAt}%`;
+    this.staminaTick.style.left = `${idleAt}%`;
+    this.drawHudMeter(this.hud.perf, g.perf, { danger: g.perf <= 30, color: 0x66bb6a });
+    this.drawHudMeter(this.hud.stamina, g.stamina, { danger: g.stamina <= 25, color: g.idle ? 0x90caf9 : g.stamina <= 25 ? 0xef5350 : 0x4fc3f7 });
+    this.drawHudMeter(this.hud.stress, g.stress, { danger: g.stress >= 75, color: 0xef5350 });
+    this.drawHudMeter(this.hud.expect, g.expect, { color: 0xffa726 });
+    this.hud.money.textContent = `$${g.money}`;
+    this.hud.buff.textContent = g.coffeeBuff > 0 ? `☕ 速度×2 ${Math.ceil(g.coffeeBuff)}s` : '';
+    this.hud.idle.textContent = g.idle ? '😴 太閒：沒薪水' : g.stamina <= 25 ? '🚑 體力快沒了' : '';
+
+    // 連擊
+    const showCombo = g.combo >= 2;
+    this.comboEl.style.display = showCombo ? 'block' : 'none';
+    if (showCombo) {
+      const mult = g.comboMult;
+      this.comboText.textContent = `${g.combo} COMBO`;
+      this.comboText.style.color = hex(mult >= 3 ? 0xff5252 : mult >= 2 ? 0xffa726 : mult > 1 ? 0xffeb3b : 0xffffff);
+      this.comboSub.textContent = mult > 1 ? `${mult >= 2 ? '🔥 HOT STREAK ' : ''}薪水 ×${mult}　老闆期待 ×${mult}` : '再 1 份 → 薪水 ×1.5';
+      this.comboPop = Math.max(0, (this.comboPop ?? 0) - dt);
+      this.comboText.style.transform = `scale(${1 + this.comboPop * 1.5})`;
+      const ratio = Math.max(0, g.comboTimer / TUNE.comboKeep);
+      this.comboBar.style.width = `${ratio * 100}%`;
+      this.comboBar.style.background = ratio < 0.3 ? '#ef5350' : '#ffeb3b';
+    }
+
+    // 橫幅
+    if (this.bannerLife > 0) {
+      this.bannerLife -= dt;
+      this.bannerEl.style.opacity = Math.min(1, this.bannerLife * 2);
+      this.bannerEl.style.transform = `translate(-50%, -50%) scale(${1 + Math.max(0, this.bannerLife - 1.3) * 1.5})`;
+    } else this.bannerEl.style.opacity = 0;
+
+    // 暗角 + TOO MUCH
+    const beat = 0.75 + 0.25 * Math.sin(now * (4 + heat * 8));
+    this.redV.style.opacity = heat * beat;
+    this.darkV.style.opacity = tired * (0.7 + 0.3 * Math.sin(now * 3));
+    if (g.tooMuch && g.started && !g.over) {
+      this.tooMuchPop = Math.max(0, (this.tooMuchPop ?? 0) - dt);
+      const pop = this.tooMuchPop;
+      this.tooMuchEl.style.opacity = Math.min(1, 0.35 + 0.25 * Math.sin(now * 10) + pop);
+      this.tooMuchEl.style.transform = `translate(-50%, -50%) scale(${1 + pop * 1.2 + 0.04 * Math.sin(now * 14)}) rotate(${Math.sin(now * 7) * 0.04}rad)`;
+      this.ticketsEl.style.transform = `translate(${(Math.random() - 0.5) * 4}px, ${(Math.random() - 0.5) * 4}px)`;
+    } else {
+      this.tooMuchEl.style.opacity = Math.max(0, (+this.tooMuchEl.style.opacity || 0) - dt * 3);
+      this.ticketsEl.style.transform = '';
+    }
+    this.syncTickets(dt);
+  }
+}

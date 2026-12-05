@@ -686,7 +686,7 @@ export class Game {
   // ---------- 主迴圈 ----------
   update(dt, input) {
     if (this.stage !== 'play' || this.over) return;
-    this.time += dt;
+    if (!input.exploreOnly) this.time += dt;
     const p = this.player;
 
     // 移動（體力低時變慢）
@@ -699,7 +699,7 @@ export class Game {
     if (wantRun && !canRun && !p.winded) this.emit('hint', { text: '😮‍💨 喘不過氣，跑不動了' });
     p.winded = wantRun && !canRun;
     p.running = wantRun && canRun;
-    if (p.running) this.stamina -= TUNE.runStamina * dt;
+    if (p.running && !input.exploreOnly) this.stamina -= TUNE.runStamina * dt;
     if (p.moving) {
       const speed = (p.running ? TUNE.runSpeed : TUNE.walkSpeed) * (this.staminaRatio < 0.25 ? TUNE.tiredSpeedMul : 1) * this.mod.speed * (1 + this.buff.speed);
       dx = (dx / len) * speed * dt; dy = (dy / len) * speed * dt;
@@ -707,6 +707,7 @@ export class Game {
       if (!this.blocked(p.x, p.y + dy)) p.y += dy;
       if (dx !== 0) p.facing = dx > 0 ? 1 : -1;
     }
+    if (input.exploreOnly) return;
 
     const here = this.here();
     this.updateMeter(dt, here);

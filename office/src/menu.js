@@ -22,6 +22,7 @@ export function createMenu({ net, onSolo, onEnter }) {
           <button class="mbig" data-act="solo">👤<span>單人</span><small>自己撐過一週</small></button>
           <button class="mbig" data-act="multi">👥<span>多人</span><small>最多 4 人，可加 AI</small></button>
         </div>
+        <a class="mpractice" href="./3d.html#practice=ranks">職位切換試玩</a>
       </div>`;
     } else if (screen === 'join') {
       h = `<div class="mbox wide">
