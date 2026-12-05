@@ -95,6 +95,53 @@ function canvasTex(w, h, draw) {
   return t;
 }
 
+// ---------- 時間流逝：窗外景色 + 打光 ----------
+// 窗景用的城市天際線（固定亂數種子，每次開都一樣）；座標 = 背景 x / 2，y 往下
+const SKYLINE = (() => {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const blds = [], stars = [], clouds = [];
+  for (const far of [true, false]) {
+    for (let x = -10; x < 700;) {
+      const w = 8 + Math.floor(rnd() * (far ? 18 : 14));
+      const h = far ? 10 + Math.floor(rnd() * 8) : 5 + Math.floor(rnd() * 11);
+      const wins = [];
+      for (let wy = 2; wy < h - 1; wy += 2) for (let wxp = 1; wxp < w - 1; wxp += 2) wins.push({ x: wxp, y: wy, t: rnd() });
+      blds.push({ x, w, h, far, wins });
+      x += w + (far ? 0 : Math.floor(rnd() * 6));
+    }
+  }
+  for (let i = 0; i < 90; i++) stars.push({ x: Math.floor(rnd() * 700), y: Math.floor(rnd() * 14) });
+  for (let i = 0; i < 7; i++) clouds.push({ x: rnd() * 760, y: 3 + Math.floor(rnd() * 7), w: 12 + Math.floor(rnd() * 12), speed: 0.4 + rnd() * 0.6 });
+  return { blds, stars, clouds };
+})();
+
+// 一天的色調關鍵格（g.minutes：0 = 09:00，540 = 18:00）
+const SKY_KEYS = [
+  { m: 0, top: 0x7fb6e6, bot: 0xd4ecf6, sun: 0xfff0d8, sunI: 2.5, hemi: 0xfff3dd, hemiI: 1.5, bld: 0x8a9ab0, bldFar: 0xaebccc, cloud: 0xffffff },
+  { m: 180, top: 0x55a5ee, bot: 0xbfe4f8, sun: 0xffffff, sunI: 2.8, hemi: 0xfffaf0, hemiI: 1.6, bld: 0x8494aa, bldFar: 0xa9b8ca, cloud: 0xffffff },
+  { m: 360, top: 0x6a9cd6, bot: 0xf0dcb4, sun: 0xffe2b0, sunI: 2.6, hemi: 0xfff0d8, hemiI: 1.45, bld: 0x7a8298, bldFar: 0xa4a8b8, cloud: 0xfff4e0 },
+  { m: 470, top: 0x4c68a8, bot: 0xffaa5c, sun: 0xffa050, sunI: 2.5, hemi: 0xffd8b0, hemiI: 1.2, bld: 0x5a5470, bldFar: 0x8a7890, cloud: 0xffc890 },
+  { m: 515, top: 0x2a3270, bot: 0xff6a3a, sun: 0xff7038, sunI: 1.9, hemi: 0xe0a8a0, hemiI: 1.0, bld: 0x342c48, bldFar: 0x5a4060, cloud: 0xff8a70 },
+  { m: 540, top: 0x121838, bot: 0x7a3458, sun: 0xff5a28, sunI: 0.9, hemi: 0x9a9ac8, hemiI: 1.0, bld: 0x1e1a30, bldFar: 0x352a48, cloud: 0x5a4060 },
+];
+const _ca = new THREE.Color(), _cb = new THREE.Color();
+function skyAt(min) {
+  const m = Math.max(0, Math.min(540, min));
+  let i = 0;
+  while (i < SKY_KEYS.length - 2 && m > SKY_KEYS[i + 1].m) i++;
+  const a = SKY_KEYS[i], b = SKY_KEYS[i + 1];
+  const t = Math.min(1, Math.max(0, (m - a.m) / (b.m - a.m)));
+  const out = { m };
+  for (const k of Object.keys(a)) {
+    if (k === 'm') continue;
+    if (k.endsWith('I')) out[k] = a[k] + (b[k] - a[k]) * t;
+    else out[k] = _ca.setHex(a[k]).lerp(_cb.setHex(b[k]), t).getHex();
+  }
+  return out;
+}
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 // ---------- 像素臉 ----------
 // 16x16 像素表情：k 黑、w 白、b 汗、p 黑眼圈、m 嘴巴、r 腮紅、s 蒸氣白
 const FACE_PAL = { k: '#1a1414', w: '#ffffff', b: '#5ab8ff', p: '#7a4a6a', m: '#b0302a', r: '#ff8a80', s: '#ffffff' };
@@ -364,8 +411,9 @@ export class View3D {
     room.add(floor);
 
     const wall = 0xf0e4c8, trim = 0x5a3a22, base = 0x8a5a33;
-    // 後牆（老闆辦公室那段另外蓋）
-    pbox(room, ROOM.x0, ROOM.y0 - 14, 893 - ROOM.x0, 14, WALL_H, wall);
+    // 後牆（老闆辦公室那段另外蓋）：開兩扇窗，太陽從窗外照進來
+    this.windows = [];
+    this.wallWithWindows(room, ROOM.x0, 893, [[290, 530], [745, 875]]);
     pbox(room, ROOM.x0, ROOM.y0 - 2, 893 - ROOM.x0, 4, 0.35, base);
     pbox(room, ROOM.x0 - 4, ROOM.y0 - 18, 893 - ROOM.x0 + 4, 22, 0.18, trim, WALL_H);
     // 左右牆
@@ -390,6 +438,136 @@ export class View3D {
     pbox(room, 196, ROOM.y0, 58, 2, 0.08, 0x9aa7c7, 2.25, false);
     const clock = cyl(room, 0.32, 0.32, 0.06, 0xfafafa, wx(720), 2.3, wz(ROOM.y0 + 1), 16);
     clock.rotation.x = Math.PI / 2;
+    // 時鐘指針：跟著遊戲時間轉
+    const hand = (len, w) => {
+      const p = new THREE.Group();
+      p.position.set(wx(720), 2.33, wz(ROOM.y0 + 1) + 0.04);
+      box(p, w, len, 0.015, 0x222222, 0, -0.04, 0, false);
+      room.add(p);
+      return p;
+    };
+    this.clockHands = { h: hand(0.2, 0.05), m: hand(0.28, 0.03) };
+  }
+
+  // 有窗的牆：窗洞真的挖空（陽光從洞裡照進來），洞裡貼一張會隨時間變色的窗景
+  wallWithWindows(parent, xa, xb, wins) {
+    const wall = 0xf0e4c8, frame = 0x8a4f26, y0 = ROOM.y0 - 14;
+    const SILL = 1.2, HEAD = 2.95;
+    let x = xa;
+    for (const [w0, w1] of wins) {
+      pbox(parent, x, y0, w0 - x, 14, WALL_H, wall);
+      pbox(parent, w0, y0, w1 - w0, 14, SILL, wall);
+      pbox(parent, w0, y0, w1 - w0, 14, WALL_H - HEAD, wall, HEAD);
+      // 窗框：窗台凸出來一點、上框、兩側、中間直櫺
+      pbox(parent, w0 - 8, y0, w1 - w0 + 16, 22, 0.08, frame, SILL - 0.08);
+      pbox(parent, w0 - 6, y0, w1 - w0 + 12, 18, 0.1, frame, HEAD);
+      pbox(parent, w0 - 6, y0, 6, 18, HEAD - SILL, frame, SILL);
+      pbox(parent, w1, y0, 6, 18, HEAD - SILL, frame, SILL);
+      pbox(parent, (w0 + w1) / 2 - 3, y0 + 4, 6, 6, HEAD - SILL, frame, SILL);
+      pbox(parent, w0, y0 + 4, w1 - w0, 6, 0.05, frame, SILL + (HEAD - SILL) * 0.62);
+      // 窗景（像素畫，每分鐘重畫一次）
+      const cw = Math.round((w1 - w0) / 2), ch = Math.round((HEAD - SILL) * S / 2);
+      const canvas = document.createElement('canvas');
+      canvas.width = cw; canvas.height = ch;
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.magFilter = THREE.NearestFilter;
+      const view = new THREE.Mesh(new THREE.PlaneGeometry((w1 - w0) / S, HEAD - SILL), new THREE.MeshBasicMaterial({ map: tex }));
+      view.position.set(wx((w0 + w1) / 2), (SILL + HEAD) / 2, wz(y0 + 12));
+      parent.add(view);
+      this.windows.push({ ctx: canvas.getContext('2d'), tex, cw, ch, px: w0 / 2 });
+      x = w1;
+    }
+    pbox(parent, x, y0, xb - x, 14, WALL_H, wall);
+  }
+
+  // 畫一扇窗看出去的景色：天空漸層、太陽、雲、遠方大樓（傍晚亮燈）、星星
+  drawWindow(win, s) {
+    const { ctx: c, cw, ch, px } = win;
+    const grad = c.createLinearGradient(0, 0, 0, ch);
+    grad.addColorStop(0, s.top);
+    grad.addColorStop(1, s.bot);
+    c.fillStyle = grad;
+    c.fillRect(0, 0, cw, ch);
+    if (s.stars > 0) {
+      c.fillStyle = `rgba(255,250,220,${s.stars})`;
+      for (const st of SKYLINE.stars) {
+        const sx = st.x - px;
+        if (sx >= 0 && sx < cw && st.y < ch * 0.5) c.fillRect(sx, st.y, 1, 1);
+      }
+    }
+    // 太陽：下午才從窗戶上方出現，18:00 沉到大樓後面
+    const sx = s.sunX - px, sy = s.sunY;
+    if (sx > -12 && sx < cw + 12 && sy < ch + 8) {
+      c.fillStyle = s.glow;
+      c.beginPath(); c.arc(sx, sy, 9, 0, Math.PI * 2); c.fill();
+      c.fillStyle = s.disc;
+      c.beginPath(); c.arc(sx, sy, 5, 0, Math.PI * 2); c.fill();
+    }
+    c.fillStyle = s.cloud;
+    for (const cl of SKYLINE.clouds) {
+      const cx = ((cl.x + s.drift * cl.speed) % 760) - 40 - px;
+      if (cx < -40 || cx > cw + 40) continue;
+      c.fillRect(Math.round(cx), cl.y, cl.w, 3);
+      c.fillRect(Math.round(cx) + 3, cl.y - 2, cl.w - 8, 2);
+    }
+    for (const b of SKYLINE.blds) {
+      const bx = b.x - px;
+      if (bx + b.w < 0 || bx > cw) continue;
+      const top = ch - b.h;
+      c.fillStyle = b.far ? s.bldFar : s.bld;
+      c.fillRect(bx, top, b.w, b.h);
+      if (b.far) continue;
+      for (const wd of b.wins) {
+        if (wd.t < s.lit) { c.fillStyle = '#ffd36a'; c.fillRect(bx + wd.x, top + wd.y, 1, 1); }
+      }
+    }
+  }
+
+  // 依遊戲時間調整：太陽方向 / 顏色、窗景、檯燈、時鐘指針、快下班的提示
+  updateDaylight(min, dt) {
+    const g = this.game;
+    const sky = this.sky = skyAt(min);
+    const m = sky.m;
+    // 太陽從前左（早上）繞到後右（傍晚），越晚越低 → 窗洞的光斑越拉越長
+    const az = -0.6 + 3.35 * (m / 540);
+    const el = m < 180 ? 0.61 + 0.59 * (m / 180) : 1.2 - 1.07 * ((m - 180) / 360);
+    this.sun.position.set(Math.sin(az) * Math.cos(el) * 30, Math.sin(el) * 30, Math.cos(az) * Math.cos(el) * 30);
+    this.sun.color.setHex(sky.sun);
+    // 檯燈 17:00 前後陸續亮起
+    const lamp = smooth(450, 530, m);
+    for (const l of this.lamps ?? []) {
+      l.light.intensity = lamp * 6;
+      l.bulbMat.color.setHex(_ca.setHex(0x555044).lerp(_cb.setHex(0xfff1b0), lamp).getHex());
+    }
+    // 時鐘
+    const total = 540 + m;
+    this.clockHands.m.rotation.z = -((total % 60) / 60) * Math.PI * 2;
+    this.clockHands.h.rotation.z = -((total % 720) / 720) * Math.PI * 2;
+    // 窗景每過一遊戲分鐘重畫一次
+    const key = Math.floor(m);
+    if (key !== this.skyKey) {
+      this.skyKey = key;
+      const hx = (n) => hex(n);
+      const sunT = Math.min(1, Math.max(0, (m - 290) / 250));
+      const s = {
+        top: hx(sky.top), bot: hx(sky.bot), cloud: hx(sky.cloud), bld: hx(sky.bld), bldFar: hx(sky.bldFar),
+        disc: hx(_ca.setHex(0xfffbe8).lerp(_cb.setHex(0xff6a2a), smooth(380, 540, m)).getHex()),
+        glow: `rgba(255,${Math.round(220 - 110 * sunT)},120,0.35)`,
+        sunX: 250 - 40 * sunT, sunY: -12 + 44 * sunT,
+        drift: m * 0.6, lit: smooth(460, 540, m) * 0.85, stars: smooth(505, 540, m) * 0.9,
+      };
+      for (const w of this.windows) { this.drawWindow(w, s); w.tex.needsUpdate = true; }
+    }
+    // 快下班：17:00 / 17:30 提示，HUD 時鐘變暖色
+    if (min < (this.lastMin ?? 0) - 1) this.duskSaid = {};
+    this.lastMin = min;
+    this.duskSaid ??= {};
+    if (g.mode === 'play' && !g.over) {
+      if (min >= 480 && !this.duskSaid[480]) { this.duskSaid[480] = true; sfx.phase(); this.showBanner('🌇 17:00 再撐一小時就下班！', 0xffb74d, 2.2); }
+      if (min >= 510 && !this.duskSaid[510]) { this.duskSaid[510] = true; sfx.phase(); this.showBanner('⏰ 17:30 最後 30 分鐘！', 0xff8a65, 2.2); }
+    }
+    this.hud.clock.style.color = m >= 480 ? (m >= 510 && Math.floor(performance.now() / 400) % 2 ? '#ff8a65' : '#ffb74d') : '';
   }
 
   // ---------- 家具 ----------
@@ -427,6 +605,15 @@ export class View3D {
       pbox(g, lx - 2, y0 + 22, 4, 4, 0.7, 0x333333, top);
       const shade = cyl(g, 0.08, 0.24, 0.24, 0x2c2c2c, wx(lx - 6), top + 0.58, wz(y0 + 30));
       shade.rotation.z = 0.5;
+      // 傍晚才亮的燈泡 + 點光源（一開始就放好、強度 0，之後不用重編 shader）
+      const bulbMat = new THREE.MeshBasicMaterial({ color: 0x555044 });
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), bulbMat);
+      bulb.position.set(wx(lx - 12), top + 0.62, wz(y0 + 30));
+      g.add(bulb);
+      const light = new THREE.PointLight(0xffc070, 0, 7, 1.6);
+      light.position.set(wx(lx - 14), top + 0.5, wz(y0 + 32));
+      g.add(light);
+      (this.lamps ??= []).push({ light, bulbMat });
     }
     pbox(g, x0 + 22, y0 + d - 34, 26, 20, 0.02, 0xfafafa, top, false);
     if (opts.note) pbox(g, cx - 40, y0 + 48, 10, 10, 0.02, 0xfff176, top, false);
@@ -594,7 +781,7 @@ export class View3D {
     const wall = 0xf0e4c8, trim = 0x5a3a22, wallH = 2.6;
     const fy = 262; // 前牆
     // 後牆 + 左牆
-    pbox(g, 893, ROOM.y0 - 14, ROOM.x1 - 893, 14, WALL_H, wall);
+    this.wallWithWindows(g, 893, ROOM.x1, [[975, 1245]]);
     pbox(g, 889, ROOM.y0 - 18, ROOM.x1 - 889, 22, 0.18, trim, WALL_H);
     pbox(g, 893, ROOM.y0, 12, fy - ROOM.y0 + 12, wallH, wall);
     pbox(g, 889, ROOM.y0, 20, fy - ROOM.y0 + 14, 0.14, trim, wallH);
@@ -1469,9 +1656,11 @@ export class View3D {
     // 壓力 / 疲勞打光：壓力越高越紅，體力越低越暗
     const heat = Math.min(1, Math.max(Math.max(0, g.load - 0.4) * 0.9, Math.max(0, g.stress / g.stressMax - 0.5) * 2));
     const tired = Math.max(0, (35 - g.stamina) / 35);
-    this.hemi.color.setHex(0xfff3dd).lerp(new THREE.Color(0xff5a4a), heat * (0.45 + 0.15 * Math.sin(now * (4 + heat * 8))));
-    this.sun.intensity = 2.6 * (1 - tired * 0.55);
-    this.hemi.intensity = 1.5 * (1 - tired * 0.5);
+    this.updateDaylight(g.minutes, dt);
+    const sky = this.sky;
+    this.hemi.color.setHex(sky.hemi).lerp(new THREE.Color(0xff5a4a), heat * (0.45 + 0.15 * Math.sin(now * (4 + heat * 8))));
+    this.sun.intensity = sky.sunI * (1 - tired * 0.55);
+    this.hemi.intensity = sky.hemiI * (1 - tired * 0.5);
 
     this.debugGroup.visible = this.debug;
     this.renderer.render(this.scene, this.camera);
