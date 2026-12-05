@@ -2,7 +2,7 @@
 // 場景用方塊拼出的低多邊形辦公室，配置對照 game.js 的 OBSTACLES / STATIONS（1 單位 = 40 像素）。
 // 文字類 UI（HUD、工作單、對話泡泡、計時條）是 DOM，投影到 3D 位置上。
 import * as THREE from 'three';
-import { buildCopier, buildCooler, buildCoffeeBar } from './service-furniture.js';
+import { buildCopier, buildCooler, buildCoffeeBar, buildFileCabinet, buildSupplyShelf, buildTelephoneDesk } from './service-furniture.js';
 import { makeOfficeBoss, updateBossPose } from './boss-look.js';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, COWORKERS, TRAITS, DAY_NAMES } from './game3d.js';
 import { RANKS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, effectText } from './progress3d.js';
@@ -725,15 +725,6 @@ export class View3D {
     return p;
   }
 
-  cabinet(x0, y0) {
-    const g = this.scene;
-    pbox(g, x0, y0, 64, 64, 2.1, 0x9aa1a8);
-    for (let i = 0; i < 4; i++) {
-      pbox(g, x0 + 5, y0 + 62, 54, 3, 0.44, 0xb2b8be, 0.1 + i * 0.5, false);
-      pbox(g, x0 + 24, y0 + 64, 16, 3, 0.06, 0x5e656c, 0.4 + i * 0.5, false);
-    }
-  }
-
   buildFurniture() {
     const g = this.scene;
     // 上排三張桌子（中間那張是你的）
@@ -766,11 +757,6 @@ export class View3D {
     [[100, 312], [516, 450], [722, 172], [1135, 436], [585, 690]].forEach(([x, y]) => this.trash(x, y));
     [[861, 254], [1275, 255], [1284, 499], [1276, 667], [100, 667]].forEach(([x, y]) => this.plant(x, y));
 
-    this.cabinet(760, 120);
-    this.cabinet(828, 120);
-    pbox(g, 772, 132, 30, 22, 0.25, 0xc89b5e, 2.1);
-    this.plant(860, 150, 0.45).position.y = 2.1;
-
     const stationGroup = (name, x, y) => {
       const station = new THREE.Group();
       station.name = name;
@@ -778,36 +764,17 @@ export class View3D {
       g.add(station);
       return station;
     };
-    this.printerLight = buildCopier(stationGroup('Copier', 256, 655));
-    // 層架
-    for (const [x0, w] of [[352, 88], [446, 100]]) {
-      pbox(g, x0, 640, w, 70, 0.08, 0x8a4f26, 0);
-      pbox(g, x0, 640, w, 70, 0.08, 0x9c5a2c, 0.95);
-      pbox(g, x0, 640, w, 70, 0.08, 0x9c5a2c, 0.48);
-      pbox(g, x0, 640, 6, 70, 1.03, 0x8a4f26);
-      pbox(g, x0 + w - 6, 640, 6, 70, 1.03, 0x8a4f26);
-    }
-    pbox(g, 362, 650, 30, 40, 0.3, 0xf5f5f5, 1.03);
-    pbox(g, 362, 650, 30, 40, 0.3, 0xe8e8e8, 0.56);
-    pbox(g, 460, 652, 14, 14, 0.35, 0x3a7d44, 1.03);
-    pbox(g, 482, 652, 14, 14, 0.25, 0xc0392b, 1.03);
-    cyl(g, 0.12, 0.12, 0.45, 0x5b8ed6, wx(520), 1.03, wz(662));
-    pbox(g, 456, 660, 70, 36, 0.3, 0x3e5a8a, 0.56);
+    buildFileCabinet(stationGroup('FileCabinetLeft', 792, 152), 0xc67f69);
+    buildFileCabinet(stationGroup('FileCabinetRight', 860, 152), 0x889eb8);
+    pbox(g, 772, 132, 30, 22, 0.25, 0xc89b5e, 2.1);
+    this.plant(860, 150, 0.45).position.y = 2.1;
 
+    this.printerLight = buildCopier(stationGroup('Copier', 256, 655));
+    buildSupplyShelf(stationGroup('PaperShelf', 396, 675), 2.20, false);
+    buildSupplyShelf(stationGroup('BinderShelf', 496, 675), 2.50, true);
     this.jug = buildCooler(stationGroup('WaterCooler', 1071, 398));
     this.coffeeLight = buildCoffeeBar(stationGroup('CoffeeBar', 1239, 400));
-    // 電話桌（L 型）
-    pbox(g, 1000, 528, 205, 72, 0.1, 0xb8733d, 0.9);
-    pbox(g, 1000, 600, 74, 100, 0.1, 0xb8733d, 0.9);
-    pbox(g, 1004, 532, 66, 160, 0.9, 0x8a4f26);
-    pbox(g, 1190, 534, 10, 60, 0.9, 0x8a4f26);
-    const phone = this.phone = new THREE.Group();
-    phone.position.set(wx(1050), 1.0, wz(560));
-    box(phone, 0.7, 0.18, 0.55, 0xd8dadc, 0, 0, 0);
-    box(phone, 0.75, 0.14, 0.2, 0x9ea3a8, 0, 0.18, -0.12);
-    g.add(phone);
-    pbox(g, 1110, 540, 36, 46, 0.12, 0xfafafa, 1.0);
-    pbox(g, 1018, 616, 34, 40, 0.03, 0xfafafa, 1.0, false);
+    this.phone = buildTelephoneDesk(stationGroup('TelephoneStation', 1000, 528));
     this.chair(1160, 640, Math.PI * 0.85);
   }
 
