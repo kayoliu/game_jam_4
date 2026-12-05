@@ -747,6 +747,13 @@ export class View3D {
     this.overBody.textContent = lines.join(String.fromCharCode(10));
   }
 
+  // 坐在同事位置上的玩家：手上幾份、壓力
+  remoteStatus(r) {
+    const st = this.net?.status[r.id];
+    if (r.out || !st) return '';
+    return `📄${st.tasks} 壓力${Math.round(st.stress / st.stressMax * 100)}%`;
+  }
+
   // 同事頭上的狀態：怨氣格、手上的工作、崩潰倒數
   coworkerStatus(c) {
     if (c.out > 0) return `💥 崩潰中 ${Math.ceil(c.out)}s`;
@@ -795,7 +802,88 @@ export class View3D {
       '',
       '按 空白鍵 拉霸',
     ];
+    if (this.net) lines.splice(lines.length - 1, 0, ...this.netLines());
     this.setOverlay(title, lines, first ? 120 : 260, first ? 34 : 40);
+  }
+
+  // ---------- 多人 ----------
+  // main3d.js 設定 this.net（Net）和 this.netWaiting（已按準備、等其他人）
+  netLines() {
+    const n = this.net;
+    if (n.error) return [`⚠️ ${n.error}`];
+    const names = n.players.map((p) => `${p.id === n.id ? '⭐' : ''}${p.bot ? '🤖' : ''}${p.name}${p.out ? '💀' : p.ready ? '✅' : ''}`).join('、');
+    const lines = [`🌐 房間「${n.room}」${n.players.length}/4 人：${names || '連線中…'}　（甩鍋給坐在同事位置上的玩家）`];
+    if (!n.started) lines.push('🤖 按 B 加入 AI 玩家（簡單）、N 移除（右上角也有按鈕）');
+    return lines;
+  }
+
+  // 拉完霸、要上班時的最後一行
+  netReadyLine() {
+    const n = this.net;
+    const alive = n.alive.length, ready = n.alive.filter((p) => p.ready).length;
+    return this.netWaiting ? `⏳ 等其他人準備好（${ready}/${alive}），大家一起上班` : `按 空白鍵 準備上班（${ready}/${alive} 人已準備）`;
+  }
+
+  // 排名：自己 + 其他玩家的累計薪水
+  netRankLine() {
+    const n = this.net, g = this.game;
+    const mine = g.over === 'win' ? g.totalMoney : g.totalMoney + g.money;
+    const rows = [{ name: n.me?.name ?? '我', money: mine, out: !!g.over && g.over !== 'win', me: true },
+      ...n.others.map((p) => ({ name: p.name, money: n.status[p.id]?.money ?? 0, out: p.out }))];
+    rows.sort((a, b) => b.money - a.money);
+    return '🏆 ' + rows.map((r, i) => `${i + 1}. ${r.me ? '⭐' : ''}${r.name}${r.out ? '💀' : ''} $${r.money}`).join('　');
+  }
+
+  // 房間有變動（有人加入 / 準備 / 出局）時重畫目前的畫面
+  updateNet() {
+    const g = this.game;
+    if (g.mode === 'intro') this.showIntro();
+    else if (g.mode === 'slot' && this.slotDone) this.setLastLine(this.netReadyLine());
+  }
+
+  setLastLine(text) {
+    const lines = this.overBody.textContent.split(String.fromCharCode(10));
+    lines[lines.length - 1] = text;
+    this.overBody.textContent = lines.join(String.fromCharCode(10));
+  }
+
+  // 右上角：其他玩家的狀態
+  updateNetPanel() {
+    const n = this.net;
+    if (!this.netPanel) {
+      this.netPanel = document.createElement('div');
+      this.netPanel.id = 'netPanel';
+      this.netBots = document.createElement('div');
+      this.netBots.className = 'npBots';
+      for (const [label, t] of [['＋ AI 玩家', 'addBot'], ['－ AI', 'removeBot']]) {
+        const b = document.createElement('button');
+        b.textContent = label;
+        // 用 pointerup 並擋住冒泡：不要被當成「點畫面 = 空白鍵」
+        b.addEventListener('pointerup', (e) => { e.stopPropagation(); this.net.send(t); });
+        this.netBots.appendChild(b);
+      }
+      this.netRows = document.createElement('div');
+      this.netPanel.append(this.netBots, this.netRows);
+      this.overlay.parentElement.insertBefore(this.netPanel, this.overlay);
+    }
+    const rows = n.others.map((p) => {
+      const st = n.status[p.id];
+      if (p.out) return `<div class="np out">💀 ${p.name}　出局</div>`;
+      const icon = p.bot ? '🤖' : '🎮';
+      if (!st) return `<div class="np">${icon} ${p.name}　…</div>`;
+      const pct = Math.round(st.stress / st.stressMax * 100);
+      return `<div class="np${pct >= 75 ? ' hot' : ''}">${icon} ${p.name}　📄${st.tasks}　壓力 ${pct}%　$${st.money}</div>`;
+    });
+    if (n.error) rows.unshift(`<div class="np out">⚠️ ${n.error}</div>`);
+    const html = rows.join('');
+    if (html !== this.netPanelHtml) { this.netRows.innerHTML = html; this.netPanelHtml = html; }
+    // 還沒開始：可以加 / 移除 AI 玩家
+    const canBot = !n.started && !n.error && ['intro', 'slot'].includes(this.game.mode);
+    this.netBots.style.display = canBot ? '' : 'none';
+    if (canBot) {
+      this.netBots.firstChild.disabled = n.players.length >= 4;
+      this.netBots.lastChild.disabled = !n.players.some((p) => p.bot);
+    }
   }
 
   // 下班：結算 + 升級拉霸（三張卡片就是三個輪子，停下後挑一個）
@@ -806,6 +894,7 @@ export class View3D {
       `今天薪水 $${g.money}　（累計 $${g.totalMoney}）　　完成 ${g.doneCount} 份　最高連擊 ${g.maxCombo}　PERFECT ${g.perfects}`,
       `考績 ${Math.round(g.perf)}　　老闆期待 ${Math.round(g.expect)}%${g.expect > 60 ? '（老闆很滿意，明天會更多）' : ''}`,
       weekDone ? '週末到了……但下週一還是會來。' : '',
+      ...(this.net ? [this.netRankLine()] : []),
       '🎰 獎勵拉霸轉動中…（按 空白鍵 直接停）',
     ], 120);
     this.rewardDone = false;
@@ -882,8 +971,9 @@ export class View3D {
       `累計薪水 $${g.totalMoney + g.money}　　今天完成 ${g.doneCount} 份　最高連擊 ${g.maxCombo}`,
       `考績 ${Math.round(g.perf)}　　體力 ${Math.round(g.stamina)}　　壓力 ${Math.round(g.stress)}　　老闆期待 ${Math.round(g.expect)}%`,
       `裝備：${this.upgradeIcons()}`,
+      ...(this.net ? [this.netRankLine()] : []),
       '',
-      '按 空白鍵 或 R 從週一重新開始',
+      this.net ? '你出局了，觀戰中（全員出局後整間房從週一重新開始）' : '按 空白鍵 或 R 從週一重新開始',
     ]);
   }
 
@@ -943,7 +1033,7 @@ export class View3D {
     } else sfx.combo();
     const lines = Object.entries(slot.values).map(([id, v]) => `${SLOT_SYMBOLS[id].icon} ${SLOT_SYMBOLS[id].text(v)}`);
     this.overTitle.textContent = slot.jackpot ? `🎉 三個${SLOT_SYMBOLS[slot.jackpot].icon} 大獎！` : `🎰 ${this.game.dayName}的好運`;
-    this.overBody.textContent = [...lines, '（只有今天有效）', '', '按 空白鍵 上班'].join(String.fromCharCode(10));
+    this.overBody.textContent = [...lines, '（只有今天有效）', '', this.net ? this.netReadyLine() : '按 空白鍵 上班'].join(String.fromCharCode(10));
   }
 
   // HUD 上顯示今天拉到的 buff
@@ -1095,6 +1185,20 @@ export class View3D {
           this.burst(this.pHead(cv, -0.8), e.mess ? 0x616161 : 0xf5ecd2, e.mess ? 14 : 8, 4);
           if (e.text) this.say(e.coworker.id, e.text, e.mess ? 0xffcdd2 : 0xffffff, e.mess ? 0x8b0000 : 0x333333);
           this.floatAt(this.pHead(cv, 1.2), e.mess ? `🔥 爛攤子 → ${e.coworker.name} 背鍋` : `甩鍋 ${TASK_TYPES[e.task.type].icon} → ${e.coworker.name}`, e.mess ? 0xff8a65 : 0xce93d8);
+          break;
+        }
+        case 'passRemote': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.step();
+          this.burst(this.pHead(cv, -0.8), e.task.mess ? 0x616161 : 0xf5ecd2, 10, 4);
+          this.floatAt(this.pHead(cv, 1.2), `${e.ticket ? '🎫 ' : ''}甩鍋 ${TASK_TYPES[e.task.type].icon} → ${e.coworker.remote.name}${e.ticket ? '（甩不回來）' : ''}`, e.ticket ? 0xffd54f : 0xce93d8);
+          break;
+        }
+        case 'received': {
+          sfx.bossDrop();
+          this.shake = 0.25;
+          this.floatAt(this.pHead(P, 1.4), `📥 ${e.fromName} 甩來 ${e.mess ? '🔥爛攤子' : `${URGENCY[e.task.urgency].icon}${TASK_TYPES[e.task.type].name}`}${e.locked ? '🔒' : ''}`, e.mess ? 0xff8a65 : 0xce93d8);
+          this.say('player', e.locked ? '用甩鍋券丟的…甩不掉' : `${e.fromName}你給我記住`, 0xffebee, 0xb71c1c);
           break;
         }
         case 'passFree': {
@@ -1403,7 +1507,11 @@ export class View3D {
       v.stack.rotation.z = full ? Math.sin(now * 9) * 0.05 : 0;
       const lab = this.cwLabels[c.id];
       const gr = lab.lastElementChild;
-      gr.textContent = this.coworkerStatus(c);
+      lab.dataset.base ??= lab.firstChild.textContent;
+      const nameText = c.remote ? `${c.remote.bot ? '🤖' : '🎮'} ${c.remote.name}${c.remote.out ? ' 💀出局' : ''}` : lab.dataset.base;
+      if (lab.firstChild.textContent !== nameText) lab.firstChild.textContent = nameText;
+      lab.classList.toggle('remote', !!c.remote);
+      gr.textContent = c.remote ? this.remoteStatus(c.remote) : this.coworkerStatus(c);
       gr.style.transform = full ? `scale(${1 + 0.12 * Math.sin(now * 16)})` : '';
       this.place(lab, this.gp(c.x, c.y + 18), -50, 0);
     }
@@ -1566,6 +1674,7 @@ export class View3D {
     this.drawHudMeter(this.hud.stress, g.stress / g.stressMax * 100, { danger: g.stress >= g.stressMax * 0.75, color: 0xef5350 });
     this.drawHudMeter(this.hud.expect, g.expect, { color: 0xffa726 });
     this.hud.money.textContent = `$${g.money}`;
+    if (this.net) this.updateNetPanel();
     this.hud.buff.textContent = [g.coffeeBuff > 0 ? `☕ 速度×2 ${Math.ceil(g.coffeeBuff)}s` : '', this.slotSummary()].filter(Boolean).join('　');
     this.hud.idle.textContent = g.idle ? '😴 太閒：沒薪水' : g.stamina <= 25 ? '🚑 體力快沒了' : '';
 

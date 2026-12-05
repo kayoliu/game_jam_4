@@ -110,6 +110,52 @@
     @keyframes reelStop { 0% { transform: translateY(-14px); } 60% { transform: translateY(6px); } 100% { transform: translateY(0); } }
     @keyframes jackpot { from { transform: scale(1); box-shadow: 0 0 0 0 #ffd54f; } to { transform: scale(1.06); box-shadow: 0 0 30px 10px #ffd54f; } }
 
+    /* 多人：右上角其他玩家狀態、坐在同事位置的玩家名牌 */
+    #netPanel { position: absolute; right: 14px; top: 68px; text-align: right; pointer-events: none; }
+    #netPanel .np { display: inline-block; clear: both; float: right; margin-bottom: 6px; padding: 4px 10px; border-radius: 8px; background: rgba(20,22,31,.82); border: 2px solid #3a3e52; font-size: 17px; color: #e0e0e0; }
+    #netPanel .np.hot { border-color: #ef5350; color: #ffcdd2; }
+    #netPanel .np.out { color: #9e9e9e; }
+    #netPanel .npBots { margin-bottom: 8px; pointer-events: auto; position: relative; z-index: 6; }
+    #netPanel .npBots button { margin-left: 6px; padding: 6px 12px; border-radius: 8px; border: 2px solid #5c6bc0; background: rgba(40,44,70,.9); color: #e8eaf6; font: inherit; font-size: 16px; cursor: pointer; }
+    #netPanel .npBots button:disabled { opacity: .4; cursor: default; }
+    .cwname.remote { color: #b3e5fc; -webkit-text-stroke-color: #01579b; }
+
+    /* 開頭視窗：單人 / 多人、房間 */
+    #menu { position: absolute; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(8,9,14,.82); }
+    #menu .mbox { min-width: 620px; padding: 34px 44px 30px; border-radius: 20px; background: #1b1e2b; border: 5px solid #3a3e52; box-shadow: 0 0 0 4px #111, 0 20px 60px rgba(0,0,0,.6); text-align: center; }
+    #menu .mtitle { font-size: 46px; paint-order: stroke fill; -webkit-text-stroke: 7px #111; }
+    #menu .msub { margin-top: 10px; font-size: 20px; color: #9fa4bd; }
+    #menu .mrow { display: flex; justify-content: center; gap: 22px; margin-top: 26px; }
+    #menu button { font: inherit; color: #fff; cursor: pointer; border-radius: 14px; border: 4px solid #111; }
+    #menu button:disabled { opacity: .35; cursor: default; }
+    #menu .mbig { width: 250px; padding: 22px 0 18px; font-size: 64px; line-height: 1; background: #3949ab; box-shadow: 0 6px 0 #1a237e; }
+    #menu .mbig:nth-child(2) { background: #00897b; box-shadow: 0 6px 0 #004d40; }
+    #menu .mbig span { display: block; margin-top: 12px; font-size: 36px; }
+    #menu .mbig small { display: block; margin-top: 8px; font-size: 17px; color: #e3e6f5; }
+    #menu .mbig:hover, #menu .mbtn:not(:disabled):hover { transform: translateY(-3px); }
+    #menu .mbtn { min-width: 190px; padding: 12px 22px; font-size: 24px; background: #3a3e52; box-shadow: 0 5px 0 #111; }
+    #menu .mbtn.go { background: #f9a825; color: #2a1d00; }
+    #menu .mfield { display: flex; align-items: center; gap: 16px; margin: 18px auto 0; width: 440px; font-size: 24px; }
+    #menu .mfield input { flex: 1; padding: 10px 14px; font: inherit; font-size: 24px; border-radius: 10px; border: 3px solid #111; background: #f5ecd2; color: #2a2318; }
+    #menu .mslots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 24px; }
+    #menu .mslot { padding: 14px 16px; border-radius: 12px; background: #262a3b; border: 3px solid #3a3e52; font-size: 24px; text-align: left; }
+    #menu .mslot.me { border-color: #f9a825; }
+    #menu .mslot.empty { color: #5f6480; border-style: dashed; }
+    #menu .mslot small { margin-left: 8px; padding: 2px 8px; border-radius: 6px; background: #43a047; font-size: 15px; vertical-align: middle; }
+    #menu .mhint { margin-top: 18px; font-size: 17px; color: #9fa4bd; }
+    #menu .merr { margin-top: 24px; font-size: 24px; color: #ff8a80; }
+    #menu .mlabel { margin: 20px 0 8px; font-size: 18px; color: #9fa4bd; text-align: left; }
+    #menu .mrooms { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-height: 196px; overflow-y: auto; }
+    #menu .mroom { position: relative; padding: 10px 14px; text-align: left; font-size: 22px; background: #262a3b; border: 3px solid #3a3e52; border-radius: 12px; box-shadow: none; }
+    #menu .mroom:not(:disabled):hover { border-color: #f9a825; background: #2f3449; }
+    #menu .mroom .mcount { float: right; color: #9fa4bd; }
+    #menu .mroom .mtag { float: right; margin-right: 8px; padding: 1px 8px; border-radius: 6px; background: #5d4037; font-size: 15px; line-height: 26px; }
+    #menu .mroom .mnames { margin-top: 4px; font-size: 15px; color: #c5cae9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #menu .mempty { grid-column: 1 / -1; padding: 16px; border-radius: 12px; border: 3px dashed #3a3e52; color: #6f7491; font-size: 18px; }
+    #menu .mcreate { display: flex; gap: 14px; }
+    #menu .mcreate input { flex: 1; padding: 10px 14px; font: inherit; font-size: 24px; border-radius: 10px; border: 3px solid #111; background: #f5ecd2; color: #2a2318; }
+    #menu .mbox { max-width: 760px; }
+
     /* 同事 */
     .cwname { font-size: 16px; text-align: center; paint-order: stroke fill; -webkit-text-stroke: 4px #111; }
     .cwname .grudge { display: block; font-size: 20px; }

@@ -1,12 +1,59 @@
 // 3D 版入口：規則同 main.js（共用 game.js / sfx.js），畫面換成 Three.js 的 View3D。
-import { Game } from './game.js';
+import { Game, COWORKERS } from './game.js';
 import { View3D } from './view3d.js';
 import { unlockAudio } from './sfx.js';
 import { createTouchControls } from './touch.js';
+import { netFromUrl } from './net.js';
+import { createMenu } from './menu.js';
 
 const game = new Game();
 const view = new View3D(game);
 view.init(document.getElementById('stage'));
+
+// ---------- 多人（網址有 ?room= 才啟用） ----------
+// 其他玩家依座位順序坐進同事的位置（阿明 → 小美 → 小陳），站過去按工作鍵 = 甩鍋給他
+const net = netFromUrl();
+view.net = net;
+view.netWaiting = false;
+
+// 開頭視窗：沒有房號 → 單人 / 多人選單；有房號 → 房間視窗（＋AI / －AI）
+const menu = createMenu(document.getElementById('stage'), {
+  net,
+  onSolo: () => view.showIntro(),
+  onEnter: () => view.showIntro(),
+});
+menu.open(net ? 'room' : 'main');
+
+function syncSeats() {
+  const map = {};
+  net.others.sort((a, b) => a.seat - b.seat).slice(0, COWORKERS.length)
+    .forEach((p, i) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out, bot: p.bot }; });
+  game.setRemoteSeats(map);
+}
+
+function netStatus() {
+  return {
+    stress: Math.round(game.stress), stressMax: game.stressMax, stamina: Math.round(game.stamina), staminaMax: game.staminaMax,
+    perf: Math.round(game.perf), tasks: game.tasks.length, mode: game.mode, day: game.dayName, week: game.week,
+    money: game.over === 'win' ? game.totalMoney : game.totalMoney + game.money,
+  };
+}
+
+if (net) {
+  net.on('change', () => { syncSeats(); view.updateNet(); menu.update(); });
+  // 大家都準備好 → 一起上班
+  net.on('go', () => {
+    if (game.mode !== 'slot' || !view.netWaiting) return;
+    view.netWaiting = false;
+    game.started = true;
+    view.hideOverlay();
+  });
+  net.on('pass', (m) => game.receiveTask(m.task, m.fromName));
+  // 全員出局 → 整間房從週一重來
+  // 回到房間視窗，可以重新調整 AI
+  net.on('reset', () => { view.netWaiting = false; game.newRun(); view.showIntro(); menu.open('room'); });
+  setInterval(() => net.send('status', { s: netStatus() }), 1000);
+}
 
 const keys = new Set();
 let workPressed = false;
@@ -18,13 +65,16 @@ function onSpace() {
   if (game.mode === 'intro') { if (game.spinSlot()) view.showSlot(); }
   else if (game.mode === 'slot') {
     if (!view.slotDone) view.skipSlot();
+    else if (net) { // 多人：按準備，等大家
+      if (!view.netWaiting && net.connected) { view.netWaiting = true; net.send('ready'); view.updateNet(); }
+    }
     else { game.started = true; view.hideOverlay(); }
   }
   else if (game.mode === 'shop') {
     if (!view.rewardDone) view.skipReward();
     else if (game.nextDay()) view.showIntro(); // 週一到週四：直接回家
   }
-  else if (game.mode === 'lose') { game.newRun(); view.showIntro(); }
+  else if (game.mode === 'lose' && !net) { game.newRun(); view.showIntro(); } // 多人：出局後觀戰
 }
 
 // 獎勵拉霸還在轉：先停下來看結果，不直接選
@@ -41,10 +91,16 @@ window.addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
   unlockAudio();
   if (e.repeat) return;
+  if (menu.isOpen) { // 開頭視窗：只有房間裡的 B / N 加減 AI
+    if (menu.screen === 'room' && (e.code === 'KeyB' || e.code === 'KeyN')) net.send(e.code === 'KeyB' ? 'addBot' : 'removeBot');
+    return;
+  }
   keys.add(e.code);
   if (e.code === 'KeyC') view.toggleCamera();
   if (e.code === 'KeyP') view.togglePixel();
-  if (e.code === 'KeyR') { restartRun(); return; }
+  if (e.code === 'KeyR' && !net) { restartRun(); return; } // 多人不能自己重來
+  // 多人、還沒開始：B 加入 AI 玩家、N 移除
+  if (net && !net.started && (e.code === 'KeyB' || e.code === 'KeyN')) net.send(e.code === 'KeyB' ? 'addBot' : 'removeBot');
   if (game.mode !== 'play') {
     if (e.code === 'Space') { onSpace(); keys.delete('Space'); }
     const n = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code);
@@ -64,7 +120,7 @@ const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換�
 const touch = createTouchControls({
   buttons: BUTTONS,
   isPlaying: () => game.mode === 'play',
-  canTap: () => ['intro', 'slot', 'lose'].includes(game.mode) || (game.mode === 'shop' && !game.offer.length),
+  canTap: () => !menu.isOpen && (['intro', 'slot', 'lose'].includes(game.mode) || (game.mode === 'shop' && !game.offer.length)),
   onTap: () => { unlockAudio(); onSpace(); },
 });
 function readTouch() {
@@ -95,6 +151,12 @@ function frame(now) {
     refusePressed = false;
   }
   const events = game.drainEvents();
+  if (net) {
+    for (const e of events) {
+      if (e.type === 'passRemote') net.send('pass', { to: e.to, task: e.job });
+      if (e.type === 'gameOver' && game.over !== 'win') { net.send('out'); net.send('status', { s: netStatus() }); }
+    }
+  }
   view.play(events);
   if (events.some((e) => e.type === 'gameOver')) view.showGameOver(game.over);
   view.update(dt);
