@@ -1,0 +1,22 @@
+diff --git a/office/src/view3d.js b/office/src/view3d.js
+index 91c6891..e47391b 100644
+--- a/office/src/view3d.js
++++ b/office/src/view3d.js
+@@ -1691 +1691 @@ export class View3D {
+-      const tx = (i % 7) * 180, ty = Math.floor(i / 7) * 102;
++      const tx = i * 244, ty = 0;
+@@ -1700 +1700 @@ export class View3D {
+-      c.time.style.width = `${ratio * 154}px`;
++      c.time.style.width = `${Math.min(1, ratio) * 100}%`;
+@@ -1703 +1703 @@ export class View3D {
+-      c.prog.style.width = `${(need ? t.progress / need : 0) * 156}px`;
++      c.prog.style.width = `${Math.min(1, need ? t.progress / need : 0) * 100}%`;
+@@ -1715 +1715 @@ export class View3D {
+-        c.time.style.width = `${left / (t.messMax ?? TUNE.messTime) * 154}px`;
++        c.time.style.width = `${Math.min(1, left / (t.messMax ?? TUNE.messTime)) * 100}%`;
+@@ -1983,0 +1985,5 @@ export class View3D {
++    const layoutAspect = this.SW / H;
++    if (this.camera.aspect !== layoutAspect) {
++      this.camera.aspect = layoutAspect;
++      this.camera.updateProjectionMatrix();
++    }

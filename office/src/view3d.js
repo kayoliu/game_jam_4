@@ -2,6 +2,7 @@
 // 場景用方塊拼出的低多邊形辦公室，配置對照 game.js 的 OBSTACLES / STATIONS（1 單位 = 40 像素）。
 // 文字類 UI（HUD、工作單、對話泡泡、計時條）是 DOM，投影到 3D 位置上。
 import * as THREE from 'three';
+import { buildCopier, buildCooler, buildCoffeeBar } from './service-furniture.js';
 import { makeOfficeBoss, updateBossPose } from './boss-look.js';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, COWORKERS, TRAITS, DAY_NAMES } from './game3d.js';
 import { RANKS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, effectText } from './progress3d.js';
@@ -275,6 +276,24 @@ export class View3D {
     const man = await loadManifest();
     if (!man) return;
     const jobs = [];
+    jobs.push(instance({ file: 'CreamCRT_v1.glb', scale: 1 }).then(inst => {
+      if (!inst) return;
+      for (const slot of this.staffDesks) {
+        const desk = inst.object.clone();
+        desk.name = 'CreamCRT_Workstation';
+        desk.scale.set(1.10, 1, 1.10);
+        desk.position.set(wx(slot.centerX), 0, wz(slot.front - 48.4));
+        this.scene.add(desk);
+        slot.fallback.visible = false;
+        if (slot.mine) this.creamDesk = desk;
+        // Move the existing props onto the smaller top, keeping their mesh sizes.
+        for (const prop of slot.props) {
+          prop.position.x = desk.position.x + (prop.position.x - desk.position.x) * 0.83;
+          prop.position.z = desk.position.z + (prop.position.z - wz(slot.front - slot.depth / 2)) * 0.78;
+        }
+      }
+      this.stack.position.set(wx(322), 1.0, wz(172));
+    }));
     const ch = man.characters ?? {};
     const chars = { player: this.player, boss: this.boss };
     for (const [id, v] of Object.entries(this.coworkerViews)) chars[id] = v;
@@ -430,7 +449,7 @@ export class View3D {
     tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping;
     const fw = (ROOM.x1 - ROOM.x0) / S, fd = (ROOM.y1 - ROOM.y0) / S;
     tileTex.repeat.set(fw / 1.7, fd / 1.7);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd), toonMat({ map: tileTex }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd), toonMat({ map: tileTex, color: 0xe2e2e2 }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(wx((ROOM.x0 + ROOM.x1) / 2), 0, wz((ROOM.y0 + ROOM.y1) / 2));
     floor.receiveShadow = true;
@@ -598,7 +617,9 @@ export class View3D {
 
   // ---------- 家具 ----------
   desk(x0, y0, w, d, opts = {}) {
-    const g = this.scene;
+    const fallback = new THREE.Group();
+    this.scene.add(fallback);
+    let g = fallback;
     const wood = 0xb8733d, dark = 0x8a4f26, top = 1.0;
     pbox(g, x0, y0, w, d, 0.1, wood, top - 0.1);
     pbox(g, x0 + 6, y0 + 6, 62, d - 12, top - 0.1, dark);
@@ -621,6 +642,11 @@ export class View3D {
     // 主機
     pbox(g, x0 + w - 48, y0 + d - 34, 26, 30, 1.1, 0xd9d1b8);
     // 桌上雜物
+    const propGroup = new THREE.Group();
+    (opts.mine ? fallback : this.scene).add(propGroup);
+    g = propGroup;
+    this.staffDesks?.push({ fallback, props: opts.mine ? [] : propGroup.children,
+      centerX: x0 + w / 2, front: y0 + d, depth: d, mine: opts.mine });
     if (opts.binders) opts.binders.forEach((c, i) => pbox(g, x0 + 10 + i * 10, y0 + 12, 8, 30, 0.75, c, top));
     if (opts.papers) {
       for (let i = 0; i < opts.papers; i++) pbox(g, x0 + (opts.binders ? 52 : 14) + (i % 2) * 2, y0 + 16 + (i % 3), 36, 44, 0.06, i % 2 ? 0xfafafa : 0xeeeeea, top + i * 0.06);
@@ -711,6 +737,7 @@ export class View3D {
   buildFurniture() {
     const g = this.scene;
     // 上排三張桌子（中間那張是你的）
+    this.staffDesks = [];
     this.desk(68, 100, 202, 118, { papers: 4, lamp: true });
     this.desk(276, 100, 202, 118, { mine: true, note: true, binders: [0x1e5aa8, 0x2e8b57, 0xe0a030] });
     this.desk(484, 100, 202, 118, { binders: [0xc0392b, 0x1e5aa8, 0x2a3f8f], papers: 2, lamp: true });
@@ -744,15 +771,14 @@ export class View3D {
     pbox(g, 772, 132, 30, 22, 0.25, 0xc89b5e, 2.1);
     this.plant(860, 150, 0.45).position.y = 2.1;
 
-    // 印表機
-    pbox(g, 170, 600, 172, 110, 1.05, 0xbfc3c7);
-    pbox(g, 174, 604, 164, 102, 0.16, 0xdfe2e5, 1.05);
-    pbox(g, 186, 612, 100, 70, 0.08, 0x8f959b, 1.21);
-    pbox(g, 290, 615, 44, 56, 0.25, 0xa9aeb3, 1.21);
-    pbox(g, 296, 622, 34, 42, 0.04, 0xffffff, 1.46, false);
-    for (let i = 0; i < 3; i++) pbox(g, 178, 702, 150, 4, 0.18, 0x9ea3a8, 0.15 + i * 0.3, false);
-    this.printerLight = pbox(g, 318, 706, 10, 4, 0.08, new THREE.MeshBasicMaterial({ color: 0x66bb6a }), 0.9, false);
-
+    const stationGroup = (name, x, y) => {
+      const station = new THREE.Group();
+      station.name = name;
+      station.position.set(wx(x), 0, wz(y));
+      g.add(station);
+      return station;
+    };
+    this.printerLight = buildCopier(stationGroup('Copier', 256, 655));
     // 層架
     for (const [x0, w] of [[352, 88], [446, 100]]) {
       pbox(g, x0, 640, w, 70, 0.08, 0x8a4f26, 0);
@@ -768,26 +794,8 @@ export class View3D {
     cyl(g, 0.12, 0.12, 0.45, 0x5b8ed6, wx(520), 1.03, wz(662));
     pbox(g, 456, 660, 70, 36, 0.3, 0x3e5a8a, 0.56);
 
-    // 飲水機
-    pbox(g, 1040, 370, 62, 56, 1.35, 0xeef0f2);
-    pbox(g, 1050, 424, 12, 3, 0.1, 0x3d7bd9, 0.95, false);
-    pbox(g, 1078, 424, 12, 3, 0.1, 0xd94a3d, 0.95, false);
-    const jug = cyl(g, 0.55, 0.55, 0.95, toonMat({ color: 0x5fb4ff, transparent: true, opacity: 0.75 }), wx(1071), 1.35, wz(398), 14);
-    jug.castShadow = false;
-    this.jug = jug;
-
-    // 咖啡櫃
-    pbox(g, 1168, 330, 142, 140, 1.0, 0x8a4f26);
-    pbox(g, 1164, 326, 150, 148, 0.1, 0xb8733d, 1.0);
-    pbox(g, 1172, 466, 64, 4, 0.8, 0x9c5a2c, 0.1, false);
-    pbox(g, 1242, 466, 64, 4, 0.8, 0x9c5a2c, 0.1, false);
-    pbox(g, 1238, 340, 62, 54, 1.0, 0x2b2b2e, 1.1);
-    pbox(g, 1252, 392, 34, 4, 0.3, 0x111111, 1.35, false);
-    this.coffeeLight = pbox(g, 1286, 393, 6, 2, 0.06, new THREE.MeshBasicMaterial({ color: 0xff7043 }), 1.85, false);
-    for (const [x, y] of [[1186, 350], [1206, 362], [1186, 380], [1210, 395], [1268, 420]]) {
-      cyl(g, 0.13, 0.11, 0.26, 0xf7f3ec, wx(x), 1.1, wz(y), 8);
-    }
-
+    this.jug = buildCooler(stationGroup('WaterCooler', 1071, 398));
+    this.coffeeLight = buildCoffeeBar(stationGroup('CoffeeBar', 1239, 400));
     // 電話桌（L 型）
     pbox(g, 1000, 528, 205, 72, 0.1, 0xb8733d, 0.9);
     pbox(g, 1000, 600, 74, 100, 0.1, 0xb8733d, 0.9);
@@ -1842,7 +1850,8 @@ export class View3D {
     // 玩家
     const P = this.player;
     const working = p.working;
-    this.animChar(P, p.x, p.y, dt, {
+    const atKeyboard = this.creamDesk && working === 'pc' && P.actions?.work;
+    this.animChar(P, atKeyboard ? 377 : p.x, atKeyboard ? 235 : p.y, dt, {
       moving: p.moving,
       running: p.running,
       // 電腦 = 坐下打字（彈鋼琴）；印表機、交給老闆 = 站著（模型版不坐，方塊版照樣擺手）
@@ -1982,12 +1991,12 @@ export class View3D {
       this.camera.position.y += (Math.random() - 0.5) * 0.35;
     }
     this.camera.lookAt(this.camTarget);
-    this.camera.updateMatrixWorld();
     const layoutAspect = this.SW / H;
     if (this.camera.aspect !== layoutAspect) {
       this.camera.aspect = layoutAspect;
       this.camera.updateProjectionMatrix();
     }
+    this.camera.updateMatrixWorld();
 
     // 壓力 / 疲勞打光：壓力越高越紅，體力越低越暗
     const heat = Math.min(1, Math.max(Math.max(0, g.load - 0.4) * 0.9, Math.max(0, g.stress / g.stressMax - 0.5) * 2));

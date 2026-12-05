@@ -1,5 +1,6 @@
 {
   "characters": {
+    "boss": { "file": "office_boss.glb", "anims": { "idle": "Breathing_Idle", "walk": "Walking" } },
     "aming": { "file": "coworkers/it_mixamo.glb" },
     "mei": { "file": "coworkers/admin_mixamo.glb" },
     "chen": { "file": "coworkers/rookie_mixamo.glb" },
