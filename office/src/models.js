@@ -108,6 +108,8 @@ export async function attachCharacter(c, spec) {
     }
     if (c.actions.down) { c.actions.down.setLoop(THREE.LoopOnce); c.actions.down.clampWhenFinished = true; }
     c.animState = null;
+    // 移動速度（單位/秒）達到這個值時，走路/跑步動畫用原速播放
+    c.runSpeed = spec.runSpeed ?? 5.5;
     setCharAnim(c, 'idle');
   }
   return true;

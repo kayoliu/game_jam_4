@@ -1278,12 +1278,17 @@ export class View3D {
   // ---------- 角色動作 ----------
   animChar(c, x, y, dt, { moving, working, face, down, heavy }) {
     // 有 .glb 模型且帶動畫：播模型自己的動畫（下面的方塊四肢擺動照算，但方塊已隱藏）
-    if (c.mixer) {
-      setCharAnim(c, down ? 'down' : moving ? 'walk' : working === 'drink' ? 'drink' : working ? 'work' : 'idle');
-      c.mixer.update(dt);
-    }
     const pos = new THREE.Vector3(wx(x), 0, wz(y));
     const d = pos.clone().sub(c.root.position);
+    if (c.mixer) {
+      setCharAnim(c, down ? 'down' : moving ? 'walk' : working === 'drink' ? 'drink' : working ? 'work' : 'idle');
+      // 跑步動畫速度跟著實際移速（累了變慢、加速升級變快），腳才不會在地上滑
+      if (moving && c.actions.walk && dt > 0) {
+        const sp = d.length() / dt;
+        c.actions.walk.timeScale = THREE.MathUtils.clamp(sp / c.runSpeed, 0.5, 2.2);
+      }
+      c.mixer.update(dt);
+    }
     c.root.position.copy(pos);
     let target = c.heading;
     if (face != null) target = face;
