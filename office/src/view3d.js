@@ -15,13 +15,50 @@ const ROOM = { x0: 62, x1: 1313, y0: 90, y1: 722 };
 const WALL_H = 3.2;
 
 // 工作時面向哪裡（rotation.y，0 = 面向鏡頭 +z）
+const JUMP_T = 0.42; // 完成工作跳一下的時間
 const FACE = { pc: Math.PI, boss: Math.PI, coffee: Math.PI, printer: 0, phone: Math.PI / 2, cooler: Math.PI / 2 };
+
+// ---------- 卡通風格：色階著色 + 描邊 ----------
+// 光影只分三階（暗 / 中 / 亮），邊界俐落
+const TOON_GRAD = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([110, 185, 255]), 3, 1, THREE.RedFormat);
+  t.minFilter = t.magFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  return t;
+})();
+const toonMat = (p = {}) => new THREE.MeshToonMaterial({ gradientMap: TOON_GRAD, ...p });
+
+// 描邊：反轉外殼（同一個形狀放大一點、只畫背面、塗黑）
+const OUTLINE_W = 0.045;
+const OUTLINE_MAT = new THREE.MeshBasicMaterial({ color: 0x1b1410, side: THREE.BackSide });
+function addOutlines(root) {
+  const list = [];
+  root.traverse((o) => {
+    if (!o.isMesh || !o.castShadow || o.userData.outline || o.userData.noOutline) return;
+    if (o.material.transparent || o.material.isMeshBasicMaterial) return;
+    list.push(o);
+  });
+  for (const o of list) {
+    const ol = new THREE.Mesh(o.geometry, OUTLINE_MAT);
+    ol.userData.outline = true;
+    if (o.geometry === BOX) {
+      const { x, y, z } = o.scale;
+      if (Math.min(x, y, z) < 0.1) continue; // 紙張、貼紙這種薄片不描
+      ol.scale.set(1 + 2 * OUTLINE_W / x, 1 + 2 * OUTLINE_W / y, 1 + 2 * OUTLINE_W / z);
+    } else {
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const r = o.geometry.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z);
+      ol.scale.setScalar(1 + OUTLINE_W / Math.max(r, 0.05));
+    }
+    o.add(ol);
+  }
+}
 
 // ---------- 小工具 ----------
 const matCache = new Map();
 function mat(color, opts = {}) {
   const key = color + JSON.stringify(opts);
-  if (!matCache.has(key)) matCache.set(key, new THREE.MeshLambertMaterial({ color, ...opts }));
+  if (!matCache.has(key)) matCache.set(key, toonMat({ color, ...opts }));
   return matCache.get(key);
 }
 const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -58,14 +95,61 @@ function canvasTex(w, h, draw) {
   return t;
 }
 
+// ---------- 像素臉 ----------
+// 16x16 像素表情：k 黑、w 白、b 汗、p 黑眼圈、m 嘴巴、r 腮紅、s 蒸氣白
+const FACE_PAL = { k: '#1a1414', w: '#ffffff', b: '#5ab8ff', p: '#7a4a6a', m: '#b0302a', r: '#ff8a80', s: '#ffffff' };
+const E = '................';
+const FACES = {
+  normal: [E, E, E, E, E, E, E,
+    '....kk....kk....', '....kk....kk....', E, E,
+    '.......kk.......', E, E, E, E],
+  happy: [E, E, E, E, E, E, E,
+    '....kk....kk....', '...k..k..k..k...', E, '...r........r...',
+    '......kkkk......', '.......mm.......', E, E, E],
+  sweat: [E, E, E,
+    '..............b.', '.............bbb', '...kkk....kkk.bb', E,
+    '....kk....kk....', '....kk....kk....', E, E,
+    '......kkkk......', E, E, E, E],
+  tired: [E, E, E, E, E, E, E,
+    '...kkkk..kkkk...', '....pp....pp....', '....pp....pp....', E,
+    '.......kk.......', E, E, E, E],
+  panic: [E, E, 'b..............b',
+    'bb............bb', 'bb............bb', E,
+    '...wwww..wwww...', '...wkkw..wkkw...', '...wkkw..wkkw...', '...wwww..wwww...', E,
+    '......kkkk......', '......kmmk......', '......kkkk......', E, E],
+  dizzy: [E, E, E, E, E, E,
+    '...kkkk..kkkk...', '...k..k..k..k...', '...k.kk..k.kk...', '...k.....k......', E, E,
+    '.....k.kk.k.....', '....k.k..k.k....', E, E],
+  angry: [E, E, E, E,
+    '..kk........kk..', '....kk....kk....', E,
+    '....kk....kk....', '....kk....kk....', E, E,
+    '......kkkk......', '.....k....k.....', E, E, E],
+  stern: [E, E, E, E, E,
+    '...kkkk..kkkk...', E,
+    '....kk....kk....', '....kk....kk....', E, E, E, E, E, E, E],
+};
+const faceCache = new Map();
+function faceTex(kind) {
+  if (!faceCache.has(kind)) {
+    faceCache.set(kind, canvasTex(16, 16, (c) => {
+      FACES[kind].forEach((row, y) => [...row].forEach((ch, x) => {
+        if (ch === '.') return;
+        c.fillStyle = FACE_PAL[ch];
+        c.fillRect(x, y, 1, 1);
+      }));
+    }));
+  }
+  return faceCache.get(kind);
+}
+
 // ---------- 方塊角色 ----------
 function makeChar(pal, big = 1) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
   const mats = [];
-  const M = (c) => { const m = new THREE.MeshLambertMaterial({ color: c }); mats.push(m); return m; };
-  const skin = M(pal.skin), shirt = M(pal.shirt), pants = M(pal.pants), shoe = M(pal.shoe), hair = M(pal.hair), tie = M(pal.tie), eye = M(0x1a1a1a);
+  const M = (c) => { const m = toonMat({ color: c }); mats.push(m); return m; };
+  const skin = M(pal.skin), shirt = M(pal.shirt), pants = M(pal.pants), shoe = M(pal.shoe), hair = M(pal.hair), tie = M(pal.tie);
   const jacket = pal.jacket ? M(pal.jacket) : null;
 
   const leg = (sx) => {
@@ -97,8 +181,10 @@ function makeChar(pal, big = 1) {
   head.position.set(0, 1.55, 0);
   body.add(head);
   box(head, 0.82, 0.78, 0.76, skin, 0, 0, 0);
-  box(head, 0.11, 0.14, 0.02, eye, -0.17, 0.32, 0.385, false);
-  box(head, 0.11, 0.14, 0.02, eye, 0.17, 0.32, 0.385, false);
+  const faceKind = pal.bald ? 'stern' : 'normal';
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.78), toonMat({ map: faceTex(faceKind), transparent: true, alphaTest: 0.5 }));
+  face.position.set(0, 0.39, 0.382);
+  head.add(face);
   if (pal.bald) {
     box(head, 0.9, 0.3, 0.6, hair, 0, 0.3, -0.12);
     box(head, 0.3, 0.08, 0.03, hair, 0, 0.17, 0.39, false); // 小鬍子
@@ -117,7 +203,7 @@ function makeChar(pal, big = 1) {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.015;
   root.add(shadow);
-  return { root, body, legL, legR, armL, armR, head, mats, height: 2.45 * big, heading: 0, walkT: 0 };
+  return { root, body, skinMat: skin, legL, legR, armL, armR, head, face, faceKind, baseFace: faceKind, mats, height: 2.45 * big, heading: 0, walkT: 0, jumpT: 0, squashT: 0, exprT: 0, expr: null, stepN: 0 };
 }
 
 export class View3D {
@@ -184,9 +270,9 @@ export class View3D {
     this.camPos = new THREE.Vector3(0, 26, 19);
     this.camTarget = new THREE.Vector3(0, 0, 0.6);
 
-    this.hemi = new THREE.HemisphereLight(0xfff3dd, 0x6b5440, 2.2);
+    this.hemi = new THREE.HemisphereLight(0xfff3dd, 0x8a6a50, 1.5);
     scene.add(this.hemi);
-    const sun = this.sun = new THREE.DirectionalLight(0xfff0d8, 2.4);
+    const sun = this.sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
     sun.position.set(-9, 22, 12);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -232,6 +318,7 @@ export class View3D {
     // 粒子（紙片）
     this.particleGeo = new THREE.PlaneGeometry(0.2, 0.26);
 
+    addOutlines(scene);
     this.modelsReady = this.loadModels();
 
     this.bindDom();
@@ -270,7 +357,7 @@ export class View3D {
     tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping;
     const fw = (ROOM.x1 - ROOM.x0) / S, fd = (ROOM.y1 - ROOM.y0) / S;
     tileTex.repeat.set(fw / 1.7, fd / 1.7);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd), new THREE.MeshLambertMaterial({ map: tileTex }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd), toonMat({ map: tileTex }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(wx((ROOM.x0 + ROOM.x1) / 2), 0, wz((ROOM.y0 + ROOM.y1) / 2));
     floor.receiveShadow = true;
@@ -296,7 +383,7 @@ export class View3D {
       c.fillStyle = '#fff6c0'; c.fillRect(38, 3, 4, 4);
     });
     pbox(room, 560, ROOM.y0 - 2, 130, 3, 0.95, 0x6b4426, 1.55);
-    const pic = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.75), new THREE.MeshLambertMaterial({ map: paint }));
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.75), toonMat({ map: paint }));
     pic.position.set(wx(625), 2.02, wz(ROOM.y0 + 2));
     room.add(pic);
     pbox(room, 190, ROOM.y0 - 2, 70, 3, 0.7, 0xf7f7f7, 1.8);
@@ -471,7 +558,7 @@ export class View3D {
     pbox(g, 1040, 370, 62, 56, 1.35, 0xeef0f2);
     pbox(g, 1050, 424, 12, 3, 0.1, 0x3d7bd9, 0.95, false);
     pbox(g, 1078, 424, 12, 3, 0.1, 0xd94a3d, 0.95, false);
-    const jug = cyl(g, 0.55, 0.55, 0.95, new THREE.MeshLambertMaterial({ color: 0x5fb4ff, transparent: true, opacity: 0.75 }), wx(1071), 1.35, wz(398), 14);
+    const jug = cyl(g, 0.55, 0.55, 0.95, toonMat({ color: 0x5fb4ff, transparent: true, opacity: 0.75 }), wx(1071), 1.35, wz(398), 14);
     jug.castShadow = false;
     this.jug = jug;
 
@@ -524,7 +611,7 @@ export class View3D {
     pbox(g, 1046, fy - 2, 258, 16, 0.08, 0x8a4f26, 0.9);
     pbox(g, 1046, fy - 2, 258, 16, 0.08, 0x8a4f26, 2.14);
     for (const x of [1046, 1171, 1296]) pbox(g, x, fy - 2, 8, 16, 1.3, 0x8a4f26, 0.9);
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(250 / S, 1.24), new THREE.MeshLambertMaterial({ color: 0xbfe3f2, transparent: true, opacity: 0.35 }));
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(250 / S, 1.24), toonMat({ color: 0xbfe3f2, transparent: true, opacity: 0.35 }));
     glass.position.set(wx(1175), 1.55, wz(fy + 6));
     g.add(glass);
 
@@ -542,7 +629,7 @@ export class View3D {
       c.strokeStyle = '#7a5410'; c.strokeRect(0.5, 0.5, 47, 15);
       c.fillStyle = '#5a3a08'; c.font = 'bold 12px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('BOSS', 24, 9);
     });
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.3), new THREE.MeshLambertMaterial({ map: plateTex }));
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.3), toonMat({ map: plateTex }));
     plate.position.set(70 / S / 2, 1.78, 0.06);
     door.add(plate);
     g.add(door);
@@ -796,6 +883,8 @@ export class View3D {
       switch (e.type) {
         case 'hit': {
           const s = STATIONS[e.station];
+          P.squashT = e.grade === 'miss' ? 0 : 0.12;
+          if (e.grade === 'miss') this.setExpr(P, 'panic', 0.5);
           if (e.grade === 'perfect') {
             sfx.perfect();
             this.floatAt(this.pHead(P, 0.9), 'PERFECT!', 0xffd54f);
@@ -812,6 +901,8 @@ export class View3D {
           break;
         }
         case 'taskDone':
+          P.jumpT = JUMP_T;
+          this.setExpr(P, 'happy', 1.0);
           sfx.done(e.mult);
           this.burst(this.pHead(P, -1), 0xffffff, 16, 7);
           this.hitstop = 0.08;
@@ -841,6 +932,7 @@ export class View3D {
           if (e.phase === 'rush') this.showBanner(g.friday ? '😈 12:00 大老闆視察：沒有午休，直接衝刺！' : '😈 15:00 下午衝刺！每波更多', 0xff5252, 2.2);
           break;
         case 'bossSay':
+          this.boss.squashT = 0.15;
           sfx.bossDrop();
           this.say('boss', e.text, 0xffffff, 0x111111);
           this.floatAt(this.pHead(this.boss, 0.8), `第 ${e.wave} 波 +${e.count} 份`, 0xffa726);
@@ -855,6 +947,7 @@ export class View3D {
         case 'tooMuch': sfx.tooMuch(); this.tooMuchPop = 0.6; this.shake = 0.35; break;
         case 'bossOut': this.say('boss', '喂！', 0xffffff, 0x111111); break;
         case 'refused':
+          this.setExpr(this.boss, 'angry', 2.5);
           sfx.comboBreak();
           this.say('player', '這個我做不了', 0xf3e5f5, 0x4a148c);
           this.say('boss', e.text, 0xffffff, 0x111111);
@@ -862,6 +955,8 @@ export class View3D {
           break;
         case 'passed': {
           const cv = this.coworkerViews[e.coworker.id];
+          cv.squashT = 0.15;
+          this.setExpr(cv, e.mess ? 'angry' : e.coworker.trait === 'rookie' ? 'happy' : 'sweat', 1.6);
           sfx.step();
           this.burst(this.pHead(cv, -0.8), e.mess ? 0x616161 : 0xf5ecd2, e.mess ? 14 : 8, 4);
           if (e.text) this.say(e.coworker.id, e.text, e.mess ? 0xffcdd2 : 0xffffff, e.mess ? 0x8b0000 : 0x333333);
@@ -870,6 +965,8 @@ export class View3D {
         }
         case 'snitch': {
           const cv = this.coworkerViews[e.coworker.id];
+          this.setExpr(cv, 'happy', 2);
+          this.setExpr(this.boss, 'angry', 3);
           sfx.caught();
           this.say(e.coworker.id, e.text, 0xfff9c4, 0x6d4c41);
           this.floatAt(this.pHead(cv, 1.5), `🤭 被告狀！考績 -${e.perf}  老闆期待↑`, 0xffb74d);
@@ -877,6 +974,7 @@ export class View3D {
         }
         case 'coworkerBreak': {
           const cv = this.coworkerViews[e.coworker.id];
+          cv.jumpT = JUMP_T;
           sfx.tooMuch();
           this.say(e.coworker.id, e.text, 0xffcdd2, 0x8b0000);
           this.burst(this.pHead(cv, -0.6), 0xf5ecd2, 24, 9);
@@ -886,6 +984,7 @@ export class View3D {
         }
         case 'rookieFail': {
           const cv = this.coworkerViews[e.coworker.id];
+          this.setExpr(cv, 'panic', 2);
           sfx.warn();
           this.say(e.coworker.id, e.text, 0xffffff, 0x333333);
           this.burst(this.pHead(cv, -0.6), 0x616161, 12, 5);
@@ -907,12 +1006,16 @@ export class View3D {
           break;
         }
         case 'passCaught':
+          this.setExpr(this.boss, 'angry', 3);
+          this.setExpr(P, 'panic', 1.5);
           sfx.caught();
           this.say('boss', '自己的工作自己做！', 0xffcdd2, 0x8b0000);
           this.floatAt(this.pHead(P, 0.9), `甩鍋被抓 考績 -${e.perf ?? TUNE.passCaughtPerf}`, 0xef5350);
           this.shake = 0.25;
           break;
         case 'caught':
+          this.setExpr(this.boss, 'angry', 3);
+          this.setExpr(P, 'panic', 1.5);
           sfx.caught();
           this.say('boss', '又在摸魚？', 0xffcdd2, 0x8b0000);
           this.floatAt(this.pHead(P, 0.4), '考績 -8', 0xef5350);
@@ -1003,8 +1106,35 @@ export class View3D {
     el.style.borderColor = blink ? '#ff5252' : '#3a3e52';
   }
 
+  // ---------- 表情 ----------
+  // 事件觸發的表情優先（exprT 秒），時間到就回到依狀態決定的表情
+  setExpr(c, kind, time) { c.expr = kind; c.exprT = time; this.applyFace(c, kind); }
+  faceFor(c, dt, kind) {
+    c.exprT = Math.max(0, c.exprT - dt);
+    if (c.exprT > 0) return;
+    c.expr = kind;
+    this.applyFace(c, kind);
+  }
+  applyFace(c, kind) {
+    if (!c.face || c.faceKind === kind) return;
+    c.faceKind = kind;
+    c.face.material.map = faceTex(kind);
+  }
+
+  // 往上飄、慢慢變大的煙（蒸氣、腳步揚塵）
+  puff(v, color, vy = 2, size = 0.2) {
+    const m = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color, transparent: true }));
+    m.scale.setScalar(size * (0.8 + Math.random() * 0.5));
+    m.position.copy(v);
+    m.position.x += (Math.random() - 0.5) * 0.3;
+    m.position.z += (Math.random() - 0.5) * 0.3;
+    m.userData = { vx: (Math.random() - 0.5) * 0.8, vz: (Math.random() - 0.5) * 0.8, vy, life: 0.7, spin: 2, smoke: true };
+    this.scene.add(m);
+    this.particles.push(m);
+  }
+
   // ---------- 角色動作 ----------
-  animChar(c, x, y, dt, { moving, working, face, down }) {
+  animChar(c, x, y, dt, { moving, working, face, down, heavy }) {
     // 有 .glb 模型且帶動畫：播模型自己的動畫（下面的方塊四肢擺動照算，但方塊已隱藏）
     if (c.mixer) {
       setCharAnim(c, down ? 'down' : moving ? 'walk' : working === 'drink' ? 'drink' : working ? 'work' : 'idle');
@@ -1043,6 +1173,33 @@ export class View3D {
       }
     }
     if (working !== 'drink') c.head.rotation.x *= 0.8;
+
+    // 壓扁拉伸：走路每一步落地壓扁、騰空拉長；完成工作跳一下；落地再壓一下
+    let sy = 1;
+    if (moving) {
+      const air = Math.abs(Math.cos(c.walkT));
+      sy = heavy ? 0.9 + 0.12 * air : 0.93 + 0.12 * air;
+      if (heavy) c.body.position.y *= 0.5;
+      // 老闆重踏：每一步揚起灰塵
+      const n = Math.floor(c.walkT / Math.PI);
+      if (heavy && n !== c.stepN) {
+        c.stepN = n;
+        for (let i = 0; i < 3; i++) this.puff(c.root.position.clone().setY(0.1), 0xd8c3a0, 0.5, 0.14);
+      }
+    }
+    if (c.jumpT > 0) {
+      c.jumpT -= dt;
+      const t = 1 - Math.max(0, c.jumpT) / JUMP_T;
+      c.body.position.y = Math.sin(t * Math.PI) * 0.8;
+      sy = 1 + Math.sin(t * Math.PI) * 0.18;
+      if (c.jumpT <= 0) c.squashT = 0.14;
+    }
+    if (c.squashT > 0) {
+      c.squashT -= dt;
+      sy = 1 - 0.28 * Math.max(0, c.squashT) / 0.14;
+    }
+    const sxz = 1 / Math.sqrt(sy);
+    c.body.scale.set(sxz, sy, sxz);
   }
 
   // ---------- 每幀 ----------
@@ -1063,11 +1220,26 @@ export class View3D {
     const tint = g.stamina < 25 && flash ? 0x303050 : g.stress > 75 && flash ? 0x602020 : 0x000000;
     P.mats.forEach((m) => m.emissive.setHex(tint));
     P.body.position.x = g.stress > 75 && !working ? (Math.random() - 0.5) * 0.06 : 0;
+    // 表情：輸了 → 暈；壓力爆 / TOO MUCH → 驚恐；沒體力 → 黑眼圈；忙 → 冒汗
+    const lost = g.over && g.over !== 'win';
+    this.faceFor(P, dt, lost ? 'dizzy' : g.stress > 75 || g.tooMuch ? 'panic' : g.stamina < 35 ? 'tired'
+      : g.stress > 45 || g.tasks.length >= 4 || g.tasks.some((t) => t.mess) ? 'sweat' : 'normal');
 
     // 老闆
     const B = this.boss;
     B.root.visible = b.state !== 'inside';
-    this.animChar(B, b.x, b.y, dt, { moving: b.state === 'out' || b.state === 'back', face: b.state === 'drop' ? 0 : null });
+    this.animChar(B, b.x, b.y, dt, { moving: b.state === 'out' || b.state === 'back', face: b.state === 'drop' ? 0 : null, heavy: true });
+    // 老闆期待很高或剛被惹毛：臉紅、頭頂冒蒸氣
+    this.faceFor(B, dt, g.expect > 70 ? 'angry' : 'stern');
+    const bossMad = B.root.visible && B.expr === 'angry';
+    // 方塊版只讓皮膚泛紅；換成 .glb 時沒有分皮膚材質，就整隻淡淡泛紅
+    const madMats = B.model ? B.mats : [B.skinMat];
+    madMats.forEach((m) => m.emissive.setHex(bossMad ? (B.model ? 0x300800 : 0x6a1200) : 0x000000));
+    this.steamT = (this.steamT ?? 0) - dt;
+    if (bossMad && this.steamT <= 0) {
+      this.steamT = 0.08;
+      this.puff(this.pHead(B, 0.1), 0xffffff, 1.6, 0.16);
+    }
 
     // 同事：怨氣滿了會發抖；站在旁邊時圈圈亮起來、轉頭看你
     const near = g.coworkerAt(p.x, p.y);
@@ -1083,6 +1255,7 @@ export class View3D {
       v.body.rotation.x += ((out ? 0.35 : 0) - v.body.rotation.x) * Math.min(1, dt * 6);
       if (out) v.head.rotation.x = 0.5;
       v.mats.forEach((m) => m.emissive.setHex(out ? 0x202040 : 0x000000));
+      this.faceFor(v, dt, out ? 'dizzy' : full ? 'angry' : c.pile.length >= 2 ? 'sweat' : 'normal');
       v.ring.material.opacity = out ? 0.1 : isNear ? 1 : 0.35;
       v.reams.forEach((r, i) => { r.visible = i < c.pile.length; });
       v.stack.rotation.z = full ? Math.sin(now * 9) * 0.05 : 0;
@@ -1150,8 +1323,8 @@ export class View3D {
     const heat = Math.min(1, Math.max(Math.max(0, g.load - 0.4) * 0.9, Math.max(0, g.stress - 50) / 50));
     const tired = Math.max(0, (35 - g.stamina) / 35);
     this.hemi.color.setHex(0xfff3dd).lerp(new THREE.Color(0xff5a4a), heat * (0.45 + 0.15 * Math.sin(now * (4 + heat * 8))));
-    this.sun.intensity = 2.4 * (1 - tired * 0.55);
-    this.hemi.intensity = 2.2 * (1 - tired * 0.5);
+    this.sun.intensity = 2.6 * (1 - tired * 0.55);
+    this.hemi.intensity = 1.5 * (1 - tired * 0.5);
 
     this.debugGroup.visible = this.debug;
     this.renderer.render(this.scene, this.camera);
@@ -1215,7 +1388,7 @@ export class View3D {
       if (f.life <= 0) { f.e.remove(); this.floats.splice(this.floats.indexOf(f), 1); }
     }
 
-    // 手上有爛攤子：頭上冒黑煙
+    // 手上有爛攤子：頭上冒黑煙（下面那段原本的寫法保留；新的煙霧都走 puff()）
     this.smokeT = (this.smokeT ?? 0) - dt;
     if (g.started && !g.over && this.smokeT <= 0 && g.tasks.some((t) => t.mess)) {
       this.smokeT = 0.1;
