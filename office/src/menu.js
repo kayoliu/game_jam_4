@@ -1,0 +1,178 @@
+// 開頭視窗：單人 / 多人。多人先填房號和名字，進房後是房間視窗（玩家列表、＋AI / －AI、進入辦公室）。
+// 進房 = 帶 ?room=&name= 重新載入頁面（Net 在載入時連線）；離開房間 = 回到沒有參數的 3d.html。
+
+const NAME_KEY = 'tooMuch.name';
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+// 放在 body（不在會整個縮放的 #stage 裡），手機上字和按鈕才會是正常大小
+export function createMenu({ net, onSolo, onEnter }) {
+  const el = document.createElement('div');
+  el.id = 'menu';
+  document.body.appendChild(el);
+  let screen = null;
+  let html = '';
+
+  function render() {
+    let h = '';
+    if (screen === 'main') {
+      h = `<div class="mbox">
+        <div class="mtitle">社畜的一天</div>
+        <div class="msub">工作太多了，能甩就甩</div>
+        <div class="mrow">
+          <button class="mbig" data-act="solo">👤<span>單人</span><small>自己撐過一週</small></button>
+          <button class="mbig" data-act="multi">👥<span>多人</span><small>最多 4 人，可加 AI</small></button>
+        </div>
+        <a class="mpractice" href="./3d.html#practice=ranks">職位切換試玩</a>
+      </div>`;
+    } else if (screen === 'join') {
+      h = `<div class="mbox wide">
+        <div class="mhead"><button class="mback" data-act="back">←</button><div class="mtitle">👥 多人</div></div>
+        <div class="mcols">
+          <div class="mcol">
+            <div class="mlabel">名字</div>
+            <input id="mName" maxlength="12" placeholder="社畜" enterkeyhint="done" value="${esc(localStorage.getItem(NAME_KEY) || '')}">
+            <div class="mlabel">建立新房間</div>
+            <input id="mRoom" maxlength="24" placeholder="房號" enterkeyhint="go" value="${esc(localStorage.getItem('tooMuch.room') || '')}">
+            <button class="mbtn go full" data-act="join">建立 / 進入 ▶</button>
+            <div id="mErr" class="merr"></div>
+          </div>
+          <div class="mcol">
+            <div class="mlabel">已建立的房間（點一下加入）</div>
+            <div id="mRooms" class="mrooms"><div class="mempty">讀取中…</div></div>
+          </div>
+        </div>
+      </div>`;
+    } else if (screen === 'room') {
+      h = roomHtml();
+    }
+    if (h !== html) {
+      // 重畫前記住輸入框的內容和焦點
+      const focus = document.activeElement?.id;
+      el.innerHTML = h;
+      html = h;
+      if (focus) document.getElementById(focus)?.focus();
+    }
+  }
+
+  function roomHtml() {
+    const n = net;
+    const rows = [];
+    for (let seat = 0; seat < 4; seat++) {
+      const p = n.players.find((x) => x.seat === seat);
+      if (!p) { rows.push('<div class="mslot empty">（空位）</div>'); continue; }
+      const me = p.id === n.id;
+      rows.push(`<div class="mslot${me ? ' me' : ''}">${me ? '⭐' : p.bot ? '🤖' : '🎮'} ${esc(p.name)}${p.bot ? '<small>簡單</small>' : ''}</div>`);
+    }
+    const full = n.players.length >= 4, hasBot = n.players.some((p) => p.bot);
+    const lan = n.lan ? `${location.protocol}//${n.lan}:${location.port}` : location.origin;
+    const body = n.error
+      ? `<div class="merr">⚠️ ${esc(n.error)}</div>`
+      : !n.id ? '<div class="msub">連線中…</div>'
+      : `<div class="mslots">${rows.join('')}</div>
+        <div class="mrow">
+          <button class="mbtn" data-act="addBot"${full ? ' disabled' : ''}>＋ AI 玩家</button>
+          <button class="mbtn" data-act="removeBot"${hasBot ? '' : ' disabled'}>－ AI 玩家</button>
+        </div>
+        <div class="mhint">朋友用同一個網路開：${esc(lan)}/3d.html?room=${esc(n.room)}（或開 3d.html → 多人 → 點房間）</div>`;
+    return `<div class="mbox">
+      <div class="mtitle">🌐 房間「${esc(n.room)}」</div>
+      ${body}
+      <div class="mrow">
+        <button class="mbtn" data-act="leave">← 離開房間</button>
+        ${n.errorCode === 'name' ? '<button class="mbtn go" data-act="leave">換個名字 ▶</button>' : n.error || !n.id ? '' : '<button class="mbtn go" data-act="enter">進入辦公室 ▶</button>'}
+      </div>
+    </div>`;
+  }
+
+  // ---------- 已建立的房間：每 2 秒更新一次 ----------
+  let roomsTimer = null, roomsHtml = '';
+  async function refreshRooms() {
+    const box = document.getElementById('mRooms');
+    if (!box) return;
+    let h;
+    try {
+      const r = await fetch('/api/rooms', { cache: 'no-store' });
+      const { rooms, max } = await r.json();
+      h = rooms.length ? rooms.map((rm) => {
+        const full = rm.players.length >= max;
+        const why = rm.started ? '進行中' : full ? '滿了' : '';
+        const names = rm.players.map((p) => `${p.bot ? '🤖' : '🎮'}${esc(p.name)}`).join('　');
+        return `<button class="mroom" data-act="pick" data-room="${esc(rm.name)}"${why ? ' disabled' : ''}>
+          <b>🌐 ${esc(rm.name)}</b><span class="mcount">${rm.players.length}/${max}</span>${why ? `<span class="mtag">${why}</span>` : ''}
+          <div class="mnames">${names}</div></button>`;
+      }).join('') : '<div class="mempty">還沒有人開房，自己建一間吧</div>';
+    } catch {
+      h = '<div class="mempty">讀不到房間列表（要用 node server/server.mjs 開的網址）</div>';
+    }
+    if (screen !== 'join') return;
+    if (h !== roomsHtml) { document.getElementById('mRooms').innerHTML = h; roomsHtml = h; }
+  }
+
+  // 進房前先看房間列表：名字跟房裡的人重複就提示（伺服器也會再擋一次）
+  async function join(roomName) {
+    const room = (roomName ?? document.getElementById('mRoom').value).trim() || '1';
+    const nameEl = document.getElementById('mName');
+    const name = nameEl.value.trim();
+    const err = document.getElementById('mErr');
+    try {
+      const { rooms } = await (await fetch('/api/rooms', { cache: 'no-store' })).json();
+      const rm = rooms.find((r) => r.name === room);
+      if (name && rm?.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
+        err.textContent = `⚠️ 房間「${room}」已經有人叫「${name}」，請換一個名字`;
+        nameEl.classList.add('bad');
+        nameEl.focus();
+        return;
+      }
+    } catch { /* 讀不到列表就交給伺服器判斷 */ }
+    localStorage.setItem('tooMuch.room', room);
+    localStorage.setItem(NAME_KEY, name);
+    const q = new URLSearchParams({ room });
+    if (name) q.set('name', name);
+    location.search = q.toString();
+  }
+
+  // 用 pointerup 並擋住冒泡：不要被觸控的「點畫面 = 空白鍵」接到
+  el.addEventListener('pointerup', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    e.stopPropagation();
+    const act = b.dataset.act;
+    if (act === 'solo') { close(); onSolo(); }
+    if (act === 'multi') open('join');
+    if (act === 'back') open('main');
+    if (act === 'join') join();
+    if (act === 'pick') join(b.dataset.room);
+    if (act === 'addBot' || act === 'removeBot') net.send(act);
+    if (act === 'leave') { net?.close(); location.href = `${location.pathname}?multi=1`; } // 回到多人畫面（房間列表）
+    if (act === 'enter') { close(); onEnter(); }
+  });
+  el.addEventListener('input', (e) => {
+    if (e.target.id === 'mName') { e.target.classList.remove('bad'); const err = document.getElementById('mErr'); if (err) err.textContent = ''; }
+  });
+  el.addEventListener('keydown', (e) => {
+    e.stopPropagation(); // 打字時不要觸發遊戲按鍵
+    if (e.key === 'Enter' && screen === 'join') join();
+  });
+
+  function open(s) {
+    screen = s;
+    el.style.display = 'flex';
+    render();
+    clearInterval(roomsTimer);
+    if (s === 'join') {
+      if (!matchMedia('(pointer: coarse)').matches) document.getElementById('mName')?.focus(); // 手機不自動跳鍵盤
+      roomsHtml = '';
+      refreshRooms();
+      roomsTimer = setInterval(refreshRooms, 2000);
+    }
+  }
+  function close() { clearInterval(roomsTimer); screen = null; el.style.display = 'none'; el.innerHTML = ''; html = ''; }
+
+  return {
+    open,
+    close,
+    get isOpen() { return screen !== null; },
+    get screen() { return screen; },
+    update() { if (screen === 'room') render(); },
+  };
+}

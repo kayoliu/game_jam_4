@@ -12,6 +12,12 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "http.server", "5174", "--directory", "office"],
       "port": 5174
+    },
+    {
+      "name": "office-ps",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\Users\\yamajiang\\AppData\\Local\\Temp\\claude\\s\\575063089812\\scratchpad\\serve.ps1", "-Port", "5175", "-Root", "office"],
+      "port": 5175
     }
   ]
 }

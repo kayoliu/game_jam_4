@@ -443,7 +443,7 @@ export class View {
       '老闆門上出現 ❗ = 下一波要來了。兩波之間是摸魚時機（按住 💧），被看到扣考績',
       '連續完成 = COMBO：薪水 ×1.5 / ×2 / ×3，但老闆期待也一起漲',
       '壓力 100 → 崩潰　體力 0 → 送醫院　體力太高 = 太閒沒薪水　☕ 咖啡：每下算兩下',
-      '撐過週一到週五，每天下班挑一個升級。考績整週累計。',
+      '撐過週一到週五，週五下班挑一個升級（永久有效）。考績整週累計。',
       '',
       '按 空白鍵 開始上班',
     ] : [
@@ -466,7 +466,7 @@ export class View {
       `今天薪水 $${g.money}　（累計 $${g.totalMoney}）　　完成 ${g.doneCount} 份　最高連擊 ${g.maxCombo}　PERFECT ${g.perfects}`,
       `考績 ${Math.round(g.perf)}　　老闆期待 ${Math.round(g.expect)}%${g.expect > 60 ? '（老闆很滿意，明天會更多）' : ''}`,
       weekDone ? '週末到了……但下週一還是會來。' : '',
-      '挑一個帶到明天（按 1 / 2 / 3 或點卡片）',
+      g.offer.length ? '挑一個帶到明天（按 1 / 2 / 3 或點卡片）' : `升級在週五下班才有（還有 ${5 - g.day} 天）　　按 空白鍵 回家睡覺`,
     ], 150);
     g.offer.forEach((id, i) => {
       const u = UPGRADES[id];
@@ -485,7 +485,7 @@ export class View {
       const good = txt(`✔ ${u.good}`, 20, 0x2e7d32, { wordWrap: true, wordWrapWidth: cw - 36, align: 'center', breakWords: true });
       good.anchor.set(0.5, 0);
       good.position.set(cw / 2, 170);
-      const bad = txt(`✘ ${u.bad}`, 20, 0xc62828, { wordWrap: true, wordWrapWidth: cw - 36, align: 'center', breakWords: true });
+      const bad = txt(g.offerJackpot ? '🎉 大獎：免代價！' : `✘ ${u.bad}`, 20, 0xc62828, { wordWrap: true, wordWrapWidth: cw - 36, align: 'center', breakWords: true });
       bad.anchor.set(0.5, 0);
       bad.position.set(cw / 2, 232);
       c.addChild(bg, key, icon, name, good, bad);

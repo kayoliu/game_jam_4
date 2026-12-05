@@ -1,6 +1,7 @@
 import { Game } from './game.js';
 import { View } from './view.js';
 import { unlockAudio } from './sfx.js';
+import { createTouchControls } from './touch.js';
 
 const game = new Game();
 const view = new View(game);
@@ -14,6 +15,7 @@ const WORK_KEYS = ['Space', 'KeyE', 'KeyJ'];
 // 上班前 → 開始；輸了 → 從週一重來；下班 → 要先選升級
 function onSpace() {
   if (game.mode === 'intro') { game.started = true; view.hideOverlay(); }
+  else if (game.mode === 'shop') { if (game.nextDay()) view.showIntro(); } // 週一到週四下班沒有升級
   else if (game.mode === 'lose') { game.newRun(); view.showIntro(); }
 }
 
@@ -43,11 +45,32 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
 
+const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換一份' }, { key: 'refuse', label: '推掉' }];
+// 手機觸控：左半邊虛擬搖桿，右下按鈕；上班前 / 輸了點一下畫面 = 空白鍵
+const touch = createTouchControls({
+  buttons: BUTTONS,
+  isPlaying: () => game.mode === 'play',
+  canTap: () => ['intro', 'lose'].includes(game.mode) || (game.mode === 'shop' && !game.offer.length),
+  onTap: () => { unlockAudio(); onSpace(); },
+});
+function readTouch() {
+  const tc = touch.poll();
+  if (tc.pressed.size) unlockAudio();
+  if (game.mode === 'play') {
+    if (tc.pressed.has('work')) workPressed = true;
+    if (tc.pressed.has('refuse')) refusePressed = true;
+    if (tc.pressed.has('cycle')) game.cycleFocus();
+  }
+  return tc;
+}
+
 view.app.ticker.add((t) => {
   const dt = Math.min(0.05, t.deltaMS / 1000);
-  const dx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-  const dy = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
-  const work = WORK_KEYS.some((k) => keys.has(k));
+  const tc = readTouch();
+  const clamp1 = (v) => Math.max(-1, Math.min(1, v));
+  const dx = clamp1((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + tc.dx);
+  const dy = clamp1((keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + tc.dy);
+  const work = WORK_KEYS.some((k) => keys.has(k)) || tc.held.has('work');
   // 頓幀：PERFECT / 完成時讓遊戲停一下下，畫面照常更新
   if (view.hitstop > 0) view.hitstop -= dt;
   else {

@@ -1,0 +1,5 @@
+{
+  "characters": {
+    "player": { "file": "office_boy_anim.glb", "anims": { "idle": "Idle", "walk": "Run" } }
+  }
+}
