@@ -135,3 +135,55 @@ export function buildTelephoneDesk(g) {
   }
   return phone;
 }
+
+export function buildOfficeChair(g, executive = false) {
+  const fabric = executive ? 0x394d68 : 0x839eb3;
+  const trim = executive ? 0xb49463 : 0x547080;
+  drum(g, dark, 0,.31,0, .085,.10,.43);
+  for (let i=0; i<5; i++) {
+    const a=i*Math.PI*2/5;
+    const spoke=block(g, trim, .20*Math.sin(a),.13,.20*Math.cos(a), .09,.08,.44,.035);
+    spoke.rotation.y=a;
+    const wheel=drum(g, dark, .37*Math.sin(a),.08,.37*Math.cos(a), .078,.078,.09);
+    wheel.rotation.z=Math.PI/2;
+    wheel.rotation.y=a;
+  }
+  block(g, fabric, 0,.59,0, .92,.20,.83,.098);
+  block(g, trim, 0,.84,-.34, .18,.53,.10);
+  const height=executive ? 1.05 : .77;
+  const back=block(g, fabric, 0,.80+height/2,-.38, .90,height,.22,.109);
+  back.rotation.x=-.07;
+  for (const x of [-.45,.45]) {
+    block(g, trim, x,.74,-.08, .075,.26,.10);
+    block(g, fabric, x,.87,-.05, .12,.09,.54,.045);
+  }
+}
+
+export function buildPlanter(g) {
+  drum(g, 0xc9825d, 0,.31,0, .42,.31,.60);
+  drum(g, 0xe3a27c, 0,.59,0, .45,.44,.12);
+  drum(g, 0x644938, 0,.653,0, .39,.39,.015);
+  drum(g, 0x568259, 0,1.01,0, .035,.056,.73);
+  const leafShape=new THREE.SphereGeometry(1,10,8);
+  for (let i=0; i<7; i++) {
+    const a=i*2.40, upper=i>=4;
+    const dir=new THREE.Vector3(Math.sin(a),upper ? 1.35 : .62,Math.cos(a)).normalize();
+    const center=dir.clone().multiplyScalar(.35);
+    const leaf=part(g,leafShape,[0x47835e,0x63986c,0x78a878][i%3],
+      center.x,(upper ? 1.13 : .88)+center.y,center.z);
+    leaf.scale.set(.194,.38,.095);
+    leaf.rotation.order='YXZ';
+    leaf.rotation.y=a;
+    leaf.rotation.x=Math.acos(dir.y);
+  }
+}
+
+export function buildWastebasket(g) {
+  drum(g, 0x799ba4, 0,.36,0, .41,.32,.70);
+  drum(g, dark, 0,.716,0, .38,.38,.018);
+  const rim=part(g,new THREE.TorusGeometry(.392,.047,8,24),mint,0,.73,0);
+  rim.rotation.x=Math.PI/2;
+  const paper=part(g,new THREE.IcosahedronGeometry(.17,0),0xffefd8,.08,.77,-.06);
+  paper.scale.set(1,.81,.91);
+  paper.rotation.z=.42;
+}

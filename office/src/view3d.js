@@ -2,7 +2,7 @@
 // 場景用方塊拼出的低多邊形辦公室，配置對照 game.js 的 OBSTACLES / STATIONS（1 單位 = 40 像素）。
 // 文字類 UI（HUD、工作單、對話泡泡、計時條）是 DOM，投影到 3D 位置上。
 import * as THREE from 'three';
-import { buildCopier, buildCooler, buildCoffeeBar, buildFileCabinet, buildSupplyShelf, buildTelephoneDesk } from './service-furniture.js';
+import { buildCopier, buildCooler, buildCoffeeBar, buildFileCabinet, buildSupplyShelf, buildTelephoneDesk, buildOfficeChair, buildPlanter, buildWastebasket } from './service-furniture.js';
 import { makeOfficeBoss, updateBossPose } from './boss-look.js';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, COWORKERS, TRAITS, DAY_NAMES } from './game3d.js';
 import { RANKS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, effectText } from './progress3d.js';
@@ -673,60 +673,38 @@ export class View3D {
     if (opts.note) pbox(g, cx - 40, y0 + 48, 10, 10, 0.02, 0xfff176, top, false);
   }
 
-  chair(x, y, rot = Math.PI) {
-    const c = new THREE.Group();
-    c.position.set(wx(x), 0, wz(y));
-    c.rotation.y = rot;
-    const dark = 0x2a2d35;
-    box(c, 0.9, 0.06, 0.08, dark, 0, 0.05, 0);
-    box(c, 0.08, 0.06, 0.9, dark, 0, 0.05, 0);
-    box(c, 0.1, 0.45, 0.1, 0x555b66, 0, 0.1, 0);
-    box(c, 0.85, 0.14, 0.8, dark, 0, 0.55, 0);
-    box(c, 0.8, 0.85, 0.12, dark, 0, 0.75, -0.38);
-    box(c, 0.08, 0.3, 0.6, dark, -0.42, 0.65, 0);
-    box(c, 0.08, 0.3, 0.6, dark, 0.42, 0.65, 0);
-    this.scene.add(c);
-    this.propSlots.chair.push(c);
-    return c;
+  // Repeated props share geometry and materials but have independent transforms.
+  propInstance(kind, variant, build, x, y) {
+    this.propTemplates ??= new Map();
+    if (!this.propTemplates.has(variant)) {
+      const template = new THREE.Group();
+      template.name = variant;
+      build(template);
+      this.propTemplates.set(variant, template);
+    }
+    const group = this.propTemplates.get(variant).clone();
+    group.position.set(wx(x), 0, wz(y));
+    this.scene.add(group);
+    this.propSlots[kind].push(group);
+    return group;
+  }
+
+  chair(x, y, rot = Math.PI, executive = false) {
+    const chair = this.propInstance('chair', executive ? 'ExecutiveChair' : 'StaffChair',
+      group => buildOfficeChair(group, executive), x, y);
+    chair.rotation.y = rot;
+    return chair;
   }
 
   trash(x, y) {
-    const g = new THREE.Group();
-    g.position.set(wx(x), 0, wz(y));
-    cyl(g, 0.42, 0.34, 0.75, 0x6f8fb3, 0, 0, 0, 10);
-    cyl(g, 0.37, 0.37, 0.02, 0x2a3442, 0, 0.74, 0, 10);
-    const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), mat(0xf2f2f2));
-    ball.position.set(0.08, 0.78, -0.05);
-    g.add(ball);
-    this.scene.add(g);
-    this.propSlots.trash.push(g);
+    return this.propInstance('trash', 'Wastebasket', buildWastebasket, x, y);
   }
 
-  plant(x, y, s = 1) {
-    const p = new THREE.Group();
-    p.position.set(wx(x), 0, wz(y));
-    p.scale.setScalar(s);
-    cyl(p, 0.42, 0.3, 0.6, 0xb5562f, 0, 0, 0, 10);
-    cyl(p, 0.46, 0.46, 0.1, 0x9c4626, 0, 0.55, 0, 10);
-    cyl(p, 0.38, 0.38, 0.02, 0x4a3020, 0, 0.62, 0, 10);
-    const leafM = mat(0x3f9a45), leafM2 = mat(0x2f7d3a);
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2;
-      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.1, 4), i % 2 ? leafM : leafM2);
-      leaf.position.set(Math.cos(a) * 0.22, 1.05, Math.sin(a) * 0.22);
-      leaf.rotation.set(Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7);
-      leaf.castShadow = true;
-      p.add(leaf);
-    }
-    const mid = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.3, 4), leafM);
-    mid.position.y = 1.2;
-    mid.castShadow = true;
-    p.add(mid);
-    this.scene.add(p);
-    this.propSlots.plant.push(p);
-    return p;
+  plant(x, y, scale = 1) {
+    const plant = this.propInstance('plant', 'Planter', buildPlanter, x, y);
+    plant.scale.setScalar(scale);
+    return plant;
   }
-
   buildFurniture() {
     const g = this.scene;
     // 上排三張桌子（中間那張是你的）
@@ -830,7 +808,7 @@ export class View3D {
     pbox(g, 1090, 120, 160, 60, 0.1, 0x7a4524, 0.9);
     pbox(g, 1094, 124, 152, 52, 0.9, 0x6a3a1e);
     pbox(g, 1180, 130, 40, 30, 0.5, 0x2a2a2a, 1.0);
-    this.chair(1150, 108, 0);
+    this.chair(1150, 108, 0, true);
     this.plant(1270, 140, 0.8);
     pbox(g, 915, 110, 40, 120, 1.8, 0x7a4524);
   }
