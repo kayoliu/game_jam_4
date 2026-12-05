@@ -1,5 +1,5 @@
 // 純規則：不依賴 PixiJS。座標單位 = 背景圖像素（1376x768），y 是角色腳底。
-import { MINIGAME_TASKS, OFFICE_TASK_TYPES, SENIOR_MINIGAMES, WORK_MINIGAMES, WorkMinigames, workTarget } from './work-minigames.js';
+import { MINIGAME_TASKS, OFFICE_TASK_TYPES, SENIOR_MINIGAMES, WORK_MINIGAMES, WorkMinigames, isWorkDelivery, workTarget } from './work-minigames.js';
 export { PROBATION_TASKS, SENIOR_MINIGAMES, STAFF_TASKS, SENIOR_TASKS, WORK_MINIGAMES, filingOffset } from './work-minigames.js';
 
 export const W = 1376;
@@ -422,12 +422,18 @@ export class Game {
   }
 
   // ---------- 計時條 ----------
-  startMinigame(task, station, work) { this.workGames.startMinigame(task, station, work); }
+  startMinigame(task, station, work, direction) { this.workGames.startMinigame(task, station, work, direction); }
   minigameZones(m) { return this.workGames.minigameZones(m); }
 
   finishMinigame(m, grade, reason) {
     this.minigame = null;
-    if (WORK_MINIGAMES[m.task.type].mash) this.seniorQuiet = SENIOR_MINIGAMES.restartQuiet;
+    const cfg = WORK_MINIGAMES[m.task.type];
+    if (cfg.mash || cfg.sort) this.seniorQuiet = SENIOR_MINIGAMES.restartQuiet;
+    if (grade !== 'miss' && m.task.type === 'reviseAgain' && m.task.step === 0) {
+      m.task.deliveryGrade = grade;
+      this.advance(m.task, this.needHits(m.task));
+      return;
+    }
     this.emit('hit', { grade, station: m.station, minigame: m.task.type, pos: m.pos, reason });
     if (grade === 'miss') {
       this.workRetryLock = TUNE.missLock;
@@ -507,7 +513,7 @@ export class Game {
   advance(t, gain) {
     const def = TASK_TYPES[t.type];
     t.progress += gain;
-    this.comboTimer = TUNE.comboKeep + this.mod.comboKeep;
+    if (t.type !== 'reviseAgain' || isWorkDelivery(t)) this.comboTimer = TUNE.comboKeep + this.mod.comboKeep;
     if (t.progress < this.needHits(t)) return;
     t.step++;
     t.progress = 0;
@@ -692,12 +698,17 @@ export class Game {
     else if (input.work && (here === 'cooler' || here === 'coffee')) this.doHold(here, dt);
     else if (input.workPressed) {
       const task = here && here !== 'coworker' ? this.focusTask() : null;
-      if (task && WORK_MINIGAMES[task.type]) {
-        const locked = WORK_MINIGAMES[task.type].mash && this.seniorQuiet > 0;
+      if (isWorkDelivery(task)) {
+        if (!this.seniorQuiet && task.deliveryGrade && task.timeLeft > dt) {
+          this.finishMinigame({ task, station: here }, task.deliveryGrade);
+        }
+      } else if (task && WORK_MINIGAMES[task.type]) {
+        const cfg = WORK_MINIGAMES[task.type];
+        const locked = (cfg.mash || cfg.sort) && this.seniorQuiet > 0;
         if (!locked && this.workRetryLock === 0 && task.timeLeft > dt) {
-          this.startMinigame(task, here, input.work);
-          if (WORK_MINIGAMES[task.type].mash && input.workPressCount > 1) {
-            this.workGames.updateMashMinigame(this.minigame, WORK_MINIGAMES[task.type], 0, input.workPressCount - 1);
+          this.startMinigame(task, here, input.work, input.dx);
+          if (cfg.mash && input.workPressCount > 1) {
+            this.workGames.updateMashMinigame(this.minigame, cfg, 0, input.workPressCount - 1);
           }
         }
       } else if (this.meter) this.hit();
@@ -723,7 +734,7 @@ export class Game {
     }
 
     for (const t of [...this.tasks]) {
-      if (!this.practicePool) t.timeLeft -= dt;
+      if (!this.practicePool || t.type === 'reviseAgain') t.timeLeft -= dt;
       if (t.timeLeft <= 0 && !t.mess) {
         t.mess = true;
         t.messLeft = TUNE.messTime;

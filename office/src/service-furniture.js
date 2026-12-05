@@ -77,3 +77,113 @@ export function buildCoffeeBar(g) {
   for(const z of [-.72,.02,.78]) cup(g,-.91,1.115,z);
   return pilot(g,1.13,2.314,-.17);
 }
+
+export function buildFileCabinet(g, tabColor) {
+  block(g, dark, 0,.08,0, 1.42,.16,1.44);
+  block(g, mint, 0,1.10,0, 1.58,2.00,1.59,.13);
+  for (const y of [.40,.87,1.34,1.81]) {
+    block(g, cream, 0,y,.76, 1.40,.43,.12);
+    block(g, dark, 0,y+.06,.85, .47,.085,.09,.04);
+    block(g, tabColor, -.49,y+.06,.834, .16,.11,.025,.012);
+  }
+}
+
+export function buildSupplyShelf(g, width, folders) {
+  for (const x of [-1,1]) {
+    block(g, cream, x*(width/2-.09),.51,0, .18,1.02,1.63);
+  }
+  for (const y of [.10,.53,.97]) {
+    block(g, wood, 0,y,0, width,.12,1.72,.055);
+  }
+  block(g, mint, 0,.75,-.74, width-.32,.42,.10);
+  block(g, dark, 0,.66,.20, width-.62,.13,.89);
+  if (folders) {
+    [mint, 0xc67f69, 0x889eb8].forEach((color,i) => {
+      const x=(i-1)*.41;
+      block(g, color, x,1.38,0, .35,.70,.89);
+      block(g, cream, x,1.47,.449, .21,.16,.025,.01);
+    });
+  } else {
+    block(g, mint, 0,1.085,0, 1.47,.11,1.15);
+    for (let i=0;i<3;i++) {
+      block(g, i===1 ? 0xe4d6ba : 0xffefd6, i*.025,1.17+i*.065,0, 1.22,.065,.96,.02);
+    }
+  }
+}
+
+export function buildTelephoneDesk(g) {
+  // Anchor at the back left corner of the original L-shaped footprint.
+  block(g, wood, 2.56,.94,.90, 5.12,.12,1.80);
+  block(g, wood, .925,.94,3.04, 1.85,.12,2.50);
+  block(g, cream, .91,.46,2.10, 1.60,.92,3.83,.11);
+  block(g, cream, 4.88,.46,.94, .22,.92,1.52);
+  block(g, mint, .91,.71,4.02, .56,.10,.08);
+  block(g, 0xf8ead3, 3.46,1.06,.85, .86,.12,1.08);
+  block(g, 0x879eaa, .90,1.045,3.14, .82,.09,.96);
+  const phone = new THREE.Group();
+  phone.name = 'DeskPhone';
+  phone.position.set(1.25,1,.80);
+  g.add(phone);
+  const coral = 0xc57462;
+  block(phone, coral, 0,.13,0, 1.17,.26,.90,.12);
+  block(phone, dark, 0,.30,-.20, 1.12,.15,.23,.075);
+  for (const x of [-.48,.48]) block(phone, dark, x,.29,-.19, .27,.23,.37,.11);
+  const dial=drum(phone,cream,0,.274,.15,.25,.25,.036);
+  for(let i=0;i<8;i++) {
+    const angle=i*Math.PI/4;
+    drum(phone,dark,.17*Math.cos(angle),dial.position.y+.022,.15+.17*Math.sin(angle),.028,.028,.012);
+  }
+  return phone;
+}
+
+export function buildOfficeChair(g, executive = false) {
+  const fabric = executive ? 0x394d68 : 0x839eb3;
+  const trim = executive ? 0xb49463 : 0x547080;
+  drum(g, dark, 0,.31,0, .085,.10,.43);
+  for (let i=0; i<5; i++) {
+    const a=i*Math.PI*2/5;
+    const spoke=block(g, trim, .20*Math.sin(a),.13,.20*Math.cos(a), .09,.08,.44,.035);
+    spoke.rotation.y=a;
+    const wheel=drum(g, dark, .37*Math.sin(a),.08,.37*Math.cos(a), .078,.078,.09);
+    wheel.rotation.z=Math.PI/2;
+    wheel.rotation.y=a;
+  }
+  block(g, fabric, 0,.59,0, .92,.20,.83,.098);
+  block(g, trim, 0,.84,-.34, .18,.53,.10);
+  const height=executive ? 1.05 : .77;
+  const back=block(g, fabric, 0,.80+height/2,-.38, .90,height,.22,.109);
+  back.rotation.x=-.07;
+  for (const x of [-.45,.45]) {
+    block(g, trim, x,.74,-.08, .075,.26,.10);
+    block(g, fabric, x,.87,-.05, .12,.09,.54,.045);
+  }
+}
+
+export function buildPlanter(g) {
+  drum(g, 0xc9825d, 0,.31,0, .42,.31,.60);
+  drum(g, 0xe3a27c, 0,.59,0, .45,.44,.12);
+  drum(g, 0x644938, 0,.653,0, .39,.39,.015);
+  drum(g, 0x568259, 0,1.01,0, .035,.056,.73);
+  const leafShape=new THREE.SphereGeometry(1,10,8);
+  for (let i=0; i<7; i++) {
+    const a=i*2.40, upper=i>=4;
+    const dir=new THREE.Vector3(Math.sin(a),upper ? 1.35 : .62,Math.cos(a)).normalize();
+    const center=dir.clone().multiplyScalar(.35);
+    const leaf=part(g,leafShape,[0x47835e,0x63986c,0x78a878][i%3],
+      center.x,(upper ? 1.13 : .88)+center.y,center.z);
+    leaf.scale.set(.194,.38,.095);
+    leaf.rotation.order='YXZ';
+    leaf.rotation.y=a;
+    leaf.rotation.x=Math.acos(dir.y);
+  }
+}
+
+export function buildWastebasket(g) {
+  drum(g, 0x799ba4, 0,.36,0, .41,.32,.70);
+  drum(g, dark, 0,.716,0, .38,.38,.018);
+  const rim=part(g,new THREE.TorusGeometry(.392,.047,8,24),mint,0,.73,0);
+  rim.rotation.x=Math.PI/2;
+  const paper=part(g,new THREE.IcosahedronGeometry(.17,0),0xffefd8,.08,.77,-.06);
+  paper.scale.set(1,.81,.91);
+  paper.rotation.z=.42;
+}

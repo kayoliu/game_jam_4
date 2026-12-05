@@ -5,7 +5,7 @@
 // 「簡單」= 反應慢、常失手、常挑錯工作、很少甩鍋給真人、商店亂買。
 
 import { Game, COWORKERS, STATIONS, TASK_TYPES, TUNE } from '../office/src/game3d.js';
-import { WORK_MINIGAMES } from '../office/src/work-minigames.js';
+import { SENIOR_MINIGAMES, WORK_MINIGAMES } from '../office/src/work-minigames.js';
 
 const EASY = {
   think: [0.8, 1.6],     // 每隔幾秒重新決定要做什麼
@@ -194,7 +194,7 @@ export class Bot {
     g.update(dt, input);
     if (g.minigame && this.workT <= 0) {
       const cfg = WORK_MINIGAMES[g.minigame.task.type];
-      const total = cfg.mash ? 6 : cfg.duration ?? WORK_MINIGAMES.duration;
+      const total = cfg.mash ? SENIOR_MINIGAMES.duration : cfg.duration ?? WORK_MINIGAMES.duration;
       this.workT = total * rand(...this.cfg.workTime);
     }
     for (const e of g.drainEvents()) {

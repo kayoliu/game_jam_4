@@ -44,7 +44,7 @@ export function mountPracticePage() {
       background: #9ba7d4; border: 3px solid #10121a; transform: translate(-50%, -50%);
       pointer-events: none;
     }
-    #touchWork { right: 26px; width: 128px; height: 128px; font: inherit; font-size: 30px; }
+    #touchWork { right: 26px; width: 112px; height: 112px; box-sizing: border-box; font: inherit; font-size: 24px; }
     #touchWork:active { background: #4a5480; }
     #touchStick[hidden] { display: none; }
     #hold { width: 80px; height: 12px; background: #111; padding: 2px; box-sizing: border-box; }
@@ -151,12 +151,12 @@ export function mountPracticePage() {
       <div id="camHint">C 切換鏡頭　P 像素濾鏡</div>
       <div id="overlay"><div id="overTitle"></div><div id="overBody"></div><div id="cards"></div></div>
     </div>
+    <div id="rankControls" role="group" aria-label="測試職位" hidden></div>
+  </div>
     <div id="touchControls" class="layer" hidden>
       <div id="touchStick" aria-label="移動搖桿" hidden><div id="touchKnob"></div></div>
       <button id="touchWork" type="button">開始</button>
     </div>
-    <div id="rankControls" role="group" aria-label="測試職位" hidden></div>
-  </div>
   </div>
 `;
 }

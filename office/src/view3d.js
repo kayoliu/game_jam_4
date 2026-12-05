@@ -2,12 +2,13 @@
 // 場景用方塊拼出的低多邊形辦公室，配置對照 game.js 的 OBSTACLES / STATIONS（1 單位 = 40 像素）。
 // 文字類 UI（HUD、工作單、對話泡泡、計時條）是 DOM，投影到 3D 位置上。
 import * as THREE from 'three';
-import { buildCopier, buildCooler, buildCoffeeBar } from './service-furniture.js';
+import { buildCopier, buildCooler, buildCoffeeBar, buildFileCabinet, buildSupplyShelf, buildTelephoneDesk, buildOfficeChair, buildPlanter, buildWastebasket } from './service-furniture.js';
 import { makeOfficeBoss, updateBossPose } from './boss-look.js';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, COWORKERS, TRAITS, DAY_NAMES } from './game3d.js';
 import { RANKS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, effectText } from './progress3d.js';
 import { sfx } from './sfx.js';
 import { WorkGameView } from './work-game-view.js';
+import { isWorkDelivery } from './work-minigames.js';
 import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance } from './models.js';
 import { quality } from './quality.js';
 
@@ -684,69 +685,38 @@ export class View3D {
     if (opts.note) pbox(g, cx - 40, y0 + 48, 10, 10, 0.02, 0xfff176, top, false);
   }
 
-  chair(x, y, rot = Math.PI) {
-    const c = new THREE.Group();
-    c.position.set(wx(x), 0, wz(y));
-    c.rotation.y = rot;
-    const dark = 0x2a2d35;
-    box(c, 0.9, 0.06, 0.08, dark, 0, 0.05, 0);
-    box(c, 0.08, 0.06, 0.9, dark, 0, 0.05, 0);
-    box(c, 0.1, 0.45, 0.1, 0x555b66, 0, 0.1, 0);
-    box(c, 0.85, 0.14, 0.8, dark, 0, 0.55, 0);
-    box(c, 0.8, 0.85, 0.12, dark, 0, 0.75, -0.38);
-    box(c, 0.08, 0.3, 0.6, dark, -0.42, 0.65, 0);
-    box(c, 0.08, 0.3, 0.6, dark, 0.42, 0.65, 0);
-    this.scene.add(c);
-    this.propSlots.chair.push(c);
-    return c;
+  // Repeated props share geometry and materials but have independent transforms.
+  propInstance(kind, variant, build, x, y) {
+    this.propTemplates ??= new Map();
+    if (!this.propTemplates.has(variant)) {
+      const template = new THREE.Group();
+      template.name = variant;
+      build(template);
+      this.propTemplates.set(variant, template);
+    }
+    const group = this.propTemplates.get(variant).clone();
+    group.position.set(wx(x), 0, wz(y));
+    this.scene.add(group);
+    this.propSlots[kind].push(group);
+    return group;
+  }
+
+  chair(x, y, rot = Math.PI, executive = false) {
+    const chair = this.propInstance('chair', executive ? 'ExecutiveChair' : 'StaffChair',
+      group => buildOfficeChair(group, executive), x, y);
+    chair.rotation.y = rot;
+    return chair;
   }
 
   trash(x, y) {
-    const g = new THREE.Group();
-    g.position.set(wx(x), 0, wz(y));
-    cyl(g, 0.42, 0.34, 0.75, 0x6f8fb3, 0, 0, 0, 10);
-    cyl(g, 0.37, 0.37, 0.02, 0x2a3442, 0, 0.74, 0, 10);
-    const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), mat(0xf2f2f2));
-    ball.position.set(0.08, 0.78, -0.05);
-    g.add(ball);
-    this.scene.add(g);
-    this.propSlots.trash.push(g);
+    return this.propInstance('trash', 'Wastebasket', buildWastebasket, x, y);
   }
 
-  plant(x, y, s = 1) {
-    const p = new THREE.Group();
-    p.position.set(wx(x), 0, wz(y));
-    p.scale.setScalar(s);
-    cyl(p, 0.42, 0.3, 0.6, 0xb5562f, 0, 0, 0, 10);
-    cyl(p, 0.46, 0.46, 0.1, 0x9c4626, 0, 0.55, 0, 10);
-    cyl(p, 0.38, 0.38, 0.02, 0x4a3020, 0, 0.62, 0, 10);
-    const leafM = mat(0x3f9a45), leafM2 = mat(0x2f7d3a);
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2;
-      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.1, 4), i % 2 ? leafM : leafM2);
-      leaf.position.set(Math.cos(a) * 0.22, 1.05, Math.sin(a) * 0.22);
-      leaf.rotation.set(Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7);
-      leaf.castShadow = true;
-      p.add(leaf);
-    }
-    const mid = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.3, 4), leafM);
-    mid.position.y = 1.2;
-    mid.castShadow = true;
-    p.add(mid);
-    this.scene.add(p);
-    this.propSlots.plant.push(p);
-    return p;
+  plant(x, y, scale = 1) {
+    const plant = this.propInstance('plant', 'Planter', buildPlanter, x, y);
+    plant.scale.setScalar(scale);
+    return plant;
   }
-
-  cabinet(x0, y0) {
-    const g = this.scene;
-    pbox(g, x0, y0, 64, 64, 2.1, 0x9aa1a8);
-    for (let i = 0; i < 4; i++) {
-      pbox(g, x0 + 5, y0 + 62, 54, 3, 0.44, 0xb2b8be, 0.1 + i * 0.5, false);
-      pbox(g, x0 + 24, y0 + 64, 16, 3, 0.06, 0x5e656c, 0.4 + i * 0.5, false);
-    }
-  }
-
   buildFurniture() {
     const g = this.scene;
     // 上排三張桌子（中間那張是你的）
@@ -779,11 +749,6 @@ export class View3D {
     [[100, 312], [516, 450], [722, 172], [1135, 436], [585, 690]].forEach(([x, y]) => this.trash(x, y));
     [[861, 254], [1275, 255], [1284, 499], [1276, 667], [100, 667]].forEach(([x, y]) => this.plant(x, y));
 
-    this.cabinet(760, 120);
-    this.cabinet(828, 120);
-    pbox(g, 772, 132, 30, 22, 0.25, 0xc89b5e, 2.1);
-    this.plant(860, 150, 0.45).position.y = 2.1;
-
     const stationGroup = (name, x, y) => {
       const station = new THREE.Group();
       station.name = name;
@@ -791,36 +756,17 @@ export class View3D {
       g.add(station);
       return station;
     };
-    this.printerLight = buildCopier(stationGroup('Copier', 256, 655));
-    // 層架
-    for (const [x0, w] of [[352, 88], [446, 100]]) {
-      pbox(g, x0, 640, w, 70, 0.08, 0x8a4f26, 0);
-      pbox(g, x0, 640, w, 70, 0.08, 0x9c5a2c, 0.95);
-      pbox(g, x0, 640, w, 70, 0.08, 0x9c5a2c, 0.48);
-      pbox(g, x0, 640, 6, 70, 1.03, 0x8a4f26);
-      pbox(g, x0 + w - 6, 640, 6, 70, 1.03, 0x8a4f26);
-    }
-    pbox(g, 362, 650, 30, 40, 0.3, 0xf5f5f5, 1.03);
-    pbox(g, 362, 650, 30, 40, 0.3, 0xe8e8e8, 0.56);
-    pbox(g, 460, 652, 14, 14, 0.35, 0x3a7d44, 1.03);
-    pbox(g, 482, 652, 14, 14, 0.25, 0xc0392b, 1.03);
-    cyl(g, 0.12, 0.12, 0.45, 0x5b8ed6, wx(520), 1.03, wz(662));
-    pbox(g, 456, 660, 70, 36, 0.3, 0x3e5a8a, 0.56);
+    buildFileCabinet(stationGroup('FileCabinetLeft', 792, 152), 0xc67f69);
+    buildFileCabinet(stationGroup('FileCabinetRight', 860, 152), 0x889eb8);
+    pbox(g, 772, 132, 30, 22, 0.25, 0xc89b5e, 2.1);
+    this.plant(860, 150, 0.45).position.y = 2.1;
 
+    this.printerLight = buildCopier(stationGroup('Copier', 256, 655));
+    buildSupplyShelf(stationGroup('PaperShelf', 396, 675), 2.20, false);
+    buildSupplyShelf(stationGroup('BinderShelf', 496, 675), 2.50, true);
     this.jug = buildCooler(stationGroup('WaterCooler', 1071, 398));
     this.coffeeLight = buildCoffeeBar(stationGroup('CoffeeBar', 1239, 400));
-    // 電話桌（L 型）
-    pbox(g, 1000, 528, 205, 72, 0.1, 0xb8733d, 0.9);
-    pbox(g, 1000, 600, 74, 100, 0.1, 0xb8733d, 0.9);
-    pbox(g, 1004, 532, 66, 160, 0.9, 0x8a4f26);
-    pbox(g, 1190, 534, 10, 60, 0.9, 0x8a4f26);
-    const phone = this.phone = new THREE.Group();
-    phone.position.set(wx(1050), 1.0, wz(560));
-    box(phone, 0.7, 0.18, 0.55, 0xd8dadc, 0, 0, 0);
-    box(phone, 0.75, 0.14, 0.2, 0x9ea3a8, 0, 0.18, -0.12);
-    g.add(phone);
-    pbox(g, 1110, 540, 36, 46, 0.12, 0xfafafa, 1.0);
-    pbox(g, 1018, 616, 34, 40, 0.03, 0xfafafa, 1.0, false);
+    this.phone = buildTelephoneDesk(stationGroup('TelephoneStation', 1000, 528));
     this.chair(1160, 640, Math.PI * 0.85);
   }
 
@@ -874,7 +820,7 @@ export class View3D {
     pbox(g, 1090, 120, 160, 60, 0.1, 0x7a4524, 0.9);
     pbox(g, 1094, 124, 152, 52, 0.9, 0x6a3a1e);
     pbox(g, 1180, 130, 40, 30, 0.5, 0x2a2a2a, 1.0);
-    this.chair(1150, 108, 0);
+    this.chair(1150, 108, 0, true);
     this.plant(1270, 140, 0.8);
     pbox(g, 915, 110, 40, 120, 1.8, 0x7a4524);
   }
@@ -1060,6 +1006,7 @@ export class View3D {
       const t = this.tutorQueue.shift();
       this.tutorOpen = t;
       this.tutorT = 0;
+      this.tutorKey = null; // 新提示：重新挑位置
       const touch = matchMedia('(pointer: coarse)').matches;
       this.tutorEl.innerHTML = `<small>${t.label}・遊戲暫停</small>${t.text}<em>${touch ? '點一下畫面' : '按 空白鍵 / Enter'} 繼續</em>`;
       sfx.step();
@@ -1153,6 +1100,27 @@ export class View3D {
     }
   }
 
+  // 提示框放哪：不要蓋到主角和亮起來的地方。依序試：下方中間 → 工作序列下方 → 正中間，
+  // 每個高度再試置中 / 靠左 / 靠右；挑重疊最少的（一樣少就照順序，先下方中間）
+  placeTutor(avoid) {
+    const el = this.tutorEl;
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const SW = this.SW, M = 16;
+    const rows = [H - h - 96, 196, (H - h) / 2 + 40];
+    const cols = [SW / 2, M + w / 2, SW - M - w / 2];
+    const boxes = avoid.filter(Boolean).map((b) => ({ x: b.x - 12, y: b.y - 12, w: b.w + 24, h: b.h + 24 }));
+    const overlap = (x, y) => boxes.reduce((s, b) => {
+      const ox = Math.min(x + w, b.x + b.w) - Math.max(x, b.x), oy = Math.min(y + h, b.y + b.h) - Math.max(y, b.y);
+      return s + (ox > 0 && oy > 0 ? ox * oy : 0);
+    }, 0);
+    let best = null, i = 0;
+    for (const top of rows) for (const cx of cols) {
+      const score = overlap(cx - w / 2, top) + i++ * 40; // 同樣不擋時偏好前面的位置
+      if (!best || score < best.score) best = { score, top, cx };
+    }
+    el.style.left = `${best.cx}px`;
+    el.style.top = `${best.top}px`;
+  }
   // 挖洞 + 黃框
   drawSpotlight(boxes) {
     const pad = 10;
@@ -1163,6 +1131,7 @@ export class View3D {
     this.tutorDim.setAttribute('height', H);
     if (key === this.tutorKey) return;
     this.tutorKey = key;
+    this.placeTutor([...list, this.charBox(this.player)]);
     const rect = (b, extra) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="14" ${extra}/>`;
     this.tutorDim.querySelector('.holes').innerHTML = list.map((b) => rect(b, 'fill="#000"')).join('');
     this.tutorDim.querySelector('.rings').innerHTML = list.map((b) => rect(b, 'fill="none" stroke="#ffd54f" stroke-width="3" stroke-dasharray="10 6"')).join('');
@@ -1724,7 +1693,6 @@ export class View3D {
     const P = this.player;
     for (const e of events) {
       switch (e.type) {
-        case 'documentStamp': sfx.stamp(); break;
         case 'hit': {
           this.workGames.noteHit(e);
           const s = STATIONS[e.station];
@@ -1754,7 +1722,10 @@ export class View3D {
           this.floatAt(this.pHead(P, 1.4), `+${e.kpi} KPI${e.mult > 1 ? ` (×${e.mult})` : ''}  壓力↓`, 0x9ccc65);
           if (e.combo >= 2) this.comboPop = 0.25;
           break;
-        case 'stepDone': sfx.step(); this.floatAt(this.pHead(P, 0.9), '✔ 下一步', 0x4fc3f7); break;
+        case 'stepDone':
+          sfx.step();
+          this.floatAt(this.pHead(P, 0.9), isWorkDelivery(e.task) ? '修改完成！請交給老闆' : '✔ 下一步', 0x4fc3f7);
+          break;
         case 'taskFailed':
           sfx.fail();
           this.floatScreen(this.SW / 2, 200, `${TASK_TYPES[e.task.type].icon} 搞砸了！壓力 +${e.stress}`, 0xef5350);
@@ -1947,9 +1918,15 @@ export class View3D {
       + (task.urgency ? `<div class="t-tag" style="background:${hex(u.color)}">${u.icon}${u.name}</div>` : '')
       + `<div class="t-steps">${steps}</div><span class="t-countdown"></span>`
       + '<div class="t-pause">⏸</div><div class="t-mess"></div><div class="t-prog"></div><div class="t-time"><i></i></div>';
+    let delivery;
+    if (task.type === 'reviseAgain') {
+      delivery = document.createElement('small');
+      delivery.className = 'delivery-status';
+      e.querySelector('.t-steps').append(delivery);
+    }
     e.style.opacity = 0;
     this.ticketsEl.appendChild(e);
-    return { e, x: 0, y: 0, alpha: 0, steps: [...e.querySelectorAll('.st')], pause: e.querySelector('.t-pause'), mess: e.querySelector('.t-mess'), stepsEl: e.querySelector('.t-steps'), prog: e.querySelector('.t-prog'), time: e.querySelector('.t-time i') };
+    return { e, delivery, x: 0, y: 0, alpha: 0, steps: [...e.querySelectorAll('.st')], pause: e.querySelector('.t-pause'), mess: e.querySelector('.t-mess'), stepsEl: e.querySelector('.t-steps'), prog: e.querySelector('.t-prog'), time: e.querySelector('.t-time i') };
   }
 
   syncTickets(dt) {
@@ -1976,16 +1953,22 @@ export class View3D {
       c.e.style.transform = `translate(${c.x}px, ${c.y}px)`;
       const def = TASK_TYPES[t.type];
       c.steps.forEach((st, k) => { st.className = 'st ' + (k < t.step ? 'done' : k === t.step ? 'cur' : 'next'); });
+      const delivering = isWorkDelivery(t);
+      if (c.delivery) {
+        const text = delivering ? '等待交付' : '';
+        if (c.delivery.textContent !== text) c.delivery.textContent = text;
+        c.steps[0].classList.toggle('delivery-done', delivering);
+      }
       const ratio = Math.max(0, t.timeLeft / t.deadline);
       c.e.querySelector('.t-countdown').textContent = `${Math.ceil(Math.max(0, t.mess ? t.messLeft : t.timeLeft))}s`;
       c.time.style.width = `${Math.min(1, ratio) * 100}%`;
       c.time.style.background = hex(ratio > 0.5 ? 0x66bb6a : ratio > 0.25 ? 0xffca28 : 0xef5350);
       const need = t.step < def.steps.length ? g.needHits(t) : 0;
-      c.prog.style.width = `${Math.min(1, need ? t.progress / need : 0) * 100}%`;
+      c.prog.style.width = `${Math.min(1, delivering ? 1 : need ? t.progress / need : 0) * 100}%`;
       const isFocus = focus && focus.id === t.id;
       c.e.classList.toggle('focus', !!isFocus);
       c.e.classList.toggle('blink', ratio < 0.25 && !!blink);
-      c.pause.style.display = !isFocus && !t.mess && (t.progress > 0 || t.step > 0) ? 'block' : 'none';
+      c.pause.style.display = !isFocus && !t.mess && !delivering && (t.progress > 0 || t.step > 0) ? 'block' : 'none';
       // 爛攤子：冒煙倒數，只能拿去甩鍋
       c.e.classList.toggle('mess', !!t.mess);
       c.stepsEl.style.display = t.mess ? 'none' : 'flex';
