@@ -45,6 +45,7 @@
     #hold { width: 80px; height: 12px; background: #111; padding: 2px; box-sizing: border-box; }
     #hold div { height: 100%; }
     #doorWarn { font-size: 64px; }
+    .cwmood { font-size: 36px; -webkit-text-stroke-width: 4px; -webkit-text-stroke-color: #fff; pointer-events: none; }
     #qHint { font-size: 16px; paint-order: stroke fill; -webkit-text-stroke: 4px #111; }
 
     /* HUD */
@@ -133,6 +134,8 @@
     /* 教學提示顯示中：遊戲暫停、壓黑，提示框和要注意的地方不壓黑 */
     #tutor.open { pointer-events: auto; z-index: 21; box-shadow: 0 0 0 3px rgba(255,213,79,.35), 0 10px 30px rgba(0,0,0,.6); cursor: pointer; }
     #tutor em { display: block; margin-top: 6px; font-size: 15px; font-style: normal; color: #ffe082; animation: tutorBlink 1s ease-in-out infinite alternate; }
+    #tutor .skip { display: block; margin: 10px auto 0; padding: 4px 14px; font-size: 15px; color: #fff; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.5); border-radius: 999px; cursor: pointer; font-family: inherit; }
+    #tutor .skip:hover { background: rgba(255,255,255,.28); }
     @keyframes tutorBlink { from { opacity: .45; } to { opacity: 1; } }
     #tutorDim { position: absolute; left: 0; top: 0; z-index: 20; display: none; pointer-events: auto; cursor: pointer; }
     #tutorDim .rings rect { animation: tutorRing 1.2s linear infinite; }
@@ -313,7 +316,10 @@
         <div class="hm">體力<div class="bar" id="m-stamina"><div class="fill"></div></div><span class="num" id="staminaNum"></span></div>
         <div class="hm">壓力<div class="bar" id="m-stress"><div class="fill"></div></div><span class="num" id="stressNum"></span></div>
         <div id="buffs"><div id="buff"></div><div id="drain"></div></div>
-        <div id="kpiBox"><div id="rankName"></div><div><div class="bar" id="m-kpi"><div class="fill"></div></div><div id="kpiText"></div></div></div>
+        <div id="kpiBox">
+          <div class="hm" title="累積 KPI 與下一職級門檻">KPI<div class="bar" id="m-kpi"><div class="fill"></div></div><span class="num" id="kpiNum"></span></div>
+          <div class="kpi-details"><div id="rankName"></div><div id="kpiText"></div></div>
+        </div>
       </div>
       <div id="tickets"></div>
       <div id="combo"><div id="comboText"></div><div id="comboSub"></div><div id="comboBar"><div></div></div></div>

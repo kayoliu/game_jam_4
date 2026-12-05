@@ -13,11 +13,17 @@ export const H = 768;
 
 // 所有平衡數值集中在這裡（遊戲中按 F1 可以即時調）
 export const TUNE = {
-  daySeconds: 120,          // 09:00 → 18:00 的實際秒數
+  bellSeconds: 2.8,         // 18:00 鐘響後畫面凍結幾秒才進今日帳單
+  daySeconds: 120,        // 09:00 → 18:00 的實際秒數
   stressCarry: 0.2,         // 壓力留到隔天的比例（體力每天回滿）
   // 壓力 → 體力：每隔一段時間結算一次，壓力越高扣越多
-  stressTick: 3,            // 幾秒結算一次
-  stressDrainMax: 6,        // 壓力 100 時每次扣多少體力（線性：壓力 50 扣一半）
+  stressRamp: 3,            // 一天結束時壓力上升速度是早上的幾倍（線性漸增，1 = 不變）
+  drainRamp: 3,             // 一天結束時壓力扣體力的力道是早上的幾倍（1 = 不變）
+  stressTick: 3,          // 幾秒結算一次
+  stressDrainMax: 4,        // 壓力 100 時每次扣多少體力（線性：壓力 50 扣一半）
+  // 壓力回饋：壓力低跑得快一點，壓力高就變慢（比例 = 壓力 / 壓力上限）
+  stressLowAt: 0.3, stressLowSpeed: 1.08,
+  stressHighAt: 0.7, stressHighSpeed: 0.8,
   // 壓力上升：手上任務越多漲越快
   stressFrom: 2,            // 手上超過這麼多份才開始漲
   stressPerTask: 0.35,      // 每多一份，每秒漲多少
@@ -77,6 +83,15 @@ export const TUNE = {
   bounceMissDeadline: 0.6,  // 按歪了：吃下來，時限只剩這個比例
   bounceMissStress: 5,      // 按歪了：壓力再加
   snitchStress: 6,          // 抓耙子告狀一次加多少壓力（爛攤子 ×2），也會斷連擊
+  snitchDelay: [4, 7],      // 抓耙子決定告狀後，過幾秒才起身走去老闆辦公室
+  snitchWalk: 110,          // 她走去告狀的速度（像素/秒）：比你走路慢，衝過去碰到她就攔下來
+  snitchCatch: 50,          // 離她多近算攔到
+  // 同事離座：手上沒工作時偶爾去裝水、印東西、接電話；不在座位上就不能甩給他
+  cwWalk: 130,              // 同事走路速度
+  cwIdle: [9, 18],          // 沒工作時，隔幾秒起身一次
+  cwUse: [3, 5],            // 在工作站待幾秒
+  shoveGrudge: 1,           // 把占著工作站的同事推開：怨氣 +幾格（新人不會生氣）
+  shoveAngry: 4,            // 被推開後頭上冒 💢 幾秒
   // 拉霸 / 抽卡
   rewardJackpot: 0.12,      // 週五升級拉霸三個轉出同一個（大獎，免代價）的機率
   cardBase: 3,              // 下班商店基本上架數
@@ -122,7 +137,21 @@ const LINES_PUSHOVER = ['好啊，沒問題', '放著吧，我來', '應該…�
 const LINES_SNITCH = ['老闆～他又丟工作給我', '老闆，這不是我的耶', '我只是說實話喔', '老闆你要不要看一下'];
 const LINES_ROOKIE = ['好的前輩！', '我會努力的！', '這個要怎麼做…？', '交給我吧！（大概）'];
 const LINES_ROOKIE_FAIL = ['前輩…我好像搞砸了', '對不起！這個壞掉了', '它自己燒起來的…', '我不知道怎麼辦…'];
-const LINES_BREAK = ['我受夠了！！！', '全部還給你！', '我也是人啊！', '今天我不幹了'];
+const LINES_SHOVE = ['欸！我在用耶', '推什麼推', '你很急喔？', '……記住你了'];
+const LINES_SNITCH_PLAN = ['嘿嘿…', '這個要讓老闆知道', '我記下來了喔'];
+const LINES_SNITCH_STOP = ['好啦不說就是了…', '你、你幹嘛擋我', '我只是要去倒水啦'];
+
+// 同事離座的路線（折線避開桌子；最後一點 = 站的位置）。回程照原路走回座位
+const CW_ERRANDS = {
+  aming: { cooler: [[650, 322], [760, 425], [1005, 425]], coffee: [[650, 322], [760, 425], [990, 495], [1215, 498]], cabinet: [[650, 322], [790, 240]] },
+  mei:   { cabinet: [[700, 330], [790, 240]], cooler: [[700, 360], [1005, 425]], phone: [[700, 380], [955, 615]] },
+  chen:  { printer: [[290, 570]], cooler: [[600, 590], [700, 450], [1005, 425]], phone: [[600, 590], [955, 615]] },
+};
+const SNITCH_ROUTE = { mei: [[700, 320], [985, 315], [985, 295]] };
+// 同事在工作站上的動作（view 用）
+export const CW_STATION_ANIM = { cooler: 'drink', coffee: 'drink', phone: 'phone', printer: 'stand', cabinet: 'stand' };
+const rand = ([a, b]) => a + Math.random() * (b - a);
+const LINES_BREAK =['我受夠了！！！', '全部還給你！', '我也是人啊！', '今天我不幹了'];
 
 export const STATIONS = {
   pc:      { name: '你的電腦', icon: '✉️', x: 385,  y: 312, r: 50, color: 0x4fc3f7 },
@@ -297,6 +326,7 @@ export class Game {
     this.coffeeProgress = 0;
     this.coffeeCd = 0;
     this.combo = 0;
+    this.stressHigh = false;
     this.lastType = null;     // 上一份完成的任務種類（連擊要換種類才加）
     this.maxCombo = 0;
     this.stressClock = 0;
@@ -309,11 +339,14 @@ export class Game {
     this.refillPending = false;
     this.refills = 0;
     this.phoneTimer = TUNE.phoneFirst;
-    this.boss = { state: 'inside', x: 1150, y: 212, goal: null, pause: 1, moving: false, timer: TUNE.bossFirst, wait: 0, warned: false, caughtThisTrip: false, facing: -1 };
+    this.boss = { state: 'inside', x: 1150, y: 212, goal: null, pause: 1, moving: false, timer: TUNE.bossFirst, wait: 0, react: 0, warned: false, caughtThisTrip: false, facing: -1 };
     // pile = 同事自己手上的工作（被你甩過去的），會慢慢消化；out = 崩潰中，暫時不收工作
     this.coworkers = COWORKERS.map((c) => {
       const tr = TRAITS[c.trait];
-      return { ...c, tr, grudgeMax: tr.grudgeMax, grudge: 0, cool: 0, pile: [], workT: tr.workEvery, out: 0, remote: this.remoteSeats[c.id] ?? null };
+      // hx, hy = 座位（甩鍋要站的地方）；x, y = 人現在在哪（離座時會走動）
+      // trip = 離座中 { kind: 'errand' | 'snitch', station, path, i, phase: 'go' | 'use' | 'back', t }
+      return { ...c, tr, grudgeMax: tr.grudgeMax, grudge: 0, cool: 0, pile: [], workT: tr.workEvery, out: 0, remote: this.remoteSeats[c.id] ?? null,
+        hx: c.x, hy: c.y, trip: null, idleT: rand(TUNE.cwIdle), angry: 0, snitchPending: null, moving: false, working: undefined };
     });
     this.passCool = 0;
     this.incoming = [];         // 多人：正在飛過來的工作 { job, fromName, fromId, t, tried }
@@ -452,6 +485,12 @@ export class Game {
   get load() { return this.tasks.length / TUNE.tooMuchAt; }
   get minutes() { return (this.time / TUNE.daySeconds) * 540; }
   get staminaRatio() { return this.stamina / this.staminaMax; }
+  get stressRatio() { return this.stress / this.stressMax; }
+  // 壓力低 = 跑得快；壓力高 = 腳步沉重
+  get stressSpeedMul() {
+    const r = this.stressRatio;
+    return r >= TUNE.stressHighAt ? TUNE.stressHighSpeed : r <= TUNE.stressLowAt ? TUNE.stressLowSpeed : 1;
+  }
   get comboMult() {
     for (const [n, m] of TUNE.comboTiers) if (this.combo >= n) return m;
     return 1;
@@ -463,7 +502,9 @@ export class Game {
   }
   // 現在每次結算會扣多少體力
   // 壓力是相對壓力上限算的：拉霸拿到「抗壓」時，同樣的壓力扣比較少體力
-  get drainPerTick() { return (this.stress / this.stressMax) * TUNE.stressDrainMax * this.mod.drain; }
+  get drainPerTick() { return (this.stress / this.stressMax) * TUNE.stressDrainMax * this.mod.drain * this.dayRamp(TUNE.drainRamp); }
+  // 隨一天時間過去，壓力上升 / 體力扣點越來越兇：09:00 = ×1，18:00 = ×max（線性）
+  dayRamp(max) { return 1 + (max - 1) * clamp(this.time / TUNE.daySeconds, 0, 1); }
 
   // 難度（隨天數上升，週五更多）
   get diff() { return this.diffAt(this.level, this.friday); }
@@ -500,8 +541,14 @@ export class Game {
     return null;
   }
 
+  // 看的是座位：人離座時站過去也算「在他位子旁邊」，只是甩不了
   coworkerAt(x, y) {
-    return this.coworkers.find((c) => Math.hypot(x - c.x, y - c.y) <= c.r) ?? null;
+    return this.coworkers.find((c) => Math.hypot(x - (c.hx ?? c.x), y - (c.hy ?? c.y)) <= c.r) ?? null;
+  }
+
+  // 正在用這個工作站的同事（你要用就得推開他）
+  hogAt(stationId) {
+    return this.coworkers.find((c) => c.trip?.phase === 'use' && c.trip.station === stationId) ?? null;
   }
 
   pendingAt(stationId) {
@@ -697,7 +744,11 @@ export class Game {
     this.remoteSeats = map;
     for (const c of this.coworkers) {
       c.remote = map[c.id] ?? null;
-      if (c.remote) c.remote.hosp = !!this.remoteHosp[c.remote.id];
+      if (c.remote) {
+        c.remote.hosp = !!this.remoteHosp[c.remote.id];
+        // 換成真人玩家坐：NPC 不再走動，人回到座位
+        Object.assign(c, { trip: null, snitchPending: null, moving: false, working: undefined, x: c.hx ?? c.x, y: c.hy ?? c.y });
+      }
     }
   }
 
@@ -762,6 +813,7 @@ export class Game {
     const c = target ?? this.coworkerAt(this.player.x, this.player.y);
     const t = task ?? (target ? this.candidatesAt('coworker')[0] ?? null : this.focusTask());
     if (c && c.out > 0) { this.emit('hint', { text: `${c.name}崩潰中，不收` }); return; }
+    if (c && c.trip) { this.emit('hint', { text: `${c.name}${this.tripText(c)}，等他回座位` }); return; }
     if (!c || !t) { this.emit('hint', { text: '手上沒工作可以丟' }); return; }
     if (c.remote && c.remote.out) { this.emit('hint', { text: `${c.remote.name} 已經出局了` }); return; }
     if (c.remote && c.remote.hosp) { this.emit('hint', { text: `🏥 ${c.remote.name} 住院中，今天不收` }); return; }
@@ -789,6 +841,7 @@ export class Game {
       const mul = t.mess ? TUNE.messCaughtMul : 1;
       this.tasks.push(t);
       this.addStress(TUNE.stressCaught * mul);
+      this.boss.react = 1.1;
       this.emit('passCaught', { coworker: c, task: t, stress: Math.round(TUNE.stressCaught * mul * this.mod.stressGain) });
       return;
     }
@@ -805,13 +858,12 @@ export class Game {
     if (c.grudgeMax !== Infinity) c.grudge = Math.min(c.grudgeMax, c.grudge + (mess ? TUNE.messGrudge : 1));
     c.cool = TUNE.grudgeCool;
 
-    // 抓耙子：有機率去跟老闆告狀（壓力上升、連擊中斷）
+    // 抓耙子：有機率記下來，過幾秒走去老闆辦公室告狀（走到門口才算數，半路攔下來就沒事）
     if (c.tr.snitch && Math.random() < (mess ? c.tr.snitchMess : c.tr.snitch)) {
       const stress = TUNE.snitchStress * (mess ? 2 : 1);
-      this.addStress(stress);
-      this.breakCombo('snitch');
-      this.tipOnce('ev_snitch', { name: c.name });
-    this.emit('snitch', { coworker: c, task: t, mess, stress: Math.round(stress * this.mod.stressGain), text: pick(LINES_SNITCH) });
+      const sp = c.snitchPending;
+      c.snitchPending = { stress: (sp?.stress ?? 0) + stress, mess: mess || !!sp?.mess, t: sp?.t ?? rand(TUNE.snitchDelay) };
+      if (!sp) this.emit('snitchPlan', { coworker: c, text: pick(LINES_SNITCH_PLAN) });
     }
 
     if (c.grudge < c.grudgeMax) {
@@ -851,6 +903,7 @@ export class Game {
     for (const c of this.coworkers) {
       if (c.remote) continue; // 其他玩家：他自己的遊戲在跑
       if (c.out > 0) c.out -= dt;
+      this.updateCwTrip(c, dt);
       if (c.grudge > 0) {
         c.cool -= dt;
         if (c.cool <= 0) { c.grudge--; c.cool = TUNE.grudgeCool; }
@@ -872,6 +925,123 @@ export class Game {
         this.emit('rookieFail', { coworker: c, task: t, text: pick(LINES_ROOKIE_FAIL) });
       }
     }
+  }
+
+  // ---------- 同事走動 ----------
+  tripText(c) {
+    const tr = c.trip;
+    if (!tr) return '';
+    if (tr.kind === 'snitch') return tr.phase === 'go' ? '去找老闆告狀' : '告完狀正在走回來';
+    return tr.phase === 'back' ? '正在走回座位' : `去${STATIONS[tr.station].name}那邊了`;
+  }
+
+  updateCwTrip(c, dt) {
+    if (c.angry > 0) c.angry -= dt;
+    c.moving = false;
+    c.working = undefined;
+    const tr = c.trip;
+    if (!tr) {
+      if (c.out > 0) return;
+      if (c.snitchPending) {
+        c.snitchPending.t -= dt;
+        if (c.snitchPending.t <= 0) this.startSnitch(c);
+      } else if (!c.pile.length && this.boss.state === 'inside') {
+        c.idleT -= dt;
+        if (c.idleT <= 0) this.startErrand(c);
+      }
+      return;
+    }
+    if (tr.phase === 'use') {
+      c.working = CW_STATION_ANIM[tr.station] ?? 'stand';
+      tr.t -= dt;
+      if (tr.t <= 0) this.cwReturn(c);
+      return;
+    }
+    // 告狀途中：被你碰到就攔下來
+    const p = this.player;
+    if (tr.kind === 'snitch' && tr.phase === 'go' && Math.hypot(p.x - c.x, p.y - c.y) <= TUNE.snitchCatch) {
+      c.snitchPending = null;
+      this.cwReturn(c);
+      this.emit('snitchStopped', { coworker: c, text: pick(LINES_SNITCH_STOP) });
+      return;
+    }
+    const speed = tr.kind === 'snitch' && tr.phase === 'go' ? TUNE.snitchWalk : TUNE.cwWalk;
+    let step = speed * dt;
+    while (step > 0 && tr.i < tr.path.length) {
+      const [tx, ty] = tr.path[tr.i];
+      const dx = tx - c.x, dy = ty - c.y, d = Math.hypot(dx, dy);
+      if (d <= step) { c.x = tx; c.y = ty; step -= d; tr.i++; continue; }
+      c.x += (dx / d) * step; c.y += (dy / d) * step;
+      step = 0;
+    }
+    c.moving = tr.i < tr.path.length;
+    if (!c.moving) this.cwArrive(c);
+  }
+
+  startErrand(c) {
+    const routes = CW_ERRANDS[c.id];
+    const here = this.here();
+    const free = routes ? Object.keys(routes).filter((s) => s !== here && !this.hogAt(s) && !this.coworkers.some((o) => o.trip?.station === s)) : [];
+    c.idleT = rand(TUNE.cwIdle);
+    if (!free.length) return;
+    const station = pick(free);
+    c.trip = { kind: 'errand', station, path: routes[station], i: 0, phase: 'go', t: 0 };
+  }
+
+  startSnitch(c) {
+    const path = SNITCH_ROUTE[c.id] ?? [[BOSS_DOOR.x, BOSS_DOOR.y]];
+    c.trip = { kind: 'snitch', station: 'boss', path, i: 0, phase: 'go', t: 0 };
+    this.tipOnce('ev_snitch', { name: c.name });
+    this.emit('snitchGo', { coworker: c });
+  }
+
+  cwArrive(c) {
+    const tr = c.trip;
+    if (tr.phase === 'back') {
+      c.trip = null;
+      c.x = c.hx; c.y = c.hy;
+      c.idleT = rand(TUNE.cwIdle);
+      return;
+    }
+    if (tr.kind === 'snitch') {
+      const sp = c.snitchPending;
+      c.snitchPending = null;
+      if (sp) {
+        this.addStress(sp.stress);
+        this.breakCombo('snitch');
+        this.emit('snitch', { coworker: c, mess: sp.mess, stress: Math.round(sp.stress * this.mod.stressGain), text: pick(LINES_SNITCH) });
+      }
+      this.cwReturn(c);
+      return;
+    }
+    // 到了工作站：你正站在那裡（或別人在用）→ 算了，走回去
+    if (this.here() === tr.station || this.coworkers.some((o) => o !== c && o.trip?.phase === 'use' && o.trip.station === tr.station)) {
+      this.cwReturn(c);
+      return;
+    }
+    tr.phase = 'use';
+    tr.t = rand(TUNE.cwUse);
+  }
+
+  // 照原路走回座位（從現在走到的地方倒著走）
+  cwReturn(c) {
+    const tr = c.trip;
+    const back = tr.path.slice(0, Math.min(tr.i, tr.path.length - 1)).reverse();
+    back.push([c.hx, c.hy]);
+    c.trip = { ...tr, phase: 'back', path: back, i: 0 };
+  }
+
+  // 推開占著工作站的同事：他走回座位、頭上冒 💢、怨氣 +1（新人不會生氣）
+  shove(c) {
+    const station = c.trip.station;
+    c.angry = TUNE.shoveAngry;
+    if (c.grudgeMax !== Infinity && TUNE.shoveGrudge) {
+      c.grudge = Math.min(c.grudgeMax, c.grudge + TUNE.shoveGrudge);
+      c.cool = TUNE.grudgeCool;
+    }
+    this.cwReturn(c);
+    this.tipOnce('ev_shove', { name: c.name });
+    this.emit('shove', { coworker: c, station, text: pick(LINES_SHOVE) });
   }
 
   breakCombo(reason) {
@@ -896,6 +1066,7 @@ export class Game {
   }
 
   update(dt, input) {
+    if (this.stage === 'bell') { this.bellT += dt; if (this.bellT >= TUNE.bellSeconds) this.toBill(); return; }
     if (this.stage === 'play' && this.over === 'hospital') { this.updateHospital(dt); return; }
     if (this.stage !== 'play' || this.over) return;
     if (!input.exploreOnly) this.time += dt;
@@ -917,7 +1088,7 @@ export class Game {
     p.running = wantRun && canRun;
     if (p.running && !input.exploreOnly) this.stamina -= TUNE.runStamina * dt;
     if (p.moving) {
-      const speed = (p.running ? TUNE.runSpeed : TUNE.walkSpeed) * (this.staminaRatio < 0.25 ? TUNE.tiredSpeedMul : 1) * this.mod.speed * (1 + this.buff.speed);
+      const speed = (p.running ? TUNE.runSpeed : TUNE.walkSpeed) * (this.staminaRatio < 0.25 ? TUNE.tiredSpeedMul : 1) * this.stressSpeedMul * this.mod.speed * (1 + this.buff.speed);
       dx = (dx / len) * speed * dt; dy = (dy / len) * speed * dt;
       if (!this.blocked(p.x + dx, p.y)) p.x += dx;
       if (!this.blocked(p.x, p.y + dy)) p.y += dy;
@@ -932,11 +1103,17 @@ export class Game {
     if (this.time > 1 && this.coworkers.some((c) => c.remote && !c.remote.out)) this.tipOnce('mp_pass');
 
     const here = this.here();
-    this.updateMeter(dt, here);
+    // 同事占著這個工作站：要先按工作鍵把他推開，才能做事
+    const hog = here && !this.minigame ? this.hogAt(here) : null;
+    this.updateMeter(dt, hog ? null : here);
     p.working = null;
 
     // 多人：有工作飛過來時，工作鍵先拿來彈回去
     if (this.updateIncoming(dt, input)) input = { ...input, workPressed: false, workPressCount: 0 };
+    if (hog) {
+      if (input.workPressed) this.shove(hog);
+      input = { ...input, work: false, workPressed: false, workPressCount: 0 };
+    }
 
     // 摸魚 / 咖啡：按住；工作：看準時機按
     if (this.minigame) this.workGames.updateMinigame(dt, input);
@@ -966,9 +1143,15 @@ export class Game {
     if (this.coffeeCd > 0) this.coffeeCd -= dt;
 
     // 壓力：手上任務越多漲越快
-    this.addStress(Math.max(0, this.tasks.length - TUNE.stressFrom) * TUNE.stressPerTask * dt);
-    if (this.tooMuch) this.addStress(TUNE.stressTooMuch * dt);
+    const ramp = this.dayRamp(TUNE.stressRamp);
+    this.addStress(Math.max(0, this.tasks.length - TUNE.stressFrom) * TUNE.stressPerTask * dt * ramp);
+    if (this.tooMuch) this.addStress(TUNE.stressTooMuch * dt * ramp);
     this.stress = clamp(this.stress, 0, this.stressMax);
+
+    // 壓力跨過高壓線：提醒一次（再降下來才會重新提醒）
+    const hiNow = this.stressRatio >= TUNE.stressHighAt;
+    if (hiNow && !this.stressHigh) this.emit('stressHigh');
+    this.stressHigh = hiNow;
 
     // 壓力 → 每隔一段時間扣體力，壓力越高扣越多
     this.stressClock += dt;
@@ -1047,6 +1230,7 @@ export class Game {
     const slacking = this.player.working === 'cooler' || this.player.working === 'coffee';
     if (visible && !b.caughtThisTrip && slacking) {
       b.caughtThisTrip = true;
+      b.react = 1.1;
       const stress = TUNE.stressCaught * this.mod.caughtStress;
       this.addStress(stress);
       this.emit('caught', { stress: Math.round(stress * this.mod.stressGain) });
@@ -1058,6 +1242,13 @@ export class Game {
       this.refillPending = true;
       b.timer = Math.min(b.timer, TUNE.refillDelay);
       this.emit('refill');
+    }
+
+    // 抓包時停步指向玩家，避免角色邊走邊滑行。
+    if (b.react > 0) {
+      b.react = Math.max(0, b.react - dt);
+      b.moving = false;
+      return;
     }
 
     const walk = (target, speed) => {
@@ -1219,8 +1410,26 @@ export class Game {
       if (fired) result = 'fired';
     }
     this.over = result;
-    if (result === 'win') { this.rollShop(); this.stage = 'shop'; }
-    else this.stage = 'lose';
+    if (result === 'win') {
+      // 下班收尾：鐘響（畫面凍結）→ 今日帳單 → 商店
+      this.rollShop();
+      this.stage = 'bell';
+      this.bellT = 0;
+      this.emit('bell', { left: this.tasks.length });
+      return;
+    }
+    this.stage = 'lose';
     this.emit('gameOver', { result });
   }
+
+  // 鐘響結束 → 今日帳單（沒做完的工作就這樣放著，不再結算）
+  toBill() {
+    if (this.stage !== 'bell') return;
+    this.stage = 'bill';
+    this.emit('gameOver', { result: 'win' });
+  }
+
+  skipBell() { if (this.stage === 'bell') this.toBill(); }
+
+  leaveBill() { if (this.stage === 'bill') this.stage = 'shop'; }
 }

@@ -147,6 +147,11 @@ const ANIM_KEYS = {
   phone: ['phone', 'call', 'talk'],
   drink: ['drink', 'yes', 'wave'],
   down: ['death', 'die', 'sad', 'sit'],
+  look: ['look around'],
+  throw: ['throw'],
+  point: ['point'],
+  angry: ['angry'],
+  door: ['open door'],
 };
 
 function pickClip(clips, state, override) {
@@ -184,7 +189,9 @@ export async function attachCharacter(c, spec) {
       const clip = extra[st] ?? pickClip(inst.animations, st, spec.anims);
       if (clip) c.actions[st] = c.mixer.clipAction(clip);
     }
-    if (c.actions.down) { c.actions.down.setLoop(THREE.LoopOnce); c.actions.down.clampWhenFinished = true; }
+    for (const st of ['down', 'throw', 'point', 'door']) {
+      if (c.actions[st]) { c.actions[st].setLoop(THREE.LoopOnce); c.actions[st].clampWhenFinished = true; }
+    }
     c.animState = null;
     // 移動速度（單位/秒）達到這個值時，走路 / 跑步動畫用原速播放
     c.walkSpeed = spec.walkSpeed ?? 3.5;

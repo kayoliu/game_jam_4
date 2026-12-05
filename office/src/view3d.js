@@ -2,7 +2,7 @@
 // 場景用方塊拼出的低多邊形辦公室，配置對照 game.js 的 OBSTACLES / STATIONS（1 單位 = 40 像素）。
 // 文字類 UI（HUD、工作單、對話泡泡、計時條）是 DOM，投影到 3D 位置上。
 import * as THREE from 'three';
-import { buildCopier, buildCooler, buildCoffeeBar, buildFileCabinet, buildSupplyShelf, buildTelephoneDesk, buildOfficeChair, buildPlanter, buildWastebasket } from './service-furniture.js';
+import { buildCopier, buildCooler, buildCoffeeBar, buildFileCabinet, buildSupplyShelf, buildTelephoneDesk, buildOfficeChair, buildPlanter, buildWastebasket, buildExecutiveDesk, buildExecutiveBookcase } from './service-furniture.js';
 import { makeOfficeBoss, updateBossPose } from './boss-look.js';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, COWORKERS, TRAITS, DAY_NAMES } from './game3d.js';
 import { RANKS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, effectText } from './progress3d.js';
@@ -474,18 +474,28 @@ export class View3D {
     floor.receiveShadow = true;
     room.add(floor);
 
-    const wall = 0xf0e4c8, trim = 0x5a3a22, base = 0x8a5a33;
+    const trim = 0xa98262, base = 0x859e94;
     // 後牆（老闆辦公室那段另外蓋）：開兩扇窗，太陽從窗外照進來
     this.windows = [];
     this.wallWithWindows(room, ROOM.x0, 893, [[290, 530], [745, 875]]);
     pbox(room, ROOM.x0, ROOM.y0 - 2, 893 - ROOM.x0, 4, 0.35, base);
     pbox(room, ROOM.x0 - 4, ROOM.y0 - 18, 893 - ROOM.x0 + 4, 22, 0.18, trim, WALL_H);
     // 左右牆
-    pbox(room, ROOM.x0 - 18, ROOM.y0 - 18, 18, ROOM.y1 - ROOM.y0 + 36, WALL_H, trim);
-    pbox(room, ROOM.x1, ROOM.y0 - 18, 18, ROOM.y1 - ROOM.y0 + 36, WALL_H, trim);
+    pbox(room, ROOM.x0 - 18, ROOM.y0 - 18, 18, ROOM.y1 - ROOM.y0 + 36, WALL_H, 0xe5d8bf);
+    pbox(room, ROOM.x1, ROOM.y0 - 18, 18, ROOM.y1 - ROOM.y0 + 36, WALL_H, 0xe5d8bf);
+    // Sage wainscot and narrow oak rails continue around the public room.
+    pbox(room, ROOM.x0, ROOM.y0 - 3, 831, 5, .91, base);
+    pbox(room, ROOM.x0, ROOM.y0 - 4, 831, 7, .075, trim, .91);
+    for (const x of [ROOM.x0 - 4, ROOM.x1 - 1]) {
+      pbox(room, x, ROOM.y0, 5, ROOM.y1 - ROOM.y0, .91, base);
+      pbox(room, x - 1, ROOM.y0, 7, ROOM.y1 - ROOM.y0, .075, trim, .91);
+    }
+    for (const x of [ROOM.x0 - 18, ROOM.x1]) {
+      pbox(room, x, ROOM.y0 - 18, 18, ROOM.y1 - ROOM.y0 + 36, .12, trim, WALL_H);
+    }
     // 前牆：矮牆 + 門口
-    pbox(room, ROOM.x0 - 18, ROOM.y1, 630 - ROOM.x0 + 18, 18, 0.5, trim);
-    pbox(room, 752, ROOM.y1, ROOM.x1 + 18 - 752, 18, 0.5, trim);
+    pbox(room, ROOM.x0 - 18, ROOM.y1, 630 - ROOM.x0 + 18, 18, 0.5, base);
+    pbox(room, 752, ROOM.y1, ROOM.x1 + 18 - 752, 18, 0.5, base);
     pbox(room, 632, ROOM.y1 - 10, 118, 40, 0.03, 0xc0392b, 0, false); // 紅地毯
 
     // 牆上的畫、白板、時鐘
@@ -494,11 +504,12 @@ export class View3D {
       c.fillStyle = '#5f9e4f'; c.beginPath(); c.moveTo(0, 24); c.lineTo(14, 9); c.lineTo(26, 18); c.lineTo(36, 6); c.lineTo(48, 16); c.lineTo(48, 24); c.fill();
       c.fillStyle = '#fff6c0'; c.fillRect(38, 3, 4, 4);
     });
-    pbox(room, 560, ROOM.y0 - 2, 130, 3, 0.95, 0x6b4426, 1.55);
+    pbox(room, 560, ROOM.y0 - 2, 130, 3, 0.95, 0xaf8966, 1.55);
     const pic = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.75), toonMat({ map: paint }));
     pic.position.set(wx(625), 2.02, wz(ROOM.y0 + 2));
     room.add(pic);
-    pbox(room, 190, ROOM.y0 - 2, 70, 3, 0.7, 0xf7f7f7, 1.8);
+    pbox(room, 187, ROOM.y0 - 4, 76, 5, .83, base, 1.74);
+    pbox(room, 190, ROOM.y0 - 1, 70, 3, 0.7, 0xf7f7f7, 1.8);
     pbox(room, 196, ROOM.y0, 58, 2, 0.08, 0x9aa7c7, 2.25, false);
     const clock = cyl(room, 0.32, 0.32, 0.06, 0xfafafa, wx(720), 2.3, wz(ROOM.y0 + 1), 16);
     clock.rotation.x = Math.PI / 2;
@@ -515,7 +526,7 @@ export class View3D {
 
   // 有窗的牆：窗洞真的挖空（陽光從洞裡照進來），洞裡貼一張會隨時間變色的窗景
   wallWithWindows(parent, xa, xb, wins) {
-    const wall = 0xf0e4c8, frame = 0x8a4f26, y0 = ROOM.y0 - 14;
+    const wall = 0xf0e4c8, frame = 0xb28b68, y0 = ROOM.y0 - 14;
     const SILL = 1.2, HEAD = 2.95;
     let x = xa;
     for (const [w0, w1] of wins) {
@@ -777,7 +788,7 @@ export class View3D {
 
   buildBossOffice() {
     const g = this.scene;
-    const wall = 0xf0e4c8, trim = 0x5a3a22, wallH = 2.6;
+    const wall = 0xe5d6bb, trim = 0x805c49, wallH = 2.6;
     const fy = 262; // 前牆
     // 後牆 + 左牆
     this.wallWithWindows(g, 893, ROOM.x1, [[975, 1245]]);
@@ -792,7 +803,12 @@ export class View3D {
     pbox(g, 950, fy, 70, 12, wallH - 2.25, wall, 2.25);
     pbox(g, 1050, fy, 250, 12, wallH - 2.2, wall, 2.2);
     pbox(g, 889, fy - 2, ROOM.x1 - 889, 16, 0.14, trim, wallH);
-    pbox(g, 893, fy + 10, ROOM.x1 - 893, 4, 0.3, 0x8a5a33, 0, false);
+    pbox(g, 893, fy + 10, ROOM.x1 - 893, 4, 0.3, trim, 0, false);
+    // Brass rail and walnut panels below the glazed partition.
+    pbox(g, 1050, fy + 12, 250, 2, .58, 0x916e57, .25, false);
+    for (const x of [1056, 1115, 1175, 1235, 1293])
+      pbox(g, x, fy + 14, 3, 2, .57, trim, .25, false);
+    pbox(g, 1050, fy + 14, 250, 2, .055, 0xc7a46f, .80, false);
     // 窗框 + 玻璃
     pbox(g, 1046, fy - 2, 258, 16, 0.08, 0x8a4f26, 0.9);
     pbox(g, 1046, fy - 2, 258, 16, 0.08, 0x8a4f26, 2.14);
@@ -804,9 +820,9 @@ export class View3D {
     // 門（以門軸旋轉）
     const door = this.door = new THREE.Group();
     door.position.set(wx(950), 0, wz(fy + 10));
-    box(door, 70 / S, 2.25, 0.1, 0xa0562a, 70 / S / 2, 0, 0);
-    box(door, 70 / S - 0.3, 0.9, 0.02, 0x8f4b23, 70 / S / 2, 0.25, 0.06, false);
-    box(door, 70 / S - 0.3, 0.6, 0.02, 0x8f4b23, 70 / S / 2, 1.3, 0.06, false);
+    box(door, 70 / S, 2.25, 0.1, 0x795742, 70 / S / 2, 0, 0);
+    box(door, 70 / S - 0.3, 0.9, 0.02, 0x9a7860, 70 / S / 2, 0.25, 0.06, false);
+    box(door, 70 / S - 0.3, 0.6, 0.02, 0x9a7860, 70 / S / 2, 1.3, 0.06, false);
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mat(0xe0b040));
     knob.position.set(70 / S - 0.18, 1.05, 0.08);
     door.add(knob);
@@ -816,18 +832,24 @@ export class View3D {
       c.fillStyle = '#5a3a08'; c.font = 'bold 12px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('BOSS', 24, 9);
     });
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.3), toonMat({ map: plateTex }));
-    plate.position.set(70 / S / 2, 1.78, 0.06);
+    plate.position.set(70 / S / 2, 1.78, 0.085);
     door.add(plate);
     g.add(door);
     this.doorAngle = 0;
 
     // 室內
-    pbox(g, 1090, 120, 160, 60, 0.1, 0x7a4524, 0.9);
-    pbox(g, 1094, 124, 152, 52, 0.9, 0x6a3a1e);
-    pbox(g, 1180, 130, 40, 30, 0.5, 0x2a2a2a, 1.0);
+    const desk = new THREE.Group();
+    desk.name = 'ExecutiveDesk';
+    desk.position.set(wx(1170), 0, wz(150));
+    buildExecutiveDesk(desk);
+    g.add(desk);
     this.chair(1150, 108, 0, true);
     this.plant(1270, 140, 0.8);
-    pbox(g, 915, 110, 40, 120, 1.8, 0x7a4524);
+    const bookcase = new THREE.Group();
+    bookcase.name = 'ExecutiveBookcase';
+    bookcase.position.set(wx(935), 0, wz(170));
+    buildExecutiveBookcase(bookcase);
+    g.add(bookcase);
   }
 
   // ---------- 工作站地面標記 / 標籤 ----------
@@ -897,7 +919,7 @@ export class View3D {
     this.hud = {
       clock: $('clock'), buff: $('buff'), drain: $('drain'),
       stamina: $('m-stamina'), staminaNum: $('staminaNum'), stress: $('m-stress'), stressNum: $('stressNum'),
-      rank: $('rankName'), kpi: $('m-kpi'), kpiText: $('kpiText'),
+      rank: $('rankName'), kpi: $('m-kpi'), kpiNum: $('kpiNum'), kpiText: $('kpiText'),
     };
     this.ticketsEl = $('tickets');
     this.comboEl = $('combo'); this.comboText = $('comboText'); this.comboSub = $('comboSub'); this.comboBar = $('comboBar').firstElementChild;
@@ -908,6 +930,9 @@ export class View3D {
     this.overlay = $('overlay'); this.overTitle = $('overTitle'); this.overBody = $('overBody'); this.cardsEl = $('cards');
     this.cwLabels = {};
     for (const c of this.game.coworkers) this.cwLabels[c.id] = el('cwname', `${c.trait ? `${TRAITS[c.trait].icon} ${c.name}・${TRAITS[c.trait].label}` : c.name}<span class="grudge"></span>`);
+    // 同事頭上的小圖示：💢 被推開、🤭 想告狀、離座時去哪裡
+    this.cwMoods = {};
+    for (const c of this.game.coworkers) this.cwMoods[c.id] = el('cwmood stroke', '');
     this.passHint = el('', '');
     this.passHint.id = 'passHint';
     // 第一天邊玩邊教：畫面上方的提示框，一次一則
@@ -921,7 +946,11 @@ export class View3D {
       + '<rect width="100%" height="100%" fill="#000" fill-opacity="0.68" mask="url(#tutorMask)"/><g class="rings"></g>';
     $('stage').insertBefore(this.tutorDim, this.tutorEl);
     this.tutorDim.addEventListener('pointerdown', (e) => { e.preventDefault(); this.dismissTutor(); });
-    this.tutorEl.addEventListener('pointerdown', (e) => { e.preventDefault(); this.dismissTutor(); });
+    this.tutorEl.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (e.target.closest?.('.skip')) { this.skipTutorial(); return; }
+      this.dismissTutor();
+    });
     this.tutorQueue = [];
     this.tutorOpen = null;   // 目前顯示中的提示 { id, name, text, label }；有值 = 遊戲暫停
     this.tutorT = 0;
@@ -989,7 +1018,8 @@ export class View3D {
     const tr = id.startsWith('cw_') && TRAITS[id.slice(3)];
     if (tr) return `${tr.icon} ${name}・${tr.label}：${tr.desc}　按 ${key} 甩鍋過去`;
     return {
-      ev_snitch: `🤭 ${name}跑去跟老闆告狀了！壓力上升、連擊中斷　甩爛攤子過去更容易被告`,
+      ev_snitch: `🤭 ${name}要去跟老闆告狀了！走到老闆門口你就壓力上升、連擊中斷　趕快衝過去碰到她，就能攔下來`,
+      ev_shove: `💢 ${name}占著工作站，按 ${key} 把他推開才能用　被推的人會記仇（怨氣 +${TUNE.shoveGrudge}）`,
       ev_break: `💥 ${name}手上堆太多崩潰了，全部變急件丟回來　崩潰期間不收工作`,
       ev_rookie: `🐣 ${name}把工作做壞了，變成爛攤子飛回你手上　新人收得多，但不可靠`,
       move: touch ? '🕹️ 左半邊拖曳移動，走到頭上有工作單的工作站' : '🕹️ 方向鍵 / WASD 移動，走到頭上有工作單的工作站',
@@ -1018,7 +1048,7 @@ export class View3D {
       this.tutorT = 0;
       this.tutorKey = null; // 新提示：重新挑位置
       const touch = matchMedia('(pointer: coarse)').matches;
-      this.tutorEl.innerHTML = `<small>${t.label}・遊戲暫停</small>${t.text}<em>${touch ? '點一下畫面' : '按 空白鍵 / Enter'} 繼續</em>`;
+      this.tutorEl.innerHTML = `<small>${t.label}・遊戲暫停</small>${t.text}<em>${touch ? '點一下畫面' : '按 空白鍵 / Enter'} 繼續</em><button class="skip" type="button">⏭ 跳過教學</button>`;
       sfx.step();
     }
     const open = !!this.tutorOpen;
@@ -1027,6 +1057,14 @@ export class View3D {
     this.tutorEl.classList.toggle('open', open);
     this.tutorDim.style.display = open ? 'block' : 'none';
     if (open) this.drawSpotlight(this.tutorTargets(this.tutorOpen));
+  }
+
+  // 跳過教學：關掉目前提示、清掉排隊中的、之後都不再出現（記在 localStorage）
+  skipTutorial() {
+    this.game.noTips = true;
+    this.tutorQueue.length = 0;
+    this.tutorOpen = null;
+    try { localStorage.setItem('office.skipTips', '1'); } catch {}
   }
 
   // 關掉目前的提示（剛跳出來的 0.35 秒內不收，免得正在按工作鍵就直接被跳過）
@@ -1161,7 +1199,7 @@ export class View3D {
 
   // ---------- 非上班畫面：說明 / 地圖 / 拉霸 / 抽卡 / 週五升級 / 送醫院 ----------
   setOverlay(title, lines, top = 230, lineHeight = 40) {
-    this.overlay.classList.remove('daily-slot', 'comic-shop', 'comic-reward');
+    this.overlay.classList.remove('daily-slot', 'comic-shop', 'comic-reward', 'comic-bill');
     this.overlay.style.display = 'block';
     this.mapEl.style.display = 'none';
     this.clearSlotTimers();
@@ -1186,6 +1224,7 @@ export class View3D {
     this.spectating = false; // 多人被開除：結算收起來觀戰中（toggleLoseOverlay）
     if (mode === 'map') this.showMap();
     else if (mode === 'daySlot') this.showSlot();
+    else if (mode === 'bill') this.showBill();
     else if (mode === 'shop') { this.shopMsg = ''; this.showShop(); }
     else if (mode === 'reward') this.showReward();
     else if (mode === 'lose') this.showLose();
@@ -1328,8 +1367,8 @@ export class View3D {
     this.slotDone = false;
     this.setOverlay(`🎰 ${g.dayName}上班前，拉一把`, ['轉動中…'], 200);
     this.overlay.classList.add('daily-slot');
-    this.overTitle.textContent = `${g.dayName} · 今天的上班好運`;
-    this.overBody.textContent = '正在抽取今天的加成…　空白鍵可跳過動畫';
+    this.overTitle.textContent = `${g.dayName} · 上班好運`;
+    this.overBody.textContent = '抽取中…　空白鍵跳過';
     if (!slot) return;
     const box = document.createElement('div');
     box.className = 'slot';
@@ -1379,8 +1418,7 @@ export class View3D {
       this.slotReels.forEach((r) => r.classList.add('jackpot'));
       sfx.win();
     } else sfx.combo();
-    this.overTitle.textContent = slot.jackpot ? `${this.game.dayName} · 三個相同，大獎！` : `${this.game.dayName} · 今天的上班好運`;
-    this.overBody.textContent = '獎勵已套用，僅今天有效';
+    this.overTitle.textContent = slot.jackpot ? `${this.game.dayName} · 好運大獎` : `${this.game.dayName} · 上班好運`;
     renderDailyRewards(this);
   }
 
@@ -1541,6 +1579,69 @@ export class View3D {
     this.cardsEl.appendChild(bar);
     this.overlay.appendChild(this.cardsEl);
   }
+
+  // ---------- 今日帳單：四項數字一列一列滾出來（像拉霸輪停下），好懂最重要 ----------
+  billRows() {
+    const g = this.game;
+    return [
+      { icon: '✅', label: '完成工作', value: g.doneCount, unit: '份' },
+      { icon: '💰', label: '今日 KPI', value: g.kpiDay, unit: '' },
+      { icon: '🔥', label: '最高連擊', value: g.maxCombo, unit: '' },
+      { icon: '😵', label: '剩餘壓力', value: Math.round(g.stress / g.stressMax * 100), unit: '%' },
+    ];
+  }
+
+  showBill() {
+    const g = this.game;
+    this.setOverlay(g.hospitalDay ? '🏥 今日帳單（住院中）' : `📋 ${g.dayName}　今日帳單`, [], 90);
+    this.overlay.classList.add('comic-bill');
+    const rows = this.billRows();
+    const panel = document.createElement('div');
+    panel.className = 'bill';
+    const els = rows.map((r) => {
+      const row = document.createElement('div');
+      row.className = 'bill-row';
+      row.innerHTML = `<span class="bill-icon">${r.icon}</span><span class="bill-label">${r.label}</span><span class="bill-num">0</span><span class="bill-unit">${r.unit}</span>`;
+      panel.append(row);
+      return row;
+    });
+    const btn = document.createElement('button');
+    btn.className = 'bill-next';
+    btn.innerHTML = '前往下班商店<small>空白鍵</small>';
+    btn.style.visibility = 'hidden';
+    btn.addEventListener('click', () => this.onSpace?.());
+    panel.append(btn);
+    this.cardsEl.className = '';
+    this.cardsEl.append(panel);
+    this.overlay.appendChild(this.cardsEl);
+
+    this.billDone = false;
+    this.billSettle = els.map(() => null);
+    const settle = (i) => {
+      const num = els[i].querySelector('.bill-num');
+      num.textContent = rows[i].value;
+      els[i].classList.add('show', 'done');
+      this.billSettle[i] = true;
+      sfx.ding(i);
+      if (this.billSettle.every(Boolean)) { this.billDone = true; btn.style.visibility = 'visible'; }
+    };
+    this.billFinish = () => els.forEach((_, i) => { if (!this.billSettle[i]) settle(i); });
+    // 每一列：先淡入、數字亂跳 0.7 秒、停下來「叮」
+    els.forEach((row, i) => {
+      const t0 = 350 + i * 1000;
+      this.slotTimers.push(setTimeout(() => {
+        if (this.billSettle[i]) return;
+        row.classList.add('show');
+        const num = row.querySelector('.bill-num');
+        const max = Math.max(9, String(rows[i].value).length * 10);
+        const iv = setInterval(() => { num.textContent = Math.floor(Math.random() * max); sfx.tick(); }, 55);
+        this.slotTimers.push(iv);
+        this.slotTimers.push(setTimeout(() => { clearInterval(iv); if (!this.billSettle[i]) settle(i); }, 700));
+      }, t0));
+    });
+  }
+
+  skipBill() { this.billFinish?.(); }
 
   // ---------- 週五下班升級拉霸（kayo）：三張卡片就是三個輪子，停下後挑一個 ----------
   showReward() {
@@ -1772,6 +1873,11 @@ export class View3D {
           if (e.same) this.floatAt(this.pHead(P, 2.0), '同類 連擊沒增加，換一種！', 0xb0bec5);
           else if (e.combo >= 2) this.floatAt(this.pHead(P, 2.0), `換種類 COMBO ${e.combo}`, 0xffee58);
           break;
+        case 'stressHigh':
+          sfx.warn();
+          this.showBanner(`😰 壓力過高！腳步變慢 -${Math.round((1 - TUNE.stressHighSpeed) * 100)}%`, 0xff5252, 1.6);
+          this.floatAt(this.pHead(P, 1.6), '壓力過高，走不動了…', 0xff8a80);
+          break;
         case 'overflow':
           sfx.tooMuch();
           this.shake = Math.max(this.shake, 0.3);
@@ -1797,6 +1903,7 @@ export class View3D {
         case 'bossWarn': sfx.warn(); break;
         case 'refill':
           sfx.warn();
+          this.bossAngryT = 1.2;
           this.setExpr(this.boss, 'angry', 1.5);
           this.showBanner(`任務清空 → 老闆馬上加碼 +${TUNE.refillExtra}！`, 0xff7043, 1.8);
           break;
@@ -1826,7 +1933,7 @@ export class View3D {
           if (t) this.say('player', `先做 ${URGENCY[t.urgency].icon}${TASK_TYPES[t.type].name}`, 0xe3f2fd, 0x0d47a1);
           break;
         }
-        case 'tooMuch': sfx.tooMuch(); this.tooMuchPop = 0.6; this.shake = 0.35; break;
+        case 'tooMuch': sfx.tooMuch(); this.tooMuchPop = 0.6; this.shake = 0.35; this.bossAngryT = 1.2; break;
         case 'bossOut': this.say('boss', '喂！', 0xffffff, 0x111111); break;
         case 'passed': {
           const cv = this.coworkerViews[e.coworker.id];
@@ -1867,9 +1974,41 @@ export class View3D {
           const cv = this.coworkerViews[e.coworker.id];
           this.setExpr(cv, 'happy', 2);
           this.setExpr(this.boss, 'angry', 3);
+          this.bossAngryT = 1.2;
           sfx.caught();
           this.say(e.coworker.id, e.text, 0xfff9c4, 0x6d4c41);
           this.floatAt(this.pHead(cv, 1.5), `🤭 被告狀！壓力 +${e.stress}  連擊中斷`, 0xffb74d);
+          this.showBanner(`🤭 ${e.coworker.name} 跟老闆告狀了！`, 0xffb74d, 1.6);
+          break;
+        }
+        case 'snitchPlan': {
+          const cv = this.coworkerViews[e.coworker.id];
+          this.setExpr(cv, 'happy', 2);
+          this.say(e.coworker.id, e.text, 0xfff9c4, 0x6d4c41);
+          break;
+        }
+        case 'snitchGo': {
+          sfx.warn();
+          this.say(e.coworker.id, '老闆～我跟你說喔', 0xfff9c4, 0x6d4c41);
+          this.showBanner(`🤭 ${e.coworker.name} 要去告狀了！快攔住她`, 0xffb74d, 1.8);
+          break;
+        }
+        case 'snitchStopped': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.perfect();
+          this.setExpr(cv, 'sweat', 2);
+          this.say(e.coworker.id, e.text, 0xffffff, 0x333333);
+          this.floatAt(this.pHead(cv, 1.2), '✋ 攔下來了！', 0x81c784);
+          break;
+        }
+        case 'shove': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.step();
+          cv.squashT = 0.15;
+          this.setExpr(cv, 'angry', TUNE.shoveAngry);
+          this.say(e.coworker.id, e.text, 0xffcdd2, 0x8b0000);
+          this.burst(this.pHead(cv, -0.8), 0xf5ecd2, 8, 4);
+          this.shake = Math.max(this.shake, 0.12);
           break;
         }
         case 'coworkerBreak': {
@@ -1907,6 +2046,7 @@ export class View3D {
         }
         case 'passCaught':
           this.setExpr(this.boss, 'angry', 3);
+          this.bossPointT = 1.1;
           this.setExpr(P, 'panic', 1.5);
           sfx.caught();
           this.say('boss', '自己的工作自己做！', 0xffcdd2, 0x8b0000);
@@ -1915,6 +2055,7 @@ export class View3D {
           break;
         case 'caught':
           this.setExpr(this.boss, 'angry', 3);
+          this.bossPointT = 1.1;
           this.setExpr(P, 'panic', 1.5);
           sfx.caught();
           this.say('boss', '又在摸魚？', 0xffcdd2, 0x8b0000);
@@ -1923,6 +2064,13 @@ export class View3D {
         case 'coffee': sfx.coffee(); this.floatAt(this.pHead(P, 0.4), `☕ 體力 +${e.heal}`, 0xffcc80); break;
         case 'phoneRing': sfx.phone(); this.floatAt(this.gp(STATIONS.phone.x + 100, STATIONS.phone.y - 50, 2), '📞 鈴鈴鈴！', 0x81c784); break;
         case 'gameOver': (e.result === 'win' ? sfx.win : sfx.lose)(); break;
+        case 'bell': // 18:00 下班鐘：畫面凍結、鏡頭拉遠、沒做完的工作冒煙退場
+          sfx.bell();
+          this.showBanner('🔔 18:00 下班了！', 0xffd54f, 2.6);
+          this.shake = 0.3;
+          this.smokeT = 0;
+          this.bellDust = e.left;
+          break;
         case 'hospital': // 多人：送醫院，今天剩下的時間觀戰，明天回來
           sfx.lose();
           this.showBanner('🚑 體力耗盡，送醫院！明天回來上班', 0xff8a80, 2.6);
@@ -2004,7 +2152,7 @@ export class View3D {
       groups.get(key).push(t);
     }
     const layout = new Map(); // task id -> { slotX, layer, size }
-    const step = innerHeight <= 500 ? 274 : 244;
+    const step = 194; // 184px card + 10px gap
     let slotX = 0;
     for (const list of groups.values()) {
       const fi = focus ? list.findIndex((t) => t.id === focus.id) : -1;
@@ -2029,12 +2177,15 @@ export class View3D {
       if (showCombo) {
         const same = g.lastType === t.type;
         c.chip.className = `t-chip ${same ? 'same' : 'swap'}`;
-        c.chip.textContent = same ? '同類 連擊不加' : '換種類 連擊+1';
+        c.chip.textContent = same ? '同類 +0' : '換類 +1';
       }
       c.x += (tx - c.x) * Math.min(1, dt * 12);
       c.y += (ty - c.y) * Math.min(1, dt * 12);
       c.e.style.opacity = c.alpha;
       c.e.style.transform = `translate(${c.x}px, ${c.y}px)`;
+      // Remember each category's position, including the slot it just completed in.
+      this.comboSlots ??= new Map();
+      if (top) this.comboSlots.set(t.type, { x: c.x, y: Math.min(L.size - 1, 3) * 8, width: c.e.offsetWidth });
       const def = TASK_TYPES[t.type];
       c.steps.forEach((st, k) => { st.className = 'st ' + (k < t.step ? 'done' : k === t.step ? 'cur' : 'next'); });
       const delivering = isWorkDelivery(t);
@@ -2110,13 +2261,13 @@ export class View3D {
   }
 
   // ---------- 角色動作 ----------
-  animChar(c, x, y, dt, { moving, running, working, face, down, heavy }) {
+  animChar(c, x, y, dt, { moving, running, working, face, down, heavy, pose }) {
     // 有 .glb 模型且帶動畫：播模型自己的動畫（下面的方塊四肢擺動照算，但方塊已隱藏）
     const pos = new THREE.Vector3(wx(x), 0, wz(y));
     const d = pos.clone().sub(c.root.position);
     if (c.mixer) {
-      setCharAnim(c, down ? 'down' : moving ? (running ? 'run' : 'walk')
-        : working === 'drink' ? 'drink' : working === 'phone' ? 'phone' : working === 'typing' ? 'work' : 'idle');
+      setCharAnim(c, pose ?? (down ? 'down' : moving ? (running ? 'run' : 'walk')
+        : working === 'drink' ? 'drink' : working === 'phone' ? 'phone' : working === 'typing' ? 'work' : 'idle'));
       // 走路 / 跑步動畫速度跟著實際移速（累了變慢、加速升級變快），腳才不會在地上滑
       const act = moving && c.actions[c.animState];
       if (act && dt > 0 && (c.animState === 'walk' || c.animState === 'run')) {
@@ -2237,7 +2388,20 @@ export class View3D {
     // 老闆
     const B = this.boss;
     B.root.visible = true;
-    this.animChar(B, b.x, b.y, dt, { moving: b.state === 'out' || b.state === 'back' || !!b.moving, face: b.state === 'drop' ? 0 : null, heavy: true });
+    this.bossPointT = Math.max(0, (this.bossPointT ?? 0) - dt);
+    this.bossAngryT = Math.max(0, (this.bossAngryT ?? 0) - dt);
+    const bossMoving = (b.state === 'out' || b.state === 'back' || !!b.moving) && !(b.react > 0);
+    const nearBossDoor = Math.abs(b.x - BOSS_DOOR.x) < 20 && b.y <= BOSS_DOOR.y + 4;
+    const openingDoor = nearBossDoor && (b.state === 'inside' && b.warned || b.state === 'out');
+    const bossPose = this.bossPointT > 0 ? 'point'
+      : b.state === 'drop' ? 'throw'
+      : openingDoor ? 'door'
+      : !bossMoving && (this.bossAngryT > 0 || g.tooMuch) ? 'angry'
+      : !bossMoving && b.state === 'inside' ? 'look' : null;
+    if (B.actions?.throw) B.actions.throw.timeScale = B.actions.throw.getClip().duration / 1.35;
+    if (B.actions?.door) B.actions.door.timeScale = B.actions.door.getClip().duration / 2.2;
+    if (B.actions?.point) B.actions.point.timeScale = B.actions.point.getClip().duration / 1.1;
+    this.animChar(B, b.x, b.y, dt, { moving: bossMoving, face: b.state === 'drop' ? 0 : null, heavy: true, pose: bossPose });
     updateBossPose(B, b, p, dt);
     // 你手上工作爆量、或任務清空要加碼時：臉紅、頭頂冒蒸氣
     this.faceFor(B, dt, g.tooMuch || g.refillPending ? 'angry' : 'stern');
@@ -2255,7 +2419,7 @@ export class View3D {
     const near = g.coworkerAt(p.x, p.y);
     for (const c of g.coworkers) {
       const v = this.coworkerViews[c.id];
-      const isNear = near && near.id === c.id;
+      const isNear = near && near.id === c.id && !c.trip;
       const out = c.out > 0;
       const pile = c.pile ?? [];
       // 坐在這個位子的玩家：桌上工作堆、表情跟著他手上的份數
@@ -2274,8 +2438,19 @@ export class View3D {
           moving: !!c.moving && !down,
           running: !!c.running && !down,
           working: c.working !== undefined ? c.working : isNear || down || !load ? null : 'typing',
-          face: c.moving ? null : face, down,
+          face: c.moving ? null : c.trip ? (c.trip.phase === 'use' ? FACE[c.trip.station] ?? null : null) : face, down,
         });
+      }
+      // 頭上的小圖示
+      const mood = this.cwMoods[c.id];
+      if (mood) {
+        const tr = c.trip;
+        const icon = down ? '' : c.angry > 0 ? '💢' : tr?.kind === 'snitch' ? (tr.phase === 'go' ? '🤭💬' : '')
+          : c.snitchPending ? '🤭' : tr && tr.phase !== 'back' ? (STATIONS[tr.station]?.icon ?? '') : '';
+        if (mood.textContent !== icon) mood.textContent = icon;
+        mood.style.display = icon ? 'block' : 'none';
+        // 放在頭的右上角，避開正上方的對話泡泡
+        if (icon) this.place(mood, this.pHead(v, 0.1 + (c.angry > 0 ? Math.abs(Math.sin(now * 10)) * 0.15 : 0)), 15, -100);
       }
       // 離開座位走動中的玩家：頭上掛一個小名字（座位上的名牌和工作量照樣留在座位）
       if (c.remote) {
@@ -2324,8 +2499,27 @@ export class View3D {
     this.door.rotation.y = this.doorAngle;
 
     // 桌上的工作堆
-    const n = g.tasks.length;
+    let n = g.tasks.length;
+    // 下班鐘響：沒做完的工作堆一疊一疊冒煙消失；整個畫面染上黃昏色
+    const bt = g.mode === 'bell' ? Math.min(1, g.bellT / TUNE.bellSeconds) : 0;
+    if (g.mode === 'bell') {
+      n = Math.ceil(n * (1 - Math.min(1, Math.max(0, (bt - 0.2) / 0.6))));
+      this.smokeT -= dt;
+      if (this.smokeT <= 0 && n > 0) {
+        this.smokeT = 0.16;
+        const at = this.stack.getWorldPosition(new THREE.Vector3());
+        at.x += (Math.random() - 0.5) * 1.6; at.y += 1 + Math.random(); at.z += (Math.random() - 0.5) * 1.2;
+        this.floatAt(at, Math.random() < 0.5 ? '💨' : '💥', 0xcfd8dc);
+      }
+    }
     this.reams.forEach((r, i) => { r.visible = i < n; });
+    if (!this.bellTint) {
+      this.bellTint = document.createElement('div');
+      this.bellTint.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(ellipse at center,rgba(255,170,60,.0) 30%,rgba(255,120,40,.55) 100%)';
+      this.overlay.parentElement.insertBefore(this.bellTint, this.overlay);
+    }
+    const tintWant = g.mode === 'bell' ? Math.min(1, bt * 3) : 0;
+    this.bellTint.style.opacity = tintWant;
     this.stack.rotation.z = g.tooMuch ? Math.sin(now * 9) * 0.04 : 0;
     this.myScreen.material.color.setHex(working === 'pc' && Math.floor(now * 8) % 2 ? 0x8cf0a8 : 0x3fbf6f);
     // 電話響（有待接的電話就抖）
@@ -2362,7 +2556,11 @@ export class View3D {
     // 鏡頭
     const pp = P.root.position;
     let wantPos, wantTarget;
-    if (this.camMode === 1) {
+    if (g.mode === 'bell' || g.mode === 'bill') {
+      // 下班：鏡頭慢慢拉遠，看整間辦公室
+      wantTarget = new THREE.Vector3(0, 0, 0.6);
+      wantPos = new THREE.Vector3(0, 40, 30);
+    } else if (this.camMode === 1) {
       wantTarget = new THREE.Vector3(pp.x, 0.8, pp.z);
       wantPos = new THREE.Vector3(pp.x, 12, pp.z + 10);
     } else {
@@ -2440,15 +2638,23 @@ export class View3D {
       this.place(this.doorWarn, this.pHead(this.boss, 0.5 + Math.abs(Math.sin(now * 8)) * 0.25));
     }
 
-    const showPass = !!near && g.started && !g.over;
+    // 同事占著你站的工作站：提示推開他
+    const hog = here && !g.minigame && g.started && !g.over ? g.hogAt(here) : null;
+    const showPass = (!!near || !!hog) && g.started && !g.over;
     this.passHint.style.display = showPass ? 'block' : 'none';
-    if (showPass) {
+    if (hog) {
+      const key = matchMedia('(pointer: coarse)').matches ? '按「工作」' : '空白鍵';
+      this.passHint.classList.remove('remote');
+      this.passHint.textContent = `💢 ${hog.name}在用！${key} 推開他`;
+      this.place(this.passHint, head, -50, -100, -6);
+    } else if (showPass) {
       const ft = g.focusTask();
       const key = matchMedia('(pointer: coarse)').matches ? '按「甩鍋」' : '空白鍵';
       const r = near.remote;
       const who = r ? ` 給 ${r.bot ? '🤖' : '🎮'}${r.name}` : '';
       this.passHint.classList.toggle('remote', !!r);
       this.passHint.textContent = near.out > 0 ? `💥 ${near.name}崩潰中，不收` : r?.out ? `💀 ${r.name} 已經出局了` : r?.hosp ? `🏥 ${r.name} 住院中，今天不收`
+        : near.trip ? `🚶 ${near.name}${g.tripText(near)}，等他回座位`
         : !ft ? '手上沒工作可以甩' : g.boss.state !== 'inside' ? '⚠ 老闆在看！現在甩會被抓'
         : r && g.passCool > 0 ? `⏳ ${Math.ceil(g.passCool)} 秒後才能再甩${who}`
         : ft.locked ? '🔒 這份是甩鍋券丟來的，甩不掉'
@@ -2517,7 +2723,8 @@ export class View3D {
       : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}　Shift 跑步`;
     this.hud.drain.style.color = g.drainPerTick >= TUNE.stressDrainMax * 0.6 || low ? '#ff8a80' : '#c9cbd6';
     const next = g.nextRank, cur = RANKS[g.rank];
-    this.hud.rank.textContent = `👔 ${g.rankName}`;
+    this.hud.rank.textContent = g.rankName;
+    this.hud.kpiNum.textContent = next ? `${g.kpi}/${next.kpi}` : String(g.kpi);
     this.drawHudMeter(this.hud.kpi, next ? Math.min(100, (g.kpi - cur.kpi) / (next.kpi - cur.kpi) * 100) : 100, { color: 0xffd54f });
     // 今日業績（有目標時顯示目標）＋ 錢包；職級條仍看累積 KPI
     this.hud.kpiText.textContent = (g.quota ? `今日 ${g.kpiDay}/${g.quota}${g.kpiDay >= g.quota ? ' ✅' : ''}` : `今日 +${g.kpiDay}`) + `　💰${g.wallet}`;
@@ -2525,27 +2732,32 @@ export class View3D {
     if (this.net) this.updateNetPanel();
 
     // 連擊
-    const showCombo = g.combo >= 1 && g.lastType != null;
+    const showCombo = g.mode === 'play' && g.combo >= 1 && g.lastType != null;
     this.comboEl.style.display = showCombo ? 'block' : 'none';
     if (showCombo) {
-      if (!this.comboHint) {
-        this.comboHint = document.createElement('div');
-        this.comboHint.id = 'comboHint';
-        this.comboEl.appendChild(this.comboHint);
-      }
-      this.comboHint.textContent = `上一份：${TASK_TYPES[g.lastType].name}　→ 換別種才 +1 連擊`;
+      const sameType = g.tasks.find(t => !t.mess && t.type === g.lastType);
+      const anchor = this.comboSlots?.get(g.lastType);
+      const queue = this.ticketsEl;
+      const width = anchor?.width ?? 184;
+      const localX = (anchor?.x ?? 0) - queue.scrollLeft;
+      // A cleared category uses a labelled spot below the queue; never covers another card.
+      this.comboEl.style.left = `${queue.offsetLeft + Math.max(0, Math.min(queue.clientWidth - width, localX))}px`;
+      this.comboEl.style.top = `${queue.offsetTop + (sameType ? 14 + 72 + (anchor?.y ?? 0) : queue.clientHeight) + 24}px`;
+      this.comboEl.style.width = `${width}px`;
+      this.comboEl.style.visibility = sameType && (localX < 0 || localX + width > queue.clientWidth) ? 'hidden' : 'visible';
+      this.comboEl.title = `上一份：${TASK_TYPES[g.lastType].name}；完成不同種類的工作才增加連擊。倍率同時提升 KPI 與完成減壓。`;
       const mult = g.comboMult;
-      this.comboText.textContent = `${g.combo} COMBO`;
-      this.comboText.style.color = hex(mult >= 3 ? 0xff5252 : mult >= 2 ? 0xffa726 : mult > 1 ? 0xffeb3b : 0xffffff);
-      const nt = g.nextComboTier;
-      this.comboSub.textContent = (mult > 1 ? `${mult >= 2 ? '🔥 ' : ''}KPI ×${mult}　減壓 ×${mult}` : '連擊中')
-        + (nt ? `　再 ${nt[0] - g.combo} 份 → ×${nt[1]}` : '　（最高）');
+      if (!this.comboNumber) {
+        this.comboNumber = document.createElement('strong');
+        const label = document.createElement('span');
+        label.textContent = 'COMBO';
+        this.comboText.replaceChildren(this.comboNumber, label);
+      }
+      this.comboNumber.textContent = g.combo;
+      this.comboText.style.color = hex(mult >= 3 ? 0xffa075 : mult >= 2 ? 0xffbd51 : 0xffdf67);
+      this.comboSub.textContent = sameType ? `×${mult}` : `${TASK_TYPES[g.lastType].name} ×${mult}`;
       this.comboPop = Math.max(0, (this.comboPop ?? 0) - dt);
       this.comboText.style.transform = `scale(${1 + this.comboPop * 1.5})`;
-      // 連擊條：離下一個門檻還有多遠
-      const ratio = nt ? g.combo / nt[0] : 1;
-      this.comboBar.style.width = `${ratio * 100}%`;
-      this.comboBar.style.background = '#ffeb3b';
     }
 
     // 橫幅
@@ -2557,7 +2769,8 @@ export class View3D {
 
     // 暗角 + TOO MUCH
     const beat = 0.75 + 0.25 * Math.sin(now * (4 + heat * 8));
-    this.redV.style.opacity = heat * beat;
+    // 高壓：紅色暗角至少亮到 0.35 並跟著心跳閃，讓玩家知道腳步變慢了
+    this.redV.style.opacity = Math.max(heat, g.stressRatio >= TUNE.stressHighAt && g.started && !g.over ? 0.35 : 0) * beat;
     this.darkV.style.opacity = tired * (0.7 + 0.3 * Math.sin(now * 3));
     if (g.tooMuch && g.started && !g.over) {
       this.tooMuchPop = Math.max(0, (this.tooMuchPop ?? 0) - dt);

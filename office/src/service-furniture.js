@@ -187,3 +187,37 @@ export function buildWastebasket(g) {
   paper.scale.set(1,.81,.91);
   paper.rotation.z=.42;
 }
+
+export function buildExecutiveDesk(g) {
+  const walnut = 0x845a48, brass = 0xc6a16e, leather = 0x436765;
+  block(g, walnut, 0,.925,0, 4,.15,1.55,.07);
+  for (const x of [-1.44,1.44]) {
+    block(g, brass, x,.07,0, .83,.14,1.19);
+    block(g, walnut, x,.49,0, .92,.78,1.28);
+    for (const y of [.33,.66]) {
+      block(g, 0xa3765d, x,y,.646, .78,.27,.045,.02);
+      block(g, brass, x,y+.03,.68, .27,.044,.05,.02);
+    }
+  }
+  block(g, walnut, 0,.62,-.45, 2.15,.48,.09);
+  block(g, leather, -.1,1.019,.10, 1.64,.038,.85,.018);
+  block(g, cream, .08,1.055,.08, .64,.035,.49,.016);
+  block(g, brass, 1.24,1.05,.21, .59,.10,.12);
+  drum(g, brass, -1.38,1.05,-.24, .26,.29,.10);
+  drum(g, brass, -1.38,1.31,-.24, .046,.06,.43);
+  block(g, leather, -1.38,1.58,-.21, .72,.23,.39,.11);
+}
+
+export function buildExecutiveBookcase(g) {
+  const walnut = 0x805b49;
+  for (const z of [-1.40,1.40]) block(g, walnut, 0,.88,z, .96,1.76,.15);
+  block(g, walnut, -.41,.88,0, .12,1.68,2.76);
+  for (const y of [.09,.86,1.74]) block(g, walnut, 0,y,0, 1,.13,3);
+  for (const y of [.47,1.24]) {
+    [mint,0xaf7762,cream,0x698895,0xc0a276].forEach((color,i) => {
+      const z=-.95+i*.40;
+      block(g, color, .06,y,z, .62,.59,.32);
+      block(g, cream, .378,y+.04,z, .025,.13,.20,.01);
+    });
+  }
+}

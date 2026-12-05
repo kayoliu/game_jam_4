@@ -28,6 +28,8 @@ const LABELS = {
   'TUNE.stressTick': ['壓力扣體力：每幾秒', 0.5, 10, 0.5],
   'TUNE.stressDrainMax': ['壓力 100 時每次扣體力', 0, 30, 0.5],
   'TUNE.stressFrom': ['超過幾份開始漲壓力', 0, 10, 1],
+  'TUNE.stressRamp': ['傍晚壓力上升速度倍率（早上 ×1）', 1, 8, 0.1],
+  'TUNE.drainRamp': ['傍晚壓力扣體力倍率（早上 ×1）', 1, 8, 0.1],
   'TUNE.stressPerTask': ['每多一份每秒漲壓力', 0, 3, 0.05],
   'TUNE.tooMuchAt': ['TOO MUCH 份數', 2, 15, 1],
   'TUNE.stressTooMuch': ['TOO MUCH 每秒多漲', 0, 5, 0.1],

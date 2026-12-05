@@ -91,3 +91,21 @@
 #overlay.comic-reward .card.spin .icon { font-size:110px; line-height:240px; }
 #overlay.comic-reward .card.spin .good,#overlay.comic-reward .card.spin .bad { visibility:hidden; height:0; padding:0; margin:0; }
 #overlay.comic-reward .card.jackpot { border-color:var(--comic-gold)!important; animation:none; box-shadow:0 0 22px #ffc52f66; }
+
+/* 今日帳單：四列數字滾動 */
+#stage:has(#overlay.comic-bill[style*="display: block"]) #hud,
+#stage:has(#overlay.comic-bill[style*="display: block"]) #worldUi { visibility:hidden; }
+#overlay.comic-bill { background:linear-gradient(120deg,#102c37cc,#1a1622cc); padding-top:60px; box-sizing:border-box; }
+#overlay.comic-bill #overTitle { margin:0!important; color:var(--comic-cream); font-size:44px; text-shadow:0 3px #80362e,0 5px #1b1420; }
+#overlay.comic-bill #overBody { display:none; }
+.bill { width:620px; margin:34px auto 0; display:flex; flex-direction:column; gap:14px; }
+.bill-row { display:flex; align-items:center; gap:16px; padding:12px 26px; border:2px solid #e9cbaa; border-radius:20px; background:linear-gradient(135deg,#513541e0,#261c27ee); color:var(--comic-cream); box-shadow:0 5px #1c1420; opacity:0; transform:translateY(14px); transition:opacity .25s,transform .25s; }
+.bill-row.show { opacity:1; transform:none; }
+.bill-icon { font-size:40px; width:54px; }
+.bill-label { flex:1; text-align:left; font-size:28px; }
+.bill-num { min-width:110px; text-align:right; font-size:54px; line-height:60px; font-variant-numeric:tabular-nums; color:#fff0cf; }
+.bill-unit { width:34px; text-align:left; font-size:24px; opacity:.8; }
+.bill-row.done .bill-num { color:var(--comic-gold); animation:bill-pop .3s ease-out; }
+@keyframes bill-pop { 0% { transform:scale(1.35); } 100% { transform:scale(1); } }
+.bill-next { align-self:center; margin-top:10px; padding:12px 34px; border:3px solid #5b352c; border-radius:18px; background:var(--comic-gold); color:#39211d; font:inherit; font-size:26px; cursor:pointer; box-shadow:0 5px #a66e4a; }
+.bill-next small { display:block; font-size:13px; opacity:.7; }

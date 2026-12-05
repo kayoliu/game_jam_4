@@ -1,5 +1,5 @@
 // Presentation data for daily rewards; derived from the actual applied values.
-export const dailyIcon = id => `assets/ui/comic/reward-${id}.svg`;
+export const dailyIcon = id => `assets/ui/comic/reward-${id}-v2.png`;
 
 export function setDailyReel(reel, id) {
   let img = reel.querySelector('img');
@@ -11,10 +11,10 @@ export function setDailyReel(reel, id) {
 export function dailyRewardCards(game) {
   return Object.entries(game.slot.values).map(([id, value]) => {
     switch (id) {
-      case 'pass': return { icon: '🎫', title: '甩鍋券', value: `${value} 張`, lines: ['甩鍋時自動使用，每次消耗 1 張', '不加同事怨氣，不會被抓或告狀'] };
-      case 'stress': return { icon: '🧘', title: `壓力上限 +${value}`, value: `${game.stressMax - value} → ${game.stressMax}`, lines: ['同樣的壓力，扣更少體力'] };
-      case 'stamina': return { icon: '🔋', title: `體力上限 +${value}`, value: `${game.staminaMax - value} → ${game.staminaMax}`, lines: ['今天以補滿後的體力開始工作'] };
-      case 'speed': return { icon: '👟', title: '移動速度提升', value: `+${Math.round(value * 100)}%`, lines: ['更快往返工作站，走路與跑步都生效'] };
+      case 'pass': return { icon: '🎫', title: '甩鍋券', value: `${value} 張`, lines: ['自動用券，免怨氣、抓包與告狀'] };
+      case 'stress': return { icon: '🧘', title: '壓力上限', value: `+${value}`, lines: ['壓力耗體較少'] };
+      case 'stamina': return { icon: '🔋', title: '體力上限', value: `+${value}`, lines: ['滿體力開工'] };
+      case 'speed': return { icon: '👟', title: '移動速度', value: `+${Math.round(value * 100)}%`, lines: ['走、跑皆加速'] };
       default: throw new Error(`Unknown daily reward: ${id}`);
     }
   }).map((reward, i) => ({ ...reward, image: dailyIcon(Object.keys(game.slot.values)[i]) }));
@@ -24,7 +24,7 @@ export function renderDailyRewards(view) {
   const rewards = dailyRewardCards(view.game);
   const area = document.createElement('section');
   area.className = 'daily-results';
-  view.overBody.textContent = `好運已到帳，${rewards.length} 項加成全部生效！`;
+  view.overBody.textContent = '已生效 · 下班失效';
   const grid = document.createElement('div');
   grid.className = 'daily-grid';
   grid.style.setProperty('--reward-count', rewards.length);
@@ -43,13 +43,6 @@ export function renderDailyRewards(view) {
     }
     grid.append(card);
   }
-  const expiry = document.createElement('p');
-  expiry.className = 'daily-expiry';
-  const badge = document.createElement('strong');
-  badge.textContent = '◷ 僅今天有效';
-  const note = document.createElement('span');
-  note.textContent = `下班後結束${view.game.slot.values.pass ? '，未用完的券不保留' : ''}`;
-  expiry.append(badge, note);
   const status = document.createElement('p');
   status.className = 'daily-net';
   status.setAttribute('aria-live', 'polite');
@@ -64,7 +57,7 @@ export function renderDailyRewards(view) {
     if (view.game.mode !== 'daySlot' || !view.slotDone || view.netWaiting) return;
     view.onSpace?.();
   });
-  area.append(grid, expiry, status, button);
+  area.append(grid, status, button);
   view.cardsEl.append(area);
   updateDailyAction(view);
 }
@@ -75,7 +68,7 @@ export function updateDailyAction(view) {
   const waiting = !!view.netWaiting;
   button.disabled = waiting || !!(view.net && !view.net.connected);
   const label = document.createElement('span');
-  label.textContent = view.net ? (waiting ? '已準備 · 等待其他玩家' : '準備上班') : '▶ 開始上班';
+  label.textContent = view.net ? (waiting ? '等待隊友' : '準備上班') : '▶ 開始上班';
   button.replaceChildren(label);
   if (!waiting) { const key = document.createElement('kbd'); key.textContent = 'SPACE'; button.append(key); }
   view.cardsEl.querySelector('.daily-net').textContent = view.net ? view.netReadyLine() : '';

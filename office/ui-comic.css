@@ -15,9 +15,12 @@
 #m-stress .fill { background:url(assets/ui/comic/fill-stress.svg) center/100% 100%!important; }
 #m-kpi .fill { background:url(assets/ui/comic/fill-performance.svg) center/100% 100%!important; }
 #loadBox .fill { background:url(assets/ui/comic/fill-load.svg) center/100% 100%; }
-#kpiBox { min-width:230px; gap:12px; }
-#rankName { font-size:18px; color:var(--comic-cream); }
-#kpiText { color:var(--comic-cream)!important; }
+#kpiBox { min-width:0; gap:18px; }
+#hud .hm:has(#m-kpi)::before { background-image:url(assets/ui/calendar/icon-id-card.svg); }
+#hud #kpiNum { color:var(--comic-gold); }
+.kpi-details { padding-left:12px; border-left:1px solid #ffdfab55; line-height:1.35; }
+#rankName { font-size:15px; color:var(--comic-cream); }
+#kpiText { white-space:nowrap; }
 #loadBox { width:150px; color:var(--comic-cream); }
 #loadBox small { color:var(--comic-gold); }
 #loadBox.danger { color:var(--comic-red); }
@@ -75,3 +78,66 @@ html.touch body #touch .btn.on { background:#805a1e; border-color:var(--comic-go
 .ticket .t-chip.swap { background:#9ccc65; color:#17240c; }
 .ticket .t-chip.same { background:#90a4ae; color:#1c262b; }
 #comboHint { font-size:14px; color:var(--comic-cream,#fff); paint-order:stroke fill; -webkit-text-stroke:4px #111; margin-top:4px; }
+
+/* Compact queue: primary icon + job name; only essential timing/status remains. */
+#tickets { height:112px; }
+#tickets .ticket { width:184px; height:72px; }
+#tickets .t-place,#tickets .t-steps,#tickets .t-mess { display:none!important; }
+#tickets .t-main { top:10px; left:12px; width:48px; height:48px; }
+#tickets .t-main img { width:48px; height:48px; }
+#tickets .t-title { left:61px; top:12px; right:12px; font-size:18px; }
+#tickets .ticket.u1 .t-title,#tickets .ticket.u2 .t-title { right:34px; }
+#tickets .t-countdown { top:36px; right:12px; font-size:21px; }
+#tickets .ticket.mess .t-countdown { display:block; color:var(--comic-red); }
+#tickets .t-pause { top:37px; right:65px; }
+#tickets .t-prog { max-width:calc(100% - 24px); left:12px; top:61px; }
+#tickets .t-time { left:12px; right:12px; top:66px; }
+
+/* Combo badge: large count, one multiplier, one short next-tier hint. */
+#combo { right:auto; top:218px; width:184px; padding:0; box-sizing:border-box; text-align:center; border:0; border-radius:0; background:none; box-shadow:none; pointer-events:none; }
+#comboText { display:flex; align-items:baseline; justify-content:center; gap:7px; font-size:18px; line-height:1; font-style:italic; -webkit-text-stroke:0; text-shadow:0 3px #562a1c; transform-origin:center; }
+#comboText strong { font-size:40px; font-weight:900; font-style:italic; font-variant-numeric:tabular-nums; paint-order:stroke fill; -webkit-text-stroke:3px #472019; text-shadow:2px 3px 0 #71301b,0 0 10px #ffb62e55; }
+#comboText span { font-size:18px; font-weight:900; font-style:italic; color:var(--comic-cream); }
+#comboSub { margin-top:3px; font-size:16px; font-style:italic; line-height:1.25; color:var(--comic-gold); paint-order:stroke fill; -webkit-text-stroke:3px #24151b; text-shadow:0 2px #24151b; }
+#comboBar { width:100%; height:8px; margin:10px 0 0; background:#1c141e; border:1px solid #bf9b65; border-radius:8px; overflow:hidden; }
+#comboBar div { margin-left:0; border-radius:8px; }
+#comboHint { margin-top:9px; font-size:17px; line-height:1.2; color:#ffe3b0; -webkit-text-stroke:0; text-shadow:0 1px #24151b; }
+#comboBar,#comboHint { display:none; }
+#comboText span { paint-order:stroke fill; -webkit-text-stroke:3px #24151b; }
+@media(prefers-reduced-motion:reduce) { #comboText { transform:none!important; } }
+
+/* Floating work card: match the task queue, with a tab pointing to the character. */
+#workGameUi #workGame {
+  --work-edge: #d5b68b;
+  color: var(--comic-cream); padding: 7px 10px 9px;
+  border: 2px solid var(--work-edge); border-radius: 15px;
+  background: linear-gradient(150deg,#48323a,#271d24 72%);
+  box-shadow: 0 3px 0 var(--comic-ink), inset 0 1px 0 #fff2cf40;
+  text-shadow: 0 1px 1px var(--comic-ink);
+}
+#workGameUi #workGame::after {
+  content: ''; position: absolute; bottom: -7px; left: calc(50% - 5px);
+  width: 10px; height: 10px; transform: rotate(45deg);
+  background: #271d24; border: solid var(--work-edge); border-width: 0 2px 2px 0;
+}
+#workGameUi #workGame.senior-alert { --work-edge: var(--comic-red); }
+#workGameUi #workGameTitle {
+  justify-content: flex-start; gap: 8px; padding-bottom: 4px;
+  border-bottom: 1px solid #ccb18f55; font-weight: 800;
+}
+#workGameUi .work-symbol {
+  display: grid; place-items: center; width: 39px; height: 39px;
+  border-radius: 10px; background: #ffedc7; text-shadow: none; line-height: 1;
+}
+#workGameUi .work-printData .work-symbol {
+  color: transparent;
+  background: #ffedc7 url(assets/ui/lowpoly/icon-printer.svg) center / 35px no-repeat;
+}
+#workGameUi #staffValue { font-size: 25px; line-height: 30px; color: var(--comic-gold); font-weight: 800; }
+#workGameUi .work-printData #staffCounter { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:3px 2px; }
+#workGameUi .work-printData #staffPapers { color:var(--comic-mint); font-size:15px; letter-spacing: -1px; }
+#workGameUi .staff-instruction, #workGameUi .senior-notice:not(.is-alert):not(.is-stop) { color:var(--comic-cream); }
+#workGameUi .staff-meter-track, #workGameUi .work-track { border-radius:6px; border-color:#a99079; }
+#workGameUi .staff-meter-track { overflow:hidden; }
+#workGameUi .file-option { border-radius:8px; background:#33262d; }
+#workGameUi .file-option[aria-checked="true"] { background:#56422b; border-color:var(--comic-gold); }

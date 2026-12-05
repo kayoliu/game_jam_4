@@ -12,6 +12,12 @@
 
 ## 視覺規格
 
+### 每日獎勵圖示修正 v2
+
+使用者指出原 SVG 太扁平，與立體示意不符。正式每日拉霸現改用 `assets/ui/comic/reward-{stress,pass,speed,stamina}-v2.png`：透明背景、圓潤低多邊形 3D 玩具材質、左上暖光、厚邊及自身陰影。轉輪和效果卡共用同檔，卡片以 120px 圖框呈現。原 SVG 僅留作舊版，後續不可當成此組獎勵的風格基準。PNG 是高解析點陣圖，不宣稱能無限放大。
+
+生成工具：內建 imagegen。參考 `comic-v1/daily-slot-preview-v2.png`。共用提示詞：ONE isolated game UI reward icon, TRUE transparent background, rounded faceted low-poly 3D toy rendering, warm soft upper-left key light, ambient occlusion, beveled edges, dimensional highlights, NOT flat vector or outlined clipart; centered complete object with small padding, no floor, panel, text or numbers. 個別主題：紫色單隻運動鞋（奶油白鞋底與三條鞋帶）、金色厚邊票券（三條刻槽與人像）、閉眼微笑橘衣金色盤腿冥想人物、薄荷綠奶油白邊框金色閃電電池。
+
 每日拉霸 v2 已依 [新版示意](comic-v1/daily-slot-preview-v2.png) 套用：紅金轉輪框、獨立獎勵圖示、大數值、全部生效文案及獨立有效期限徽章。樣式位於 `../ui-daily-comic.css`，`reward-stress/pass/speed/stamina.svg` 為同時用於轉輪與效果卡的無文字 SVG。相同獎勵合併顯示實際總值；全部自動生效，不做三選一。無甩鍋券時省略券到期文案；局外隱藏場內 HUD 與名稱，進場後恢復。
 
 | 用途 | 色彩 |

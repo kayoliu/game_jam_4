@@ -51,6 +51,8 @@ key 是 `player`、`boss`、`coworker`（三個同事共用），或同事個別
 - 免費 CC0 素材：Kenney.nl、Quaternius、Poly Pizza。用 fal 生成 3D 時照專案根目錄 `fal-AI使用說明.md` 做。
 
 ## 動畫檔（`anims/`）
+
+老闆使用 `office_boss.glb` 內建的站立與走路，另外從 Mixamo 匯入五段不含模型的 FBX：`boss_Looking_Around`（辦公室巡視）、`boss_Open_Door_Outwards`（出門預警）、`boss_Throw`（派工）、`boss_Pointing`（抓包）、`boss_Angry`（加碼或工作爆量）。來源主檔放在 `C:\3D\Character\辦公室老闆\Mixamo_20261205_v1\Animations\`；這裡只放遊戲用副本。
 主角已經用 `models.json` 的 `animFiles` 接上這三個 Mixamo FBX：
 
 | 檔案 | 狀態 | 什麼時候播 |

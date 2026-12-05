@@ -169,6 +169,15 @@ export const sfx = {
   tooMuch: () => { if (playFile('tooMuch')) return; tone(90, 0.5, { type: 'sawtooth', vol: 0.5, slide: 40 }); noise(0.4, 0.25); },
   caught: () => { if (playFile('caught')) return; tone(500, 0.1, { vol: 0.4 }); tone(350, 0.25, { vol: 0.4, delay: 0.1 }); },
   phase: () => { if (playFile('phase')) return; [0, 4, 7].forEach((s, i) => tone(440 * 2 ** (s / 12), 0.15, { type: 'triangle', vol: 0.3, delay: i * 0.1 })); },
+  // 18:00 下班鐘：叮—咚，尾巴拖長
+  bell: () => {
+    if (playFile('bell')) return;
+    tone(988, 0.9, { type: 'sine', vol: 0.45 }); tone(1976, 0.5, { type: 'sine', vol: 0.15 });
+    tone(740, 1.4, { type: 'sine', vol: 0.45, delay: 0.45 }); tone(1480, 0.7, { type: 'sine', vol: 0.15, delay: 0.45 });
+  },
+  // 今日帳單每一列停下來的「叮」，一列比一列高
+  ding: (i = 0) => { if (playFile('ding', 1, 1 + i * 0.12)) return; tone(880 * 2 ** (i * 2 / 12), 0.18, { type: 'triangle', vol: 0.4 }); },
+  tick: () => tone(1200, 0.025, { type: 'square', vol: 0.06 }),
   win: () => { if (playFile('win')) return; [0, 4, 7, 12, 16].forEach((s, i) => tone(523 * 2 ** (s / 12), 0.18, { type: 'triangle', vol: 0.35, delay: i * 0.09 })); },
   lose: () => { if (playFile('lose')) return; [0, -3, -7, -12].forEach((s, i) => tone(330 * 2 ** (s / 12), 0.25, { type: 'sawtooth', vol: 0.3, delay: i * 0.15 })); },
 };

@@ -231,7 +231,7 @@ export class Bot {
     // 爛攤子：去甩掉
     if (g.messes.length && Math.random() < c.passMess) {
       const cw = this.pickCoworker();
-      if (cw) { this.target = { x: cw.x, y: cw.y, kind: 'coworker', id: cw.id }; return; }
+      if (cw) { this.target = { x: cw.hx ?? cw.x, y: cw.hy ?? cw.y, kind: 'coworker', id: cw.id }; return; }
     }
 
     // 太累 / 壓力太大，老闆不在 → 摸魚
@@ -245,7 +245,7 @@ export class Bot {
     // 手上太多：偶爾甩一份普通工作
     if (todo.length >= c.dumpAt && Math.random() < c.dumpChance) {
       const cw = this.pickCoworker();
-      if (cw) { this.target = { x: cw.x, y: cw.y, kind: 'coworker', id: cw.id }; return; }
+      if (cw) { this.target = { x: cw.hx ?? cw.x, y: cw.hy ?? cw.y, kind: 'coworker', id: cw.id }; return; }
     }
 
     if (!todo.length) { this.target = null; return; }
@@ -260,7 +260,7 @@ export class Bot {
   // 甩給誰：大多甩給 NPC 同事，偶爾甩給玩家
   pickCoworker() {
     const g = this.game;
-    const ok = g.coworkers.filter((cw) => !(cw.out > 0) && !(cw.remote && (cw.remote.out || cw.remote.hosp)));
+    const ok = g.coworkers.filter((cw) => !(cw.out > 0) && !cw.trip && !(cw.remote && (cw.remote.out || cw.remote.hosp)));
     const players = ok.filter((cw) => cw.remote && g.passCool <= 0);
     const npcs = ok.filter((cw) => !cw.remote);
     const humans = players.filter((cw) => !cw.remote.bot);

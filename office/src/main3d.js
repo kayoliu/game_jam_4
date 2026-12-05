@@ -90,7 +90,7 @@ const net = netFromUrl();
 game.multi = !!net; // 多人：送醫院 = 住院觀戰一天，隔天回來上班（被開除才真的出局）
 view.net = net;
 view.netWaiting = false;
-game.noTips = !!net; // 新手教學只在單人模式出現
+game.noTips = !!net || localStorage.getItem('office.skipTips') === '1'; // 新手教學只在單人模式出現；按過「跳過教學」就不再出現
 
 // 開頭視窗：沒有房號 → 單人 / 多人選單；有房號 → 房間視窗（＋AI / －AI）
 const menu = createMenu({
@@ -150,6 +150,8 @@ const keyboardWorkHeld = () => WORK_KEYS.some((k) => keys.has(k));
 function onSpace() {
   switch (game.mode) {
     case 'map': game.toDaySlot(); game.spinSlot(); break; // 畫面切到拉霸時會播動畫
+    case 'bell': game.skipBell(); break;
+    case 'bill': if (!view.billDone) view.skipBill(); else game.leaveBill(); break; // 帳單還在滾 → 先全部停下，再按一次才進商店
     case 'shop': game.leaveShop(); break;
     case 'daySlot':
       if (!view.slotDone) view.skipSlot();
@@ -229,7 +231,7 @@ const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換�
 const touch = createTouchControls({
   buttons: crewPreview ? BUTTONS.filter(b => b.key === 'cam') : BUTTONS,
   isPlaying: () => game.mode === 'play',
-  canTap: () => !menu.isOpen && (['map', 'daySlot', 'lose'].includes(game.mode) || (game.mode === 'reward' && !view.rewardDone)),
+  canTap: () => !menu.isOpen && (['map', 'daySlot', 'lose', 'bell', 'bill'].includes(game.mode) || (game.mode === 'reward' && !view.rewardDone)),
   onTap: () => { unlockAudio(); onSpace(); },
 });
 function readTouch() {

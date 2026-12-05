@@ -13,6 +13,9 @@ const CSS = `
       text-align: center; font-size: 22px; line-height: 24px;
     }
     #workGame[hidden], #workGame [hidden], #workGrade[hidden] { display: none; }
+    #workGameTitle { display:flex; align-items:center; justify-content:center; gap:7px; font-size:19px; }
+    .work-symbol, .work-face { font-size:32px; line-height:36px; }
+    .staff-meter > span { font-size:25px; line-height:28px; }
     .work-timing { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
     .work-track { flex: 1; position: relative; height: 22px; background: #333640; border: 2px solid #090a0e; }
     .work-email .work-track { background: linear-gradient(90deg, #dc3a3c 0%, #ffcf42 55%, #51c866 100%); }
@@ -62,7 +65,7 @@ const CSS = `
     .senior-progress > div.reviewing { background: #e9ba43; }
     .senior-icons { height: 27px; display: flex; gap: 7px; justify-content: center; align-items: center; }
     #workGame .senior-icons[hidden] { display: none; }
-    .senior-target { padding: 0 5px; border: 1px solid currentColor; font-size: 17px; }
+    .senior-target { padding: 0 5px; font-size: 24px; }
     .senior-bug { color: #ffb0a6; }
     .senior-program { color: #9cdcff; }
     .senior-notice { min-height: 20px; font-size: 18px; line-height: 20px; color: #b7edac; }
@@ -86,7 +89,7 @@ const CSS = `
     .file-current { font-size: 38px; line-height: 42px; }
     .file-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
     .file-option { border: 2px solid #485069; padding: 2px; font-size: 14px; line-height: 16px; }
-    .file-option span { display: block; font-size: 24px; line-height: 28px; }
+    .file-option span { display: block; font-size: 28px; line-height: 32px; }
     .file-option[aria-checked="true"] { border-color: #ffd968; background: #39373d; }
     .ticket .t-steps .delivery-status { font-size: 14px; }
     .ticket .t-steps .delivery-done { opacity: 1; }
@@ -103,7 +106,7 @@ const CSS = `
 const MARKUP = `
     <div id="workGameUi" class="layer">
       <div id="workGame" class="wui" hidden>
-        <div id="workGameTitle"></div>
+        <div id="workGameTitle"><span class="work-symbol" aria-hidden="true"></span><span class="work-name"></span></div>
         <div class="work-timing">
           <span class="work-face" aria-label="生氣">😠</span>
           <div class="work-track">
@@ -154,7 +157,8 @@ export class WorkGameView {
     const root = stage.querySelector('#workGameUi');
     const $ = (id) => root.querySelector('#' + id);
     this.workGame = $('workGame');
-    this.workGameTitle = $('workGameTitle');
+    this.workSymbol = root.querySelector('.work-symbol');
+    this.workName = root.querySelector('.work-name');
     this.workTiming = this.workGame.querySelector('.work-timing');
     this.workNeedle = this.workGame.querySelector('.work-needle');
     this.workFaces = this.workGame.querySelectorAll('.work-face');
@@ -198,8 +202,8 @@ export class WorkGameView {
     const report = type === 'documentReport';
     this.staffReport.hidden = !report;
     this.staffCounter.hidden = report;
-    this.staffInstruction.textContent = !m.ready ? '放開工作鍵後再長按'
-      : report ? '長按製作，放開散熱' : '長按增加，放開確認';
+    this.staffInstruction.textContent = !m.ready ? '先放開，再長按'
+      : report ? '按住製作，鬆手散熱' : '按住增加，鬆手確認';
     if (report) {
       this.reportProgress.style.width = `${m.progress * 100}%`;
       this.reportHeat.style.width = `${m.heat * 100}%`;
@@ -208,8 +212,9 @@ export class WorkGameView {
     } else {
       const printing = type === 'printData';
       this.staffPapers.hidden = !printing;
+      this.staffTarget.hidden = printing;
       this.staffTarget.textContent = printing ? `目標 ${m.task.target} 張` : `目標 $${m.task.target}`;
-      this.staffValue.textContent = printing ? `${m.value}/${m.task.target}` : `$${m.value}`;
+      this.staffValue.textContent = printing ? `${m.value}/${m.task.target} 張` : `$${m.value}`;
       this.staffValue.classList.toggle('near-target', !printing && expenseNearTarget(m.value, m.task.target));
       if (printing) {
         const rows = WORK_MINIGAMES.printData.targetRange[1];
@@ -228,8 +233,8 @@ export class WorkGameView {
     this.workGame.classList.toggle('senior-alert', !!notice);
     this.seniorNotice.classList.toggle('is-stop', stopped);
     this.seniorNotice.classList.toggle('is-alert', !!notice);
-    this.seniorNotice.textContent = stopped ? `⛔ STOP｜${notice || '正常程式'}`
-      : isBugs ? '▶ GO｜清除 BUG' : isRevision ? '連按修改' : notice || '← → 選分類，按工作確認';
+    this.seniorNotice.textContent = stopped ? `⛔ 停手`
+      : isBugs ? '連按除錯' : isRevision ? '連按修改' : notice || '← → 分類 · 工作鍵確認';
     const duration = WORK_MINIGAMES[type].duration ?? SENIOR_MINIGAMES.duration;
     const remaining = Math.max(0, Math.min(duration - m.elapsed, m.task.timeLeft));
     this.seniorTime.textContent = `${(Math.ceil(remaining * 10) / 10).toFixed(1)} 秒`;
@@ -241,10 +246,10 @@ export class WorkGameView {
       bar.style.width = `${m.value}%`;
       bar.classList.toggle('receding', !m.stopUntil && m.elapsed - m.lastPress > SENIOR_MINIGAMES.tapFeedbackTime);
     } else if (isBugs) {
-      this.seniorValue.textContent = `剩餘 ${m.value} 隻`;
+      this.seniorValue.textContent = `剩 ${m.value} 隻`;
       const icons = stopped
         ? '<span class="senior-target senior-program">💾 正常程式</span>'
-        : '<span class="senior-target senior-bug">🐛 BUG</span>' + '🐛'.repeat(Math.min(limit - 1, m.value - 1));
+        : '<span class="senior-target senior-bug">🐛</span>' + '🐛'.repeat(Math.min(limit - 1, m.value - 1));
       if (this.seniorIcons.innerHTML !== icons) this.seniorIcons.innerHTML = icons;
     } else {
       this.seniorValue.textContent = `已分類 ${m.value}/${m.target}`;
@@ -337,7 +342,8 @@ export class WorkGameView {
       const task = MINIGAME_TASKS[type];
       const filing = type === 'filing';
       this.workGame.className = `wui work-${type}${button?.width ? ' mobile-v2' : ''}`;
-      this.workGameTitle.textContent = `${task.icon} ${task.name}`;
+      this.workSymbol.textContent = task.icon;
+      this.workName.textContent = task.name;
       this.workTiming.hidden = filing || staff || senior;
       this.workFiles.hidden = !filing;
       this.staffWork.hidden = !staff;
