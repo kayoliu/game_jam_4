@@ -142,7 +142,7 @@ export function createMenu({ net, onSolo, onEnter }) {
     if (act === 'join') join();
     if (act === 'pick') join(b.dataset.room);
     if (act === 'addBot' || act === 'removeBot') net.send(act);
-    if (act === 'leave') location.href = `${location.pathname}?multi=1`; // 回到多人畫面（房間列表）
+    if (act === 'leave') { net?.close(); location.href = `${location.pathname}?multi=1`; } // 回到多人畫面（房間列表）
     if (act === 'enter') { close(); onEnter(); }
   });
   el.addEventListener('input', (e) => {
