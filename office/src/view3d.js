@@ -930,6 +930,41 @@ export class View3D {
     for (const c of this.game.coworkers) this.cwLabels[c.id] = el('cwname', `${c.name}<span class="grudge"></span>`);
     this.passHint = el('', '');
     this.passHint.id = 'passHint';
+    // 第一天邊玩邊教：畫面上方的提示框，一次一則
+    this.tutorEl = document.createElement('div');
+    this.tutorEl.id = 'tutor';
+    $('stage').appendChild(this.tutorEl);
+    this.tutorQueue = [];
+    this.tutorLife = 0;
+  }
+
+  // 教學提示文字：手機把按鍵說法換成按鈕
+  tipText(id) {
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const key = touch ? '「工作」鈕' : '空白鍵';
+    return {
+      move: touch ? '🕹️ 左半邊拖曳移動，走到頭上有工作單的工作站' : '🕹️ 方向鍵 / WASD 移動，走到頭上有工作單的工作站',
+      meter: `⏱ 指針進到綠區按 ${key}，金色 PERFECT 一次算兩下`,
+      done: '✅ 完成！KPI ↑、壓力 ↓　KPI 是錢，下班可以在商店買能力',
+      report: '📄 報告要跑三站：電腦 › 印表機 › 老闆辦公室',
+      many: `📚 手上越多份，壓力漲越快；壓力高會一直扣體力　${touch ? '「換一份」' : 'Q'} 切換要做的`,
+      combo: '🔥 在時限內連續完成 = 連擊，KPI 和減壓都會加倍',
+      slack: `💧 體力變少了：到飲水機按住 ${key} 摸魚，或去 ☕ 咖啡機喝一杯`,
+      boss: '❗ 老闆要出來了！摸魚被看到會加壓力',
+      phone: '📞 電話響了！走過去接，是很快就能做完的小任務',
+      pass: `🙋 忙不過來？站到同事旁邊按 ${key} 甩鍋（甩出去的沒有 KPI）`,
+    }[id] ?? '';
+  }
+
+  updateTutor(dt) {
+    const playing = this.game.mode === 'play';
+    if (this.tutorLife > 0) this.tutorLife -= dt;
+    if (this.tutorLife <= 0 && this.tutorQueue.length && playing) {
+      this.tutorEl.innerHTML = `<small>新人教學</small>${this.tutorQueue.shift()}`;
+      this.tutorLife = 5.5;
+    }
+    this.tutorEl.style.opacity = playing && this.tutorLife > 0 ? Math.min(1, this.tutorLife * 3) : 0;
+    if (!playing) this.tutorQueue.length = 0;
   }
 
   // 世界座標 → 畫面座標（高 768，寬 = this.SW，跟著螢幕比例）
@@ -964,10 +999,9 @@ export class View3D {
     const mode = this.game.mode;
     this.shownMode = mode;
     this.slotAnim = null;
-    if (mode === 'intro') this.showIntro();
-    else if (mode === 'map') this.showMap();
+    if (mode === 'map') this.showMap();
     else if (mode === 'daySlot' || mode === 'weekSlot') this.showSlot();
-    else if (mode === 'cards') this.showCards();
+    else if (mode === 'shop') { this.shopMsg = ''; this.showShop(); }
     else if (mode === 'lose') this.showLose();
     else this.hideOverlay();
   }
@@ -994,27 +1028,18 @@ export class View3D {
     return g.perma.length ? g.perma.map((e) => e.icon).join(' ') : '（還沒有）';
   }
 
-  // 職級進度：「組長　KPI 512 / 800」
+  // 職級進度：「組長　累積 KPI 512 / 800」（累積 = 賺到的，花掉不扣）
   rankLine() {
     const g = this.game;
     const next = g.nextRank;
-    return next ? `${g.rankName}　KPI ${g.kpi} / ${next.kpi}（再 ${next.kpi - g.kpi} 升 ${next.name}）` : `${g.rankName}（最高職級）　KPI ${g.kpi}`;
+    return next ? `${g.rankName}　累積 KPI ${g.kpi} / ${next.kpi}（再 ${next.kpi - g.kpi} 升 ${next.name}）` : `${g.rankName}（最高職級）　累積 KPI ${g.kpi}`;
   }
 
-  // 說明畫面：只有整輪開始時出現
-  showIntro() {
-    this.setOverlay('社畜的一天', [
-      '方向鍵 / WASD 移動　在工作站上看準時機按 空白鍵：綠區 = 1 下，金區 PERFECT = 2 下　Q 換一份做',
-      '老闆會一波波丟工作：手上越多，壓力漲越快；壓力越高，每 3 秒扣的體力越多。體力 0 → 送醫院',
-      '完成工作 → KPI ↑、壓力 ↓。時限內連續完成 = 連擊，KPI 和減壓都會加倍',
-      '💻 寫程式　📄 報告 = 電腦 › 印表機 › 老闆　📞 電話　⚠ 任務欄一旦全空，老闆會馬上加碼',
-      '🙋 站到同事旁邊按空白鍵甩鍋（沒有 KPI）',
-      '💧 摸魚：按住空白鍵慢慢回體力　☕ 咖啡：按住空白鍵喝一杯，立刻回體力（喝完要等一下）　被老闆看到會加壓力',
-      'KPI 跨關卡累積，達標就升職　每天上班前拉霸、下班抽卡，週五下班再拉一次永久加成',
-      '',
-      ...(this.net ? this.netLines() : []),
-      '按 空白鍵 打開行事曆',
-    ], 150);
+  // 業績目標的一句話
+  quotaLine() {
+    const g = this.game;
+    if (!g.quota) return g.rank === 0 ? '試用期：沒有業績目標，先熟悉工作' : '';
+    return `今日目標 KPI ${g.quota}　本週警告 ${g.strikes}/${TUNE.strikesMax}（滿了會被開除）`;
   }
 
   // 關卡地圖：獨立的行事曆畫面，以星期排成一條路
@@ -1030,7 +1055,7 @@ export class View3D {
       const lv = (wk - 1) * 5 + i;
       const df = g.diffAt(lv, d === 5);
       let body;
-      if (r) body = `<div class="p-stamp">✔ 下班</div><div class="p-line">KPI +${r.kpi}</div><div class="p-line">完成 ${r.done}　連擊 ${r.maxCombo}</div>${r.promotions.length ? `<div class="p-promo">🎊 ${r.promotions.at(-1)}</div>` : ''}`;
+      if (r) body = `<div class="p-stamp">${r.met === false ? '⚠ 沒達標' : '✔ 下班'}</div><div class="p-line">KPI +${r.kpi}${r.quota ? ` / ${r.quota}` : ''}</div><div class="p-line">完成 ${r.done}　連擊 ${r.maxCombo}</div>${r.promotions.length ? `<div class="p-promo">🎊 ${r.promotions.at(-1)}</div>` : ''}`;
       else body = `<div class="p-line">每波 ${df.wave} 份</div><div class="p-line">間隔 ${Math.round(df.interval)} 秒</div>${d === 5 ? '<div class="p-promo">🎰 週末永久拉霸</div>' : ''}`;
       return `<div class="page ${state}"><div class="p-head">${name}</div><div class="p-num">${lv + 1}</div>${state === 'now' ? '<div class="p-token">🧑‍💼</div>' : ''}<div class="p-body">${body}</div></div>`;
     }).join('<div class="path"></div>');
@@ -1050,7 +1075,7 @@ export class View3D {
     }
     const perma = byStat.size
       ? [...byStat].map(([stat, s]) => `<div class="pm"><b>${effectText(stat, s.value)}</b><span>${s.icons.join(' ')}</span></div>`).join('')
-      : '<div class="pm empty">還沒有。下班抽卡、週五拉霸可以拿到。</div>';
+      : '<div class="pm empty">還沒有。下班用 KPI 在商店買、週五拉霸可以拿到。</div>';
 
     // 之前幾週的總結
     const weeks = [];
@@ -1065,11 +1090,12 @@ export class View3D {
       <div class="mp-bottom">
         <div class="mp-box mp-rank"><div class="mp-h">👔 職級　<b>${g.rankName}</b></div>
           <div class="mp-kpi"><i style="width:${ratio * 100}%"></i></div>
-          <div class="mp-kpit">${next ? `KPI ${g.kpi} / ${next.kpi}　再 ${next.kpi - g.kpi} 升「${next.name}」` : `KPI ${g.kpi}　已是最高職級`}</div>
+          <div class="mp-kpit">${next ? `累積 KPI ${g.kpi} / ${next.kpi}　再 ${next.kpi - g.kpi} 升「${next.name}」` : `累積 KPI ${g.kpi}　已是最高職級`}　💰 錢包 ${g.wallet}</div>
+          <div class="mp-kpit">${this.quotaLine()}</div>
           <div class="ladder">${ladder}</div></div>
         <div class="mp-box mp-perma"><div class="mp-h">✨ 永久加成</div><div class="pm-list">${perma}</div></div>
       </div>
-      <div class="mp-go">▶ 開始 ${g.dayName} 的工作<small>空白鍵　先拉霸抽今天的加成</small></div>`;
+      <div class="mp-go">▶ 開始 ${g.dayName} 的工作<small>${g.quota ? `今日目標 KPI ${g.quota}　` : ''}${g.today.length ? `道具 ${g.today.map((e) => e.icon).join('')} 生效　` : ''}空白鍵　先拉霸</small></div>`;
     this.mapEl.querySelector('.mp-go').addEventListener('click', () => this.onSpace?.());
     this.mapEl.style.display = 'block';
   }
@@ -1168,8 +1194,7 @@ export class View3D {
   // 房間有變動（有人加入 / 準備 / 出局）時重畫目前的畫面
   updateNet() {
     const g = this.game;
-    if (g.mode === 'intro') this.showIntro();
-    else if (g.mode === 'daySlot' && g.slot && !this.slotSpinning) this.finishSlot();
+    if (g.mode === 'daySlot' && g.slot && !this.slotSpinning) this.finishSlot();
   }
 
   setLastLine(text) {
@@ -1209,7 +1234,7 @@ export class View3D {
     const html = rows.join('');
     if (html !== this.netPanelHtml) { this.netRows.innerHTML = html; this.netPanelHtml = html; }
     // 還沒開始：可以加 / 移除 AI 玩家
-    const canBot = !n.started && !n.error && ['intro', 'map', 'daySlot'].includes(this.game.mode);
+    const canBot = !n.started && !n.error && ['map', 'daySlot'].includes(this.game.mode);
     this.netBots.style.display = canBot ? '' : 'none';
     if (canBot) {
       this.netBots.firstChild.disabled = n.players.length >= 4;
@@ -1217,38 +1242,54 @@ export class View3D {
     }
   }
 
-  // 下班：結算 + 抽卡
-  showCards() {
-    const g = this.game;
+  // 下班：結算 + 業績考核 + 商店（用 KPI 買）
+  showShop() {
+    const g = this.game, v = g.verdict;
     const tier = CARD_TIERS[g.offer[0]?.tier ?? 0];
     const more = TUNE.cardMoreDone.filter((d) => g.doneCount < d)[0];
+    const verdict = !v?.quota ? '（試用期沒有業績目標）'
+      : v.met ? `✅ 業績達標（${g.kpiDay} / ${v.quota}）`
+      : `⚠️ 業績沒達標（${g.kpiDay} / ${v.quota}）　警告 ${v.strikes}/${TUNE.strikesMax}，再 ${TUNE.strikesMax - v.strikes} 次就開除`;
+    const firstQuota = g.promotions.length && g.history.filter((h) => h.quota).length === 0;
     this.setOverlay(g.friday ? '🎉 撐過一整週了！' : `🎉 ${g.dayName} 18:00 下班！`, [
       `完成 ${g.doneCount} 份　甩鍋 ${g.passed} 份　搞砸 ${g.failed} 份　最高連擊 ${g.maxCombo}　PERFECT ${g.perfects}`,
-      `今天 KPI +${g.kpiDay}　　${this.rankLine()}`,
-      g.promotions.length ? `🎊 升職了！→ ${g.promotions.join(' → ')}` : '',
-      `抽卡：${g.offer.length} 選 1（${more ? `完成 ${more} 份可多 1 張` : '選項已滿'}）　卡片等級：${tier.name}（最高連擊 ${TUNE.cardRareCombo} → 稀有，${TUNE.cardEpicCombo} → 史詩）`,
-    ], 100);
+      `今天 KPI +${g.kpiDay}　${verdict}`,
+      g.promotions.length ? `🎊 升職了！→ ${g.promotions.join(' → ')}${firstQuota ? '　從明天起每天有業績目標' : ''}` : this.rankLine(),
+      `🛒 下班商店　💰 錢包 ${g.wallet} KPI（花掉不影響升職）　貨色：${tier.name}${more ? `（完成 ${more} 份多上架 1 個）` : ''}`,
+      this.shopMsg || '',
+    ], 90);
     this.cardsEl.className = g.offer.length > 3 ? 'many' : '';
     g.offer.forEach((o, i) => {
       const e = g.cardEffect(o);
       const t = CARD_TIERS[o.tier];
+      const price = g.priceOf(o);
       const c = document.createElement('div');
-      c.className = 'card';
-      c.style.borderColor = hex(t.color);
-      c.innerHTML = `<div class="key">${i + 1}</div><div class="tier" style="background:${hex(t.color)}">${t.name}</div><div class="icon">${e.icon}</div><div class="name">${e.name}</div>`
-        + `<div class="good">✔ ${effectText(e.stat, e.value)}</div><div class="perm">永久</div>`;
+      c.className = `card${o.sold ? ' sold' : g.wallet < price ? ' poor' : ''}`;
+      c.style.borderColor = o.kind === 'item' ? '#2e7d32' : hex(t.color);
+      const badge = o.kind === 'item' ? '<div class="tier" style="background:#2e7d32">明天限定</div>' : `<div class="tier" style="background:${hex(t.color)}">${t.name}</div>`;
+      c.innerHTML = `<div class="key">${i + 1}</div>${badge}<div class="icon">${e.icon}</div><div class="name">${e.name}</div>`
+        + `<div class="good">✔ ${effectText(e.stat, e.value)}</div>`
+        + `<div class="price">${o.sold ? '已購買' : `💰 ${price}`}</div>`;
       c.addEventListener('click', () => this.onChoose?.(i));
       this.cardsEl.appendChild(c);
-      return c;
     });
+    const bar = document.createElement('div');
+    bar.className = 'shop-bar';
+    bar.innerHTML = `<button class="reroll"${g.wallet < TUNE.shopReroll ? ' disabled' : ''}>🔄 重新進貨 💰${TUNE.shopReroll}<small>0</small></button>`
+      + `<button class="leave">${g.friday ? '🎰 週末拉霸' : '🏠 下班回家'}<small>空白鍵</small></button>`;
+    bar.querySelector('.reroll').addEventListener('click', () => this.onReroll?.());
+    bar.querySelector('.leave').addEventListener('click', () => this.onSpace?.());
+    this.cardsEl.appendChild(bar);
     this.overlay.appendChild(this.cardsEl);
   }
 
   // 送醫院：整輪結束
   showLose() {
     const g = this.game;
-    this.setOverlay('🚑 體力耗盡，被送進醫院', [
-      `倒在第 ${g.week} 週 ${g.dayName} ${g.clock()}　　總共撐過 ${g.level} 天`,
+    const fired = g.over === 'fired';
+    this.setOverlay(fired ? `📦 一週 ${TUNE.strikesMax} 次業績沒達標，被開除了` : '🚑 體力耗盡，被送進醫院', [
+      fired ? `第 ${g.week} 週 ${g.dayName}　本週第 ${g.strikes} 次沒達標（${g.kpiDay} / ${g.quota}）　總共撐過 ${g.level + 1} 天`
+        : `倒在第 ${g.week} 週 ${g.dayName} ${g.clock()}　　總共撐過 ${g.level} 天`,
       `職級：${this.rankLine()}`,
       `今天完成 ${g.doneCount} 份　最高連擊 ${g.maxCombo}　壓力 ${Math.round(g.stress)}`,
       `永久加成：${this.permaIcons()}`,
@@ -1473,8 +1514,13 @@ export class View3D {
         case 'phoneRing': sfx.phone(); this.floatAt(this.gp(STATIONS.phone.x + 100, STATIONS.phone.y - 50, 2), '📞 鈴鈴鈴！', 0x81c784); break;
         case 'gameOver': (e.result === 'win' ? sfx.win : sfx.lose)(); break;
         case 'hint':
+          if (g.mode === 'shop') { this.shopMsg = `⚠️ ${e.text}`; this.showShop(); break; }
           if (!this.hintCool || this.hintCool <= 0) { this.say('player', e.text, 0xffffff, 0x333333); this.hintCool = 1.2; }
           break;
+        case 'tip': this.tutorQueue.push(this.tipText(e.id)); break;
+        case 'bought': sfx.good(); this.shopMsg = `✔ 買了 ${e.effect.icon} ${e.effect.name}（-${e.price}）`; this.showShop(); break;
+        case 'reroll': sfx.good(); this.shopMsg = '🔄 重新進貨了'; this.showShop(); break;
+        case 'quotaMet': sfx.win(); this.showBanner('✅ 今日業績達標！', 0x9ccc65, 1.8); break;
       }
     }
   }
@@ -1898,6 +1944,7 @@ export class View3D {
       q.material.opacity = Math.min(1, u.life * 2);
     }
 
+    this.updateTutor(dt);
     // HUD
     this.hud.clock.textContent = `${g.dayName} ${g.clock()}`;
     const low = g.staminaRatio <= 0.25;
@@ -1915,7 +1962,9 @@ export class View3D {
     const next = g.nextRank, cur = RANKS[g.rank];
     this.hud.rank.textContent = `👔 ${g.rankName}`;
     this.drawHudMeter(this.hud.kpi, next ? Math.min(100, (g.kpi - cur.kpi) / (next.kpi - cur.kpi) * 100) : 100, { color: 0xffd54f });
-    this.hud.kpiText.textContent = next ? `KPI ${g.kpi} / ${next.kpi}` : `KPI ${g.kpi}`;
+    // 今日業績（有目標時顯示目標）＋ 錢包；職級條仍看累積 KPI
+    this.hud.kpiText.textContent = (g.quota ? `今日 ${g.kpiDay}/${g.quota}${g.kpiDay >= g.quota ? ' ✅' : ''}` : `今日 +${g.kpiDay}`) + `　💰${g.wallet}`;
+    this.hud.kpiText.style.color = g.quota && g.kpiDay < g.quota && g.time > TUNE.daySeconds * 0.7 ? '#ff8a80' : '#c9cbd6';
     if (this.net) this.updateNetPanel();
 
     // 連擊

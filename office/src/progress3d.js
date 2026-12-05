@@ -1,8 +1,8 @@
-// 3D 版的局外成長：職級、拉霸加成、下班抽卡。
+// 3D 版的局外成長：職級、拉霸加成、下班商店（用 KPI 買）。
 // 每個加成都是「在某個能力值上加多少」，能力值在 STATS 定義，computeMods 把它們換算成遊戲用的倍率。
 // 這裡的數字都可以在遊戲裡按 F1 用調參面板改。
 
-// 職級：累積 KPI 到門檻就升職（KPI 跨關卡累積，沒達標也不會輸）
+// 職級：累積「賺到的」KPI 到門檻就升職（在商店花掉不會扣）。正職起每天有業績目標（TUNE.quota）
 export const RANKS = [
   { name: '試用期',   kpi: 0 },
   { name: '正職員工', kpi: 150 },
@@ -44,7 +44,7 @@ export const WEEK_BUFFS = {
   chair:   { icon: '🛞', name: '滑輪椅',   stat: 'speed',      value: 8 },
 };
 
-// 每天下班的抽卡：基礎數值卡，永久加成（卡池之後再設計）
+// 下班商店的永久加成：用 KPI 買，越買越貴
 export const CARDS = {
   skill:   { icon: '✋', name: '熟能生巧', stat: 'zone',       value: 8 },
   breath:  { icon: '😮‍💨', name: '深呼吸',   stat: 'calm',       value: 8 },
@@ -56,7 +56,15 @@ export const CARDS = {
   proud:   { icon: '😌', name: '成就感',   stat: 'relief',     value: 15 },
 };
 
-// 卡片稀有度：當天最高連擊越高，抽到的卡越好（數值 × mult）
+// 明天限定道具：下班商店買，只在隔天有效
+export const SHOP_ITEMS = {
+  drink:  { icon: '🥤', name: '能量飲料',   stat: 'staminaMax', value: 40 },
+  tea:    { icon: '🧋', name: '下午茶外送', stat: 'calm',       value: 25 },
+  todo:   { icon: '📝', name: '待辦清單',   stat: 'deadline',   value: 20 },
+  coupon: { icon: '🎟️', name: '業績加倍券', stat: 'kpi',        value: 30 },
+};
+
+// 貨的稀有度：當天最高連擊越高，抽到的卡越好（數值 × mult）
 export const CARD_TIERS = [
   { name: '普通', mult: 1,   color: 0x3b3326 },
   { name: '稀有', mult: 1.5, color: 0x1e88e5 },

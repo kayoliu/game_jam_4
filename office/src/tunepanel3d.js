@@ -17,7 +17,7 @@ const SECTIONS = [
   ['職級 KPI 門檻', 'RANKS', RANKS],
   ['每日拉霸', 'DAY_BUFFS', DAY_BUFFS],
   ['週末拉霸', 'WEEK_BUFFS', WEEK_BUFFS],
-  ['下班抽卡', 'CARDS', CARDS],
+  ['下班商店', 'CARDS', CARDS],
   ['卡片稀有度', 'CARD_TIERS', CARD_TIERS],
 ];
 
@@ -63,10 +63,18 @@ const LABELS = {
   'TUNE.messGrudge': ['甩爛攤子怨氣', 0, 5, 1],
   'TUNE.messCaughtMul': ['甩爛攤子被抓倍率', 1, 5, 0.5],
   'TUNE.slotMatchMul': ['拉霸倍率 [1同, 2同, 3同]'],
-  'TUNE.cardBase': ['抽卡基本選項', 1, 6, 1],
-  'TUNE.cardMoreDone': ['完成幾份多一張'],
-  'TUNE.cardRareCombo': ['稀有卡需要連擊', 1, 30, 1],
-  'TUNE.cardEpicCombo': ['史詩卡需要連擊', 1, 40, 1],
+  'TUNE.cardBase': ['商店基本上架數', 1, 6, 1],
+  'TUNE.cardMoreDone': ['完成幾份多上架一個'],
+  'TUNE.cardRareCombo': ['稀有貨需要連擊', 1, 30, 1],
+  'TUNE.cardEpicCombo': ['史詩貨需要連擊', 1, 40, 1],
+  'TUNE.shopPrice': ['永久加成基本價', 0, 300, 5],
+  'TUNE.shopPriceStep': ['每買一個漲價', 0, 100, 5],
+  'TUNE.shopTierPrice': ['價格倍率 [普通, 稀有, 史詩]'],
+  'TUNE.shopItemPrice': ['明天道具價格', 0, 200, 5],
+  'TUNE.shopReroll': ['重新進貨價格', 0, 200, 5],
+  'TUNE.quota': ['每日業績目標（依職級）'],
+  'TUNE.quotaWeekAdd': ['每週目標增加比例', 0, 1, 0.05],
+  'TUNE.strikesMax': ['幾次沒達標開除', 1, 10, 1],
 };
 
 const SKIP_KEYS = new Set(['color']); // 顏色不放進面板

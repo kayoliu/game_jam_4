@@ -3,7 +3,7 @@
 //
 // 一天的流程：地圖（星期）→ 拉霸（當天加成）→ 上班 → 下班結算 + 抽卡 →（週五再拉一次永久加成）→ 下一天
 // 影響值：體力、壓力、單項任務時限、KPI。體力歸零 = 送醫院（整輪重來）。
-import { RANKS, DAY_BUFFS, WEEK_BUFFS, CARDS, CARD_TIERS, computeMods } from './progress3d.js';
+import { RANKS, DAY_BUFFS, WEEK_BUFFS, CARDS, CARD_TIERS, SHOP_ITEMS, computeMods } from './progress3d.js';
 
 export const W = 1376;
 export const H = 768;
@@ -66,10 +66,20 @@ export const TUNE = {
   remotePassCool: 3,        // 多人：甩給玩家後幾秒內不能再甩（避免狂丟）
   // 拉霸 / 抽卡
   slotMatchMul: [1, 1.5, 2.5], // 拉霸 1 / 2 / 3 個相同時的加成倍率
-  cardBase: 3,              // 下班抽卡基本選項數
-  cardMoreDone: [10, 20],   // 當天完成數到這些門檻，各多 1 個選項
-  cardRareCombo: 5,         // 最高連擊到這裡 → 稀有卡
-  cardEpicCombo: 10,        // 最高連擊到這裡 → 史詩卡
+  cardBase: 3,              // 下班商店基本上架數
+  cardMoreDone: [10, 20],   // 當天完成數到這些門檻，各多上架 1 個
+  cardRareCombo: 5,         // 最高連擊到這裡 → 稀有貨
+  cardEpicCombo: 10,        // 最高連擊到這裡 → 史詩貨
+  // KPI 是錢：下班在商店花掉；升職看「累積賺到的」，花掉不會掉職級
+  shopPrice: 50,            // 永久加成的基本價
+  shopPriceStep: 15,        // 每買過 1 個永久加成，之後都再貴這麼多
+  shopTierPrice: [1, 1.4, 1.8], // 稀有 / 史詩的價格倍率
+  shopItemPrice: 30,        // 明天限定道具的價格（不漲價）
+  shopReroll: 20,           // 重新進貨
+  // 業績目標：試用期沒有，正職起每天要達標
+  quota: [0, 80, 120, 170, 230, 300], // 依職級（RANKS 的順序）
+  quotaWeekAdd: 0.1,        // 每多一週，目標再 +10%
+  strikesMax: 3,            // 沒達標的警告，一週累積到這個數字 → 開除（週一歸零）
 };
 
 // 同事：可以甩鍋的對象。x, y = 站的位置（腳底）
@@ -161,18 +171,37 @@ export class Game {
   newRun() {
     this.week = 1;
     this.day = 1;               // 1 = 週一 … 5 = 週五
-    this.kpi = 0;               // 累積 KPI（跨關卡）
+    this.kpi = 0;               // 累積賺到的 KPI（跨關卡，只會增加，用來升職）
+    this.wallet = 0;            // KPI 錢包：下班在商店花
+    this.bought = 0;            // 買過幾個永久加成（越買越貴）
+    this.strikes = 0;           // 本週沒達標的警告次數
+    this.tomorrow = [];         // 商店買的明天限定道具
+    this.today = [];            // 今天生效的道具
+    this.tipsSeen = new Set();  // 第一天教學提示，出現過的不再出現
     this.rank = 0;              // RANKS 的 index
     this.perma = [];            // 永久加成：抽卡 + 週五拉霸 { icon, name, stat, value, from }
     this.stress = 0;
     this.history = [];          // 每天下班的成績 { week, day, kpi, done, maxCombo, promotions }
-    this.stage = 'intro';       // intro | map | daySlot | play | cards | weekSlot | lose
+    this.stage = 'map';         // map | daySlot | play | shop | weekSlot | lose（說明改成第一天邊玩邊教）
     this.resetDay();
   }
 
-  // 說明畫面 → 地圖（只有整輪開始時會看到說明）
+  // 舊的說明畫面已拿掉，保留這個給測試工具呼叫
   toMap() {
     if (this.stage === 'intro') this.stage = 'map';
+  }
+
+  // 今天的業績目標：試用期 0；正職起依職級、週數往上
+  get quotaToday() {
+    const base = TUNE.quota[Math.min(this.rank, TUNE.quota.length - 1)] ?? 0;
+    return Math.round(base * (1 + TUNE.quotaWeekAdd * (this.week - 1)) / 5) * 5;
+  }
+
+  // 第一天邊玩邊教：同一個提示一輪只出現一次
+  tip(id) {
+    if (this.level !== 0 || this.tipsSeen.has(id)) return;
+    this.tipsSeen.add(id);
+    this.emit('tip', { id });
   }
 
   get level() { return (this.week - 1) * 5 + (this.day - 1); } // 第幾天（0 起算）
@@ -190,7 +219,9 @@ export class Game {
     this.time = 0;
     this.dayBuff = null;        // 今天拉霸抽到的加成
     this.slot = null;           // 拉霸結果
-    this.offer = [];            // 下班抽卡的選項
+    this.offer = [];            // 下班商店的貨架 { id, tier, kind: 'perma' | 'item', price, sold }
+    this.quota = this.quotaToday; // 上班前就定好，今天中途升職不會加碼
+    this.verdict = null;        // 下班結算：{ quota, met, strikes, fired }
     this.refreshMods();
     this.stamina = this.mod.staminaMax; // 體力每天回滿
     this.player = { x: 690, y: 420, facing: 1, moving: false, running: false, winded: false, working: null };
@@ -222,7 +253,7 @@ export class Game {
   }
 
   refreshMods() {
-    const list = [...this.perma, ...(this.dayBuff ? [this.dayBuff] : [])];
+    const list = [...this.perma, ...(this.today ?? []), ...(this.dayBuff ? [this.dayBuff] : [])];
     this.mod = computeMods(list);
     if (this.stamina != null) this.stamina = Math.min(this.stamina, this.mod.staminaMax);
   }
@@ -265,32 +296,64 @@ export class Game {
     else if (this.stage === 'weekSlot') this.nextDay();
   }
 
-  // 下班抽卡：完成越多選項越多，最高連擊越高卡越稀有
-  rollCards() {
+  // 下班商店：永久加成（完成越多上架越多，最高連擊越高貨越好）＋ 1 個明天限定道具
+  rollShop() {
     const n = TUNE.cardBase + TUNE.cardMoreDone.filter((d) => this.doneCount >= d).length;
     const tier = this.maxCombo >= TUNE.cardEpicCombo ? 2 : this.maxCombo >= TUNE.cardRareCombo ? 1 : 0;
     const ids = Object.keys(CARDS).sort(() => Math.random() - 0.5);
-    this.offer = ids.slice(0, Math.min(n, ids.length)).map((id) => ({ id, tier }));
+    this.offer = ids.slice(0, Math.min(n, ids.length)).map((id) => ({ id, tier, kind: 'perma', sold: false }));
+    this.offer.push({ id: pick(Object.keys(SHOP_ITEMS)), tier: 0, kind: 'item', sold: false });
+  }
+
+  priceOf(o) {
+    if (o.kind === 'item') return TUNE.shopItemPrice;
+    return Math.round((TUNE.shopPrice + TUNE.shopPriceStep * this.bought) * TUNE.shopTierPrice[o.tier] / 5) * 5;
   }
 
   cardEffect(o) {
+    if (o.kind === 'item') { const it = SHOP_ITEMS[o.id]; return { ...it, from: 'item' }; }
     const c = CARDS[o.id];
     return { icon: c.icon, name: c.name, stat: c.stat, value: Math.round(c.value * CARD_TIERS[o.tier].mult * 10) / 10, from: 'card' };
   }
 
-  chooseCard(i) {
-    if (this.stage !== 'cards' || !this.offer[i]) return false;
-    this.perma.push(this.cardEffect(this.offer[i]));
-    this.refreshMods();
-    if (this.friday) { this.stage = 'weekSlot'; this.slot = null; }
-    else this.nextDay();
+  buy(i) {
+    const o = this.offer[i];
+    if (this.stage !== 'shop' || !o || o.sold) return false;
+    const price = this.priceOf(o);
+    if (this.wallet < price) { this.emit('hint', { text: `KPI 不夠（還差 ${price - this.wallet}）` }); return false; }
+    this.wallet -= price;
+    o.sold = true;
+    const e = this.cardEffect(o);
+    if (o.kind === 'item') this.tomorrow.push(e);
+    else { this.perma.push(e); this.bought++; this.refreshMods(); }
+    this.emit('bought', { effect: e, price });
     return true;
   }
+
+  reroll() {
+    if (this.stage !== 'shop' || this.wallet < TUNE.shopReroll) return false;
+    this.wallet -= TUNE.shopReroll;
+    this.rollShop();
+    this.emit('reroll');
+    return true;
+  }
+
+  // 離開商店 → 週五拉霸 / 下一天
+  leaveShop() {
+    if (this.stage !== 'shop') return;
+    if (this.friday) { this.stage = 'weekSlot'; this.slot = null; }
+    else this.nextDay();
+  }
+
+  // 舊介面：選第 i 個 = 買下它
+  chooseCard(i) { return this.buy(i); }
 
   nextDay() {
     this.stress *= TUNE.stressCarry;
     this.day++;
-    if (this.day > 5) { this.day = 1; this.week++; }
+    if (this.day > 5) { this.day = 1; this.week++; this.strikes = 0; } // 新的一週，警告歸零
+    this.today = this.tomorrow;
+    this.tomorrow = [];
     this.stage = 'map';
     this.resetDay();
   }
@@ -495,6 +558,8 @@ export class Game {
   addKpi(v) {
     this.kpi += v;
     this.kpiDay += v;
+    this.wallet += v;
+    if (this.quota && this.kpiDay >= this.quota && this.kpiDay - v < this.quota) this.emit('quotaMet');
     // KPI 達標就升職（可以一次跳好幾階）
     while (this.nextRank && this.kpi >= this.nextRank.kpi) {
       this.rank++;
@@ -580,6 +645,19 @@ export class Game {
   }
 
   // ---------- 主迴圈 ----------
+  // 第一天：看當下狀況，一次跳一個提示（view 決定文字）
+  tutorTips() {
+    const t = this.time;
+    if (t > 0.3) this.tip('move');
+    if (this.meter) this.tip('meter');
+    if (this.doneCount >= 1) this.tip('done');
+    if (this.tasks.some((k) => k.type === 'report')) this.tip('report');
+    if (this.tasks.length >= 3) this.tip('many');
+    if (this.combo >= 2) this.tip('combo');
+    if (this.staminaRatio < 0.65) this.tip('slack');
+    if (t > 40 && this.tasks.length >= 4) this.tip('pass');
+  }
+
   update(dt, input) {
     if (this.stage !== 'play' || this.over) return;
     if (!input.exploreOnly) this.time += dt;
@@ -604,6 +682,7 @@ export class Game {
       if (dx !== 0) p.facing = dx > 0 ? 1 : -1;
     }
     if (input.exploreOnly) return;
+    if (this.level === 0) this.tutorTips();
 
     const here = this.here();
     this.updateMeter(dt, here);
@@ -726,6 +805,7 @@ export class Game {
       if (b.timer <= TUNE.bossWarn && !b.warned) {
         b.warned = true;
         this.emit('bossWarn');
+        this.tip('boss');
       }
       if (b.timer <= 0) {
         b.state = 'out';
@@ -761,6 +841,7 @@ export class Game {
     if (this.phoneTimer <= 0) {
       this.addTask('call');
       this.emit('phoneRing');
+      this.tip('phone');
       this.phoneTimer = this.diff.phone * (0.8 + Math.random() * 0.4);
     }
   }
@@ -792,12 +873,17 @@ export class Game {
   }
 
   end(result) {
-    this.over = result;
     if (result === 'win') {
-      this.history.push({ week: this.week, day: this.day, kpi: this.kpiDay, done: this.doneCount, maxCombo: this.maxCombo, promotions: [...this.promotions] });
-      this.rollCards();
-      this.stage = 'cards';
+      // 業績考核：正職起要達標，沒達標記一次警告，一週累積 strikesMax 次 → 開除
+      const met = !this.quota || this.kpiDay >= this.quota;
+      if (!met) this.strikes++;
+      const fired = !met && this.strikes >= TUNE.strikesMax;
+      this.verdict = { quota: this.quota, met, strikes: this.strikes, fired };
+      this.history.push({ week: this.week, day: this.day, kpi: this.kpiDay, quota: this.quota, met, done: this.doneCount, maxCombo: this.maxCombo, promotions: [...this.promotions] });
+      if (fired) result = 'fired';
     }
+    this.over = result;
+    if (result === 'win') { this.rollShop(); this.stage = 'shop'; }
     else this.stage = 'lose';
     this.emit('gameOver', { result });
   }
