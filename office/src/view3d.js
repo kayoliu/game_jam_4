@@ -2,7 +2,7 @@
 // 場景用方塊拼出的低多邊形辦公室，配置對照 game.js 的 OBSTACLES / STATIONS（1 單位 = 40 像素）。
 // 文字類 UI（HUD、工作單、對話泡泡、計時條）是 DOM，投影到 3D 位置上。
 import * as THREE from 'three';
-import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES, COWORKERS } from './game.js';
+import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES, COWORKERS, TRAITS } from './game.js';
 import { sfx } from './sfx.js';
 
 const S = 40;
@@ -184,6 +184,18 @@ export class View3D {
       scene.add(v.root, ring);
       v.ring = ring;
       this.coworkerViews[c.id] = v;
+      // 自己手上的工作：桌上的紙堆
+      const desk = { aming: [232, 168], mei: [652, 168], chen: [446, 440] }[c.id] ?? [c.x, c.y - 120];
+      v.stack = new THREE.Group();
+      v.stack.position.set(wx(desk[0]), 1.0, wz(desk[1]));
+      scene.add(v.stack);
+      v.reams = [];
+      for (let i = 0; i < 6; i++) {
+        const r = box(v.stack, 0.7, 0.14, 0.9, i % 2 ? 0xfafafa : 0xf0ede4, (Math.random() - 0.5) * 0.1, i * 0.15, (Math.random() - 0.5) * 0.1);
+        r.rotation.y = (Math.random() - 0.5) * 0.3;
+        r.visible = false;
+        v.reams.push(r);
+      }
     }
 
     // 粒子（紙片）
@@ -580,7 +592,7 @@ export class View3D {
     this.redV = $('redV'); this.darkV = $('darkV');
     this.overlay = $('overlay'); this.overTitle = $('overTitle'); this.overBody = $('overBody'); this.cardsEl = $('cards');
     this.cwLabels = {};
-    for (const c of COWORKERS) this.cwLabels[c.id] = el('cwname', `🙋 ${c.name}<span class="grudge"></span>`);
+    for (const c of COWORKERS) this.cwLabels[c.id] = el('cwname', `${TRAITS[c.trait].icon} ${c.name}・${TRAITS[c.trait].label}<span class="grudge"></span>`);
     this.passHint = el('', '');
     this.passHint.id = 'passHint';
   }
@@ -597,7 +609,7 @@ export class View3D {
   gp(x, y, h = 0) { return new THREE.Vector3(wx(x), h, wz(y)); }
 
   // ---------- 上班前 / 下班選升級 / 輸了 ----------
-  setOverlay(title, lines, top = 230) {
+  setOverlay(title, lines, top = 230, lineHeight = 40) {
     this.overlay.style.display = 'block';
     this.bannerLife = 0;
     this.bannerEl.style.opacity = 0;
@@ -605,7 +617,16 @@ export class View3D {
     this.cardsEl.innerHTML = '';
     this.overTitle.style.marginTop = `${top - 60}px`;
     this.overTitle.textContent = title;
+    this.overBody.style.lineHeight = `${lineHeight}px`;
     this.overBody.textContent = lines.join(String.fromCharCode(10));
+  }
+
+  // 同事頭上的狀態：怨氣格、手上的工作、崩潰倒數
+  coworkerStatus(c) {
+    if (c.out > 0) return `💥 崩潰中 ${Math.ceil(c.out)}s`;
+    const grudge = c.grudgeMax === Infinity ? '' : (c.grudge > 0 ? '😠'.repeat(c.grudge) + '·'.repeat(c.grudgeMax - c.grudge) : '');
+    const pile = c.pile.length ? `📄${c.pile.length}${c.tr.breakAt ? `/${c.tr.breakAt}` : ''}` : '';
+    return [grudge, pile].filter(Boolean).join(' ');
   }
 
   upgradeIcons() {
@@ -622,8 +643,9 @@ export class View3D {
       '方向鍵 / WASD 移動　　在工作站上看準時機按 空白鍵：綠區 = 1 下，金區 PERFECT = 2 下',
       'Q 換一份做（進度保留）　　工作有 普通 / ⚡急 / 🔥超急，越急薪水越高、逾期罰越重',
       '🙅 老闆剛丟完、還沒回辦公室時按 X 當面推掉（越推扣越多考績，但老闆期待會降）',
-      '🙋 站到同事旁邊按 空白鍵 甩鍋（Q 選哪份）：怨氣 3 格滿了他會丟回 ⚡急件，老闆在外面看到會被抓',
+      '🙋 站到同事旁邊按 空白鍵 甩鍋（Q 選哪份）：怨氣滿了他會丟回 ⚡急件，老闆在外面看到會被抓',
       `🔥 逾期的工作會變成爛攤子冒煙 ${TUNE.messTime} 秒，這時甩給同事就由他背鍋（怨氣 +${TUNE.messGrudge}），不然扣你考績`,
+      ...COWORKERS.map((c) => `${TRAITS[c.trait].icon} ${c.name}・${TRAITS[c.trait].label}：${TRAITS[c.trait].desc}`),
       '💻 寫程式　📄 報告 = 電腦 › 印表機 › 交給老闆　📞 接電話',
       '老闆門開一條縫 + ❗ = 下一波要來了。兩波之間是摸魚時機（按住 💧），被看到扣考績',
       '壓力 100 → 崩潰　體力 0 → 送醫院　體力太高 = 太閒沒薪水　☕ 咖啡：每下算兩下',
@@ -639,7 +661,7 @@ export class View3D {
       '',
       '按 空白鍵 上班',
     ];
-    this.setOverlay(title, lines, first ? 200 : 260);
+    this.setOverlay(title, lines, first ? 120 : 260, first ? 34 : 40);
   }
 
   // 下班：結算 + 三選一
@@ -806,6 +828,30 @@ export class View3D {
           this.burst(this.pHead(cv, -0.8), e.mess ? 0x616161 : 0xf5ecd2, e.mess ? 14 : 8, 4);
           if (e.text) this.say(e.coworker.id, e.text, e.mess ? 0xffcdd2 : 0xffffff, e.mess ? 0x8b0000 : 0x333333);
           this.floatAt(this.pHead(cv, 1.2), e.mess ? `🔥 爛攤子 → ${e.coworker.name} 背鍋` : `甩鍋 ${TASK_TYPES[e.task.type].icon} → ${e.coworker.name}`, e.mess ? 0xff8a65 : 0xce93d8);
+          break;
+        }
+        case 'snitch': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.caught();
+          this.say(e.coworker.id, e.text, 0xfff9c4, 0x6d4c41);
+          this.floatAt(this.pHead(cv, 1.5), `🤭 被告狀！考績 -${e.perf}  老闆期待↑`, 0xffb74d);
+          break;
+        }
+        case 'coworkerBreak': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.tooMuch();
+          this.say(e.coworker.id, e.text, 0xffcdd2, 0x8b0000);
+          this.burst(this.pHead(cv, -0.6), 0xf5ecd2, 24, 9);
+          this.showBanner(`💥 ${e.coworker.name} 崩潰了！丟回 ${e.count} 份 ⚡急件`, 0xff8a65, 2);
+          this.shake = 0.4;
+          break;
+        }
+        case 'rookieFail': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.warn();
+          this.say(e.coworker.id, e.text, 0xffffff, 0x333333);
+          this.burst(this.pHead(cv, -0.6), 0x616161, 12, 5);
+          this.floatAt(this.pHead(cv, 1.5), `🐣 ${e.coworker.name} 搞砸了：🔥爛攤子飛回來`, 0xff7043);
           break;
         }
         case 'messStart':
@@ -985,14 +1031,21 @@ export class View3D {
     for (const c of g.coworkers) {
       const v = this.coworkerViews[c.id];
       const isNear = near && near.id === c.id;
-      const face = isNear ? Math.atan2(wx(p.x) - wx(c.x), wz(p.y) - wz(c.y)) : Math.PI;
-      this.animChar(v, c.x, c.y, dt, { moving: false, working: isNear ? null : 'typing', face });
-      const full = c.grudge >= TUNE.grudgeMax - 1;
-      v.body.position.x = full ? (Math.random() - 0.5) * 0.06 : 0;
-      v.ring.material.opacity = isNear ? 1 : 0.35;
+      const out = c.out > 0;
+      const face = isNear && !out ? Math.atan2(wx(p.x) - wx(c.x), wz(p.y) - wz(c.y)) : Math.PI;
+      this.animChar(v, c.x, c.y, dt, { moving: false, working: isNear || out || !c.pile.length ? null : 'typing', face });
+      const full = !out && (c.grudge >= c.grudgeMax - 1 || (c.tr.breakAt && c.pile.length >= c.tr.breakAt - 1));
+      v.body.position.x = full || out ? (Math.random() - 0.5) * (out ? 0.1 : 0.06) : 0;
+      // 崩潰中：整個人垮掉、低頭
+      v.body.rotation.x += ((out ? 0.35 : 0) - v.body.rotation.x) * Math.min(1, dt * 6);
+      if (out) v.head.rotation.x = 0.5;
+      v.mats.forEach((m) => m.emissive.setHex(out ? 0x202040 : 0x000000));
+      v.ring.material.opacity = out ? 0.1 : isNear ? 1 : 0.35;
+      v.reams.forEach((r, i) => { r.visible = i < c.pile.length; });
+      v.stack.rotation.z = full ? Math.sin(now * 9) * 0.05 : 0;
       const lab = this.cwLabels[c.id];
       const gr = lab.lastElementChild;
-      gr.textContent = c.grudge > 0 ? '😠'.repeat(c.grudge) + '·'.repeat(TUNE.grudgeMax - c.grudge) : '';
+      gr.textContent = this.coworkerStatus(c);
       gr.style.transform = full ? `scale(${1 + 0.12 * Math.sin(now * 16)})` : '';
       this.place(lab, this.gp(c.x, c.y + 18), -50, 0);
     }
@@ -1098,7 +1151,7 @@ export class View3D {
     this.passHint.style.display = showPass ? 'block' : 'none';
     if (showPass) {
       const ft = g.focusTask();
-      this.passHint.textContent = !ft ? '手上沒工作' : g.boss.state !== 'inside' ? '⚠ 老闆在看！'
+      this.passHint.textContent = near.out > 0 ? `💥 ${near.name}崩潰中，不收` : !ft ? '手上沒工作' : g.boss.state !== 'inside' ? '⚠ 老闆在看！'
         : ft.mess ? `空白鍵 甩爛攤子 🔥${TASK_TYPES[ft.type].name}（怨氣 +${TUNE.messGrudge}）` : `空白鍵 甩鍋 ${URGENCY[ft.urgency].icon}${TASK_TYPES[ft.type].name}`;
       this.place(this.passHint, head, -50, -100, showQ ? -46 : -6);
     }

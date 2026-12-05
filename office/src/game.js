@@ -52,8 +52,7 @@ export const TUNE = {
   refusePerf: 3,            // 第 n 次推掉扣 n × 這個值的考績（越推越難看）
   refuseExpect: 6,          // 推掉一份，老闆期待降這麼多
   refuseStress: 2,          // 當面拒絕有點尷尬
-  // 甩鍋：站到同事旁邊把工作丟給他
-  grudgeMax: 3,             // 同事怨氣滿了就把工作丟回來
+  // 甩鍋：站到同事旁邊把工作丟給他（怨氣上限依個性，見 TRAITS）
   grudgeCool: 22,           // 每過這麼多秒，怨氣消 1
   grudgeReturn: 2,          // 怨氣爆發時丟回幾份（都是 ⚡急）
   passCaughtPerf: 6,        // 甩鍋被老闆看到扣考績
@@ -62,17 +61,37 @@ export const TUNE = {
   messTime: 4,              // 冒煙幾秒
   messGrudge: 2,            // 甩爛攤子一次加幾格怨氣（普通工作是 1）
   messCaughtMul: 2,         // 甩爛攤子被老闆抓到，懲罰倍率
+  // 抓耙子告狀
+  snitchPerf: 4,            // 告一次扣考績（爛攤子 ×2）
+  snitchExpect: 6,          // 老闆期待上升
+};
+
+// 同事個性：每種都有規則上的差異，讓「甩給誰」變成要想的事
+// grudgeMax = 怨氣上限（滿了丟回急件）；workEvery = 幾秒消化掉自己工作堆裡的一份
+export const TRAITS = {
+  pushover: { label: '老好人', icon: '😇', desc: '很能忍（怨氣 6 格），但自己手上堆到 4 份會崩潰，全部變急件丟回給你',
+    grudgeMax: 6, workEvery: 9, breakAt: 4, breakOut: 15 },
+  snitch:   { label: '抓耙子', icon: '🤭', desc: '收得下，但常去跟老闆告狀（甩爛攤子更容易被告）',
+    grudgeMax: 4, workEvery: 6, snitch: 0.35, snitchMess: 0.7 },
+  rookie:   { label: '新人',   icon: '🐣', desc: '什麼都收、不會生氣，但常搞砸，做壞的會變爛攤子飛回來',
+    grudgeMax: Infinity, workEvery: 8, fail: 0.45, failMess: 0.8 },
 };
 
 // 同事：可以甩鍋的對象。x, y = 站的位置（腳底）
 export const COWORKERS = [
-  { id: 'aming', name: '阿明', x: 200, y: 322, r: 55, shirt: 0x6d8b74, hair: 0x2a1d14 },
-  { id: 'mei',   name: '小美', x: 600, y: 322, r: 55, shirt: 0xc77d9b, hair: 0x6b3b22 },
+  { id: 'aming', name: '阿明', trait: 'pushover', x: 200, y: 322, r: 55, shirt: 0x6d8b74, hair: 0x2a1d14 },
+  { id: 'mei',   name: '小美', trait: 'snitch',   x: 600, y: 322, r: 55, shirt: 0xc77d9b, hair: 0x6b3b22 },
+  { id: 'chen',  name: '小陳', trait: 'rookie',   x: 440, y: 586, r: 50, shirt: 0xe8c547, hair: 0x1d1a17 },
 ];
 const LINES_PASS = ['蛤…好啦', '我也很忙欸', '又是我？', '這次就算了', '你欠我一次'];
 const LINES_RETURN = ['這些還你！', '我不是你的垃圾桶', '自己的工作自己做！', '老闆，這是他的'];
 const LINES_REFUSE = ['蛤？你說什麼？', '…好吧，我找別人', '年輕人不要挑工作', '你很有個性嘛'];
 const LINES_MESS = ['這都燒起來了吧？！', '為什麼是我背鍋…', '你是不是故意的', '我記住了喔'];
+const LINES_PUSHOVER = ['好啊，沒問題', '放著吧，我來', '應該…還做得完', '你也辛苦了'];
+const LINES_SNITCH = ['老闆～他又丟工作給我', '老闆，這不是我的耶', '我只是說實話喔', '老闆你要不要看一下'];
+const LINES_ROOKIE = ['好的前輩！', '我會努力的！', '這個要怎麼做…？', '交給我吧！（大概）'];
+const LINES_ROOKIE_FAIL = ['前輩…我好像搞砸了', '對不起！這個壞掉了', '它自己燒起來的…', '我不知道怎麼辦…'];
+const LINES_BREAK = ['我受夠了！！！', '全部還給你！', '我也是人啊！', '今天我不幹了'];
 
 export const STATIONS = {
   pc:      { name: '你的電腦', icon: '💻', x: 385,  y: 312, r: 50, color: 0x4fc3f7 },
@@ -221,7 +240,11 @@ export class Game {
     this.refused = 0;           // 今天推掉幾份
     this.passed = 0;            // 今天甩鍋幾份
     this.dumped = 0;            // 今天甩掉幾個爛攤子
-    this.coworkers = COWORKERS.map((c) => ({ ...c, grudge: 0, cool: 0 }));
+    // pile = 同事自己手上的工作（被你甩過去的），會慢慢消化；out = 崩潰中，暫時不收工作
+    this.coworkers = COWORKERS.map((c) => {
+      const tr = TRAITS[c.trait];
+      return { ...c, tr, grudgeMax: tr.grudgeMax, grudge: 0, cool: 0, pile: [], workT: tr.workEvery, out: 0 };
+    });
     this.events = [];
   }
 
@@ -475,6 +498,7 @@ export class Game {
   passTask() {
     const c = this.coworkerAt(this.player.x, this.player.y);
     const t = this.focusTask();
+    if (c && c.out > 0) { this.emit('hint', { text: `${c.name}崩潰中，不收` }); return; }
     if (!c || !t) { this.emit('hint', { text: '手上沒工作可以丟' }); return; }
     this.tasks.splice(this.tasks.indexOf(t), 1);
     if (this.focusId === t.id) this.focusId = null;
@@ -493,17 +517,32 @@ export class Game {
       return;
     }
 
-    // 爛攤子丟出去 = 考績由同事扛，但他會更火大
-    c.grudge = Math.min(TUNE.grudgeMax, c.grudge + (t.mess ? TUNE.messGrudge : 1));
+    // 爛攤子丟出去 = 考績由同事扛，但他會更火大（新人不會生氣）
+    const mess = !!t.mess;
+    if (c.grudgeMax !== Infinity) c.grudge = Math.min(c.grudgeMax, c.grudge + (mess ? TUNE.messGrudge : 1));
     c.cool = TUNE.grudgeCool;
-    if (t.mess) this.dumped = (this.dumped ?? 0) + 1;
-    if (c.grudge < TUNE.grudgeMax) {
-      this.emit('passed', { coworker: c, task: t, mess: !!t.mess, text: pick(t.mess ? LINES_MESS : LINES_PASS) });
+    if (mess) this.dumped++;
+
+    // 抓耙子：有機率去跟老闆告狀
+    if (c.tr.snitch && Math.random() < (mess ? c.tr.snitchMess : c.tr.snitch)) {
+      const perf = TUNE.snitchPerf * (mess ? 2 : 1);
+      this.perf -= perf;
+      this.expect += TUNE.snitchExpect;
+      this.breakCombo('snitch');
+      this.emit('snitch', { coworker: c, task: t, mess, perf, text: pick(LINES_SNITCH) });
+    }
+
+    if (c.grudge < c.grudgeMax) {
+      c.pile.push({ type: t.type, mess });
+      const lines = mess ? LINES_MESS : c.trait === 'pushover' ? LINES_PUSHOVER : c.trait === 'rookie' ? LINES_ROOKIE : LINES_PASS;
+      this.emit('passed', { coworker: c, task: t, mess, text: pick(lines) });
+      // 老好人：堆太多就崩潰，全部丟回來
+      if (c.tr.breakAt && c.pile.length >= c.tr.breakAt) this.coworkerBreak(c);
       return;
     }
     // 怨氣爆了：連本帶利丟回來
     c.grudge = 0;
-    this.emit('passed', { coworker: c, task: t, mess: !!t.mess, text: '' });
+    this.emit('passed', { coworker: c, task: t, mess, text: '' });
     for (let i = 0; i < TUNE.grudgeReturn; i++) {
       this.addTask(i === 0 ? t.type : (Math.random() < 0.5 ? 'code' : 'report'), { urgency: 1, from: c.id });
     }
@@ -511,11 +550,38 @@ export class Game {
     this.emit('grudgeBurst', { coworker: c, count: TUNE.grudgeReturn, text: pick(LINES_RETURN) });
   }
 
+  // 老好人崩潰：手上的全部變急件丟回給你，之後一陣子不收工作
+  coworkerBreak(c) {
+    const back = c.pile.splice(0);
+    for (const job of back) this.addTask(job.type === 'call' ? 'code' : job.type, { urgency: 1, from: c.id });
+    c.grudge = 0;
+    c.out = c.tr.breakOut;
+    this.addStress(TUNE.stressCaught);
+    this.emit('coworkerBreak', { coworker: c, count: back.length, text: pick(LINES_BREAK) });
+  }
+
   updateCoworkers(dt) {
     for (const c of this.coworkers) {
-      if (c.grudge <= 0) continue;
-      c.cool -= dt;
-      if (c.cool <= 0) { c.grudge--; c.cool = TUNE.grudgeCool; }
+      if (c.out > 0) c.out -= dt;
+      if (c.grudge > 0) {
+        c.cool -= dt;
+        if (c.cool <= 0) { c.grudge--; c.cool = TUNE.grudgeCool; }
+      }
+      // 消化自己手上的工作
+      if (!c.pile.length) { c.workT = c.tr.workEvery; continue; }
+      c.workT -= dt;
+      if (c.workT > 0) continue;
+      c.workT = c.tr.workEvery;
+      const job = c.pile.shift();
+      // 新人：常搞砸，做壞的變成爛攤子飛回你手上
+      if (c.tr.fail && Math.random() < (job.mess ? c.tr.failMess : c.tr.fail)) {
+        this.addTask(job.type, { urgency: 1, from: c.id });
+        const t = this.tasks[this.tasks.length - 1];
+        t.mess = true;
+        t.messLeft = TUNE.messTime;
+        t.timeLeft = 0;
+        this.emit('rookieFail', { coworker: c, task: t, text: pick(LINES_ROOKIE_FAIL) });
+      }
     }
   }
 
