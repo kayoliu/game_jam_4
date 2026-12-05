@@ -623,6 +623,7 @@ export class View3D {
       'Q 換一份做（進度保留）　　工作有 普通 / ⚡急 / 🔥超急，越急薪水越高、逾期罰越重',
       '🙅 老闆剛丟完、還沒回辦公室時按 X 當面推掉（越推扣越多考績，但老闆期待會降）',
       '🙋 站到同事旁邊按 空白鍵 甩鍋（Q 選哪份）：怨氣 3 格滿了他會丟回 ⚡急件，老闆在外面看到會被抓',
+      `🔥 逾期的工作會變成爛攤子冒煙 ${TUNE.messTime} 秒，這時甩給同事就由他背鍋（怨氣 +${TUNE.messGrudge}），不然扣你考績`,
       '💻 寫程式　📄 報告 = 電腦 › 印表機 › 交給老闆　📞 接電話',
       '老闆門開一條縫 + ❗ = 下一波要來了。兩波之間是摸魚時機（按住 💧），被看到扣考績',
       '壓力 100 → 崩潰　體力 0 → 送醫院　體力太高 = 太閒沒薪水　☕ 咖啡：每下算兩下',
@@ -802,11 +803,16 @@ export class View3D {
         case 'passed': {
           const cv = this.coworkerViews[e.coworker.id];
           sfx.step();
-          this.burst(this.pHead(cv, -0.8), 0xf5ecd2, 8, 4);
-          if (e.text) this.say(e.coworker.id, e.text, 0xffffff, 0x333333);
-          this.floatAt(this.pHead(cv, 1.2), `甩鍋 ${TASK_TYPES[e.task.type].icon} → ${e.coworker.name}`, 0xce93d8);
+          this.burst(this.pHead(cv, -0.8), e.mess ? 0x616161 : 0xf5ecd2, e.mess ? 14 : 8, 4);
+          if (e.text) this.say(e.coworker.id, e.text, e.mess ? 0xffcdd2 : 0xffffff, e.mess ? 0x8b0000 : 0x333333);
+          this.floatAt(this.pHead(cv, 1.2), e.mess ? `🔥 爛攤子 → ${e.coworker.name} 背鍋` : `甩鍋 ${TASK_TYPES[e.task.type].icon} → ${e.coworker.name}`, e.mess ? 0xff8a65 : 0xce93d8);
           break;
         }
+        case 'messStart':
+          sfx.warn();
+          this.floatAt(this.pHead(P, 1.3), `🔥 ${TASK_TYPES[e.task.type].name} 搞砸了！${TUNE.messTime} 秒內甩給同事`, 0xff7043);
+          this.shake = Math.max(this.shake, 0.15);
+          break;
         case 'grudgeBurst': {
           const cv = this.coworkerViews[e.coworker.id];
           sfx.tooMuch();
@@ -819,7 +825,7 @@ export class View3D {
         case 'passCaught':
           sfx.caught();
           this.say('boss', '自己的工作自己做！', 0xffcdd2, 0x8b0000);
-          this.floatAt(this.pHead(P, 0.9), `甩鍋被抓 考績 -${TUNE.passCaughtPerf}`, 0xef5350);
+          this.floatAt(this.pHead(P, 0.9), `甩鍋被抓 考績 -${e.perf ?? TUNE.passCaughtPerf}`, 0xef5350);
           this.shake = 0.25;
           break;
         case 'caught':
@@ -847,10 +853,10 @@ export class View3D {
     e.innerHTML = `<div class="t-title">${def.icon} ${def.name}</div>`
       + (task.urgency ? `<div class="t-tag" style="background:${hex(u.color)}">${u.icon}${u.name}</div>` : '')
       + `<div class="t-steps">${def.steps.map((s, i) => `<span class="st">${STATIONS[s].icon}</span>${i < def.steps.length - 1 ? '<span class="ar">›</span>' : ''}`).join('')}</div>`
-      + '<div class="t-pause">⏸</div><div class="t-refuse">X 推掉</div><div class="t-prog"></div><div class="t-time"><i></i></div>';
+      + '<div class="t-pause">⏸</div><div class="t-refuse">X 推掉</div><div class="t-mess"></div><div class="t-prog"></div><div class="t-time"><i></i></div>';
     e.style.opacity = 0;
     this.ticketsEl.appendChild(e);
-    return { e, x: 0, y: 0, alpha: 0, steps: [...e.querySelectorAll('.st')], pause: e.querySelector('.t-pause'), refuse: e.querySelector('.t-refuse'), prog: e.querySelector('.t-prog'), time: e.querySelector('.t-time i') };
+    return { e, x: 0, y: 0, alpha: 0, steps: [...e.querySelectorAll('.st')], pause: e.querySelector('.t-pause'), refuse: e.querySelector('.t-refuse'), mess: e.querySelector('.t-mess'), stepsEl: e.querySelector('.t-steps'), prog: e.querySelector('.t-prog'), time: e.querySelector('.t-time i') };
   }
 
   syncTickets(dt) {
@@ -865,7 +871,7 @@ export class View3D {
     }
     const focus = g.focusTask();
     const refusable = new Set(g.refusable.map((t) => t.id));
-    const ordered = [...g.tasks].sort((a, b) => b.urgency - a.urgency || a.timeLeft - b.timeLeft);
+    const ordered = [...g.tasks].sort((a, b) => (b.mess ? 1 : 0) - (a.mess ? 1 : 0) || b.urgency - a.urgency || a.timeLeft - b.timeLeft);
     const blink = Math.floor(performance.now() / 200) % 2;
     ordered.forEach((t, i) => {
       let c = this.tickets.get(t.id);
@@ -889,7 +895,19 @@ export class View3D {
       const isFocus = focus && focus.id === t.id;
       c.e.classList.toggle('focus', !!isFocus);
       c.e.classList.toggle('blink', ratio < 0.25 && !!blink);
-      c.pause.style.display = !isFocus && !canRefuse && (t.progress > 0 || t.step > 0) ? 'block' : 'none';
+      c.pause.style.display = !isFocus && !canRefuse && !t.mess && (t.progress > 0 || t.step > 0) ? 'block' : 'none';
+      // 爛攤子：冒煙倒數，只能拿去甩鍋
+      c.e.classList.toggle('mess', !!t.mess);
+      c.stepsEl.style.display = t.mess ? 'none' : 'flex';
+      c.mess.style.display = t.mess ? 'block' : 'none';
+      if (t.mess) {
+        const left = Math.max(0, t.messLeft);
+        c.mess.textContent = `🔥 爛攤子 ${left.toFixed(1)}s 快甩鍋！`;
+        c.time.style.width = `${left / TUNE.messTime * 154}px`;
+        c.time.style.background = blink ? '#ff6d00' : '#d50000';
+        c.e.classList.toggle('blink', !!blink);
+        c.e.style.transform = `translate(${c.x + (Math.random() - 0.5) * 2}px, ${c.y}px)`;
+      }
     });
   }
 
@@ -1080,7 +1098,8 @@ export class View3D {
     this.passHint.style.display = showPass ? 'block' : 'none';
     if (showPass) {
       const ft = g.focusTask();
-      this.passHint.textContent = !ft ? '手上沒工作' : g.boss.state !== 'inside' ? '⚠ 老闆在看！' : `空白鍵 甩鍋 ${URGENCY[ft.urgency].icon}${TASK_TYPES[ft.type].name}`;
+      this.passHint.textContent = !ft ? '手上沒工作' : g.boss.state !== 'inside' ? '⚠ 老闆在看！'
+        : ft.mess ? `空白鍵 甩爛攤子 🔥${TASK_TYPES[ft.type].name}（怨氣 +${TUNE.messGrudge}）` : `空白鍵 甩鍋 ${URGENCY[ft.urgency].icon}${TASK_TYPES[ft.type].name}`;
       this.place(this.passHint, head, -50, -100, showQ ? -46 : -6);
     }
 
@@ -1100,12 +1119,26 @@ export class View3D {
       if (f.life <= 0) { f.e.remove(); this.floats.splice(this.floats.indexOf(f), 1); }
     }
 
+    // 手上有爛攤子：頭上冒黑煙
+    this.smokeT = (this.smokeT ?? 0) - dt;
+    if (g.started && !g.over && this.smokeT <= 0 && g.tasks.some((t) => t.mess)) {
+      this.smokeT = 0.1;
+      const v = this.pHead(P, 0.1);
+      v.x += (Math.random() - 0.5) * 0.4;
+      const m = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: Math.random() < 0.3 ? 0xff7043 : 0x4a4a4a, transparent: true }));
+      m.scale.setScalar(0.18 + Math.random() * 0.14);
+      m.position.copy(v);
+      m.userData = { vx: (Math.random() - 0.5) * 0.6, vz: (Math.random() - 0.5) * 0.6, vy: 2.2, life: 0.9, spin: 2, smoke: true };
+      this.scene.add(m);
+      this.particles.push(m);
+    }
+
     // 粒子
     for (const q of [...this.particles]) {
       const u = q.userData;
       u.life -= dt;
       if (u.life <= 0) { this.scene.remove(q); q.material.dispose(); this.particles.splice(this.particles.indexOf(q), 1); continue; }
-      u.vy -= 14 * dt;
+      if (u.smoke) { u.vy *= 1 - dt; q.scale.multiplyScalar(1 + dt * 1.2); } else u.vy -= 14 * dt;
       q.position.x += u.vx * dt; q.position.y = Math.max(0.03, q.position.y + u.vy * dt); q.position.z += u.vz * dt;
       if (q.position.y <= 0.03) { u.vx *= 0.8; u.vz *= 0.8; }
       q.rotation.x += u.spin * dt; q.rotation.y += u.spin * 0.5 * dt;

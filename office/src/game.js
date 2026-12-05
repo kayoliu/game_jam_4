@@ -58,6 +58,10 @@ export const TUNE = {
   grudgeReturn: 2,          // 怨氣爆發時丟回幾份（都是 ⚡急）
   passCaughtPerf: 6,        // 甩鍋被老闆看到扣考績
   passCaughtExpect: 5,
+  // 爛攤子：逾期的工作先冒煙一陣子才真的扣分，這段時間可以甩給同事
+  messTime: 4,              // 冒煙幾秒
+  messGrudge: 2,            // 甩爛攤子一次加幾格怨氣（普通工作是 1）
+  messCaughtMul: 2,         // 甩爛攤子被老闆抓到，懲罰倍率
 };
 
 // 同事：可以甩鍋的對象。x, y = 站的位置（腳底）
@@ -68,6 +72,7 @@ export const COWORKERS = [
 const LINES_PASS = ['蛤…好啦', '我也很忙欸', '又是我？', '這次就算了', '你欠我一次'];
 const LINES_RETURN = ['這些還你！', '我不是你的垃圾桶', '自己的工作自己做！', '老闆，這是他的'];
 const LINES_REFUSE = ['蛤？你說什麼？', '…好吧，我找別人', '年輕人不要挑工作', '你很有個性嘛'];
+const LINES_MESS = ['這都燒起來了吧？！', '為什麼是我背鍋…', '你是不是故意的', '我記住了喔'];
 
 export const STATIONS = {
   pc:      { name: '你的電腦', icon: '💻', x: 385,  y: 312, r: 50, color: 0x4fc3f7 },
@@ -215,6 +220,7 @@ export class Game {
     this.boss = { state: 'inside', x: BOSS_DOOR.x, y: BOSS_DOOR.y, timer: TUNE.bossFirst, wait: 0, warned: false, caughtThisTrip: false, facing: -1 };
     this.refused = 0;           // 今天推掉幾份
     this.passed = 0;            // 今天甩鍋幾份
+    this.dumped = 0;            // 今天甩掉幾個爛攤子
     this.coworkers = COWORKERS.map((c) => ({ ...c, grudge: 0, cool: 0 }));
     this.events = [];
   }
@@ -292,7 +298,7 @@ export class Game {
   }
 
   pendingAt(stationId) {
-    return this.tasks.filter((t) => TASK_TYPES[t.type].steps[t.step] === stationId).length;
+    return this.tasks.filter((t) => !t.mess && TASK_TYPES[t.type].steps[t.step] === stationId).length;
   }
 
   rollUrgency() {
@@ -303,11 +309,15 @@ export class Game {
   }
 
   // 工作站上的候選工作：先比緊急層級，再比剩餘時間
+  // 爛攤子不能再做，只能在同事旁邊甩掉（排最前面）
   candidatesAt(stationId) {
+    const atCoworker = stationId === 'coworker';
     return this.tasks
-      .filter((t) => stationId === 'coworker' || TASK_TYPES[t.type].steps[t.step] === stationId)
-      .sort((a, b) => b.urgency - a.urgency || a.timeLeft - b.timeLeft);
+      .filter((t) => atCoworker || (!t.mess && TASK_TYPES[t.type].steps[t.step] === stationId))
+      .sort((a, b) => (atCoworker ? (b.mess ? 1 : 0) - (a.mess ? 1 : 0) : 0) || b.urgency - a.urgency || a.timeLeft - b.timeLeft);
   }
+
+  get messes() { return this.tasks.filter((t) => t.mess); }
 
   // 現在站的地方：工作站 id，或站在同事旁邊時是 'coworker'
   here() {
@@ -440,7 +450,7 @@ export class Game {
   get refusable() {
     const b = this.boss;
     if (b.state !== 'drop' && b.state !== 'back') return [];
-    return this.tasks.filter((t) => t.wave === this.wave && t.step === 0 && t.progress === 0);
+    return this.tasks.filter((t) => !t.mess && t.wave === this.wave && t.step === 0 && t.progress === 0);
   }
 
   refuse() {
@@ -471,26 +481,29 @@ export class Game {
     if (this.meter && this.meter.taskId === t.id) this.meter = null;
     this.passed++;
 
-    // 老闆在外面看到：當場抓包，工作還給你
+    // 老闆在外面看到：當場抓包，工作還給你（爛攤子照樣繼續冒煙）
     if (this.boss.state !== 'inside') {
+      const mul = t.mess ? TUNE.messCaughtMul : 1;
       this.tasks.push(t);
-      this.perf -= TUNE.passCaughtPerf;
-      this.expect += TUNE.passCaughtExpect;
-      this.addStress(TUNE.stressCaught);
+      this.perf -= TUNE.passCaughtPerf * mul;
+      this.expect += TUNE.passCaughtExpect * mul;
+      this.addStress(TUNE.stressCaught * mul);
       this.breakCombo('caught');
-      this.emit('passCaught', { coworker: c, task: t });
+      this.emit('passCaught', { coworker: c, task: t, perf: TUNE.passCaughtPerf * mul });
       return;
     }
 
-    c.grudge++;
+    // 爛攤子丟出去 = 考績由同事扛，但他會更火大
+    c.grudge = Math.min(TUNE.grudgeMax, c.grudge + (t.mess ? TUNE.messGrudge : 1));
     c.cool = TUNE.grudgeCool;
+    if (t.mess) this.dumped = (this.dumped ?? 0) + 1;
     if (c.grudge < TUNE.grudgeMax) {
-      this.emit('passed', { coworker: c, task: t, text: pick(LINES_PASS) });
+      this.emit('passed', { coworker: c, task: t, mess: !!t.mess, text: pick(t.mess ? LINES_MESS : LINES_PASS) });
       return;
     }
     // 怨氣爆了：連本帶利丟回來
     c.grudge = 0;
-    this.emit('passed', { coworker: c, task: t, text: '' });
+    this.emit('passed', { coworker: c, task: t, mess: !!t.mess, text: '' });
     for (let i = 0; i < TUNE.grudgeReturn; i++) {
       this.addTask(i === 0 ? t.type : (Math.random() < 0.5 ? 'code' : 'report'), { urgency: 1, from: c.id });
     }
@@ -562,7 +575,15 @@ export class Game {
 
     for (const t of [...this.tasks]) {
       t.timeLeft -= dt;
-      if (t.timeLeft <= 0) {
+      if (t.timeLeft <= 0 && !t.mess) {
+        t.mess = true;
+        t.messLeft = TUNE.messTime;
+        if (this.focusId === t.id) this.focusId = null;
+        if (this.meter && this.meter.taskId === t.id) this.meter = null;
+        this.emit('messStart', { task: t });
+      }
+      if (t.mess) t.messLeft -= dt;
+      if (t.mess && t.messLeft <= 0) {
         this.tasks.splice(this.tasks.indexOf(t), 1);
         const u = URGENCY[t.urgency];
         this.perf -= Math.round(TUNE.failPerf * u.fail * this.mod.failPerf);

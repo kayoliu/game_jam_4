@@ -302,6 +302,11 @@ export class View {
     }
     c.focus = focus;
     c.pause = pause;
+    // 爛攤子：逾期後冒煙倒數，只能拿去甩鍋
+    const mess = txt('', 16, 0xffffff, { stroke: { color: 0xb71c1c, width: 5 } });
+    mess.position.set(10, 33);
+    mess.visible = false;
+    c.mess = mess;
     const steps = new Container();
     steps.position.set(10, 32);
     const stepTexts = def.steps.map((sid, i) => {
@@ -318,8 +323,9 @@ export class View {
     const bar = new Graphics();
     bar.position.set(8, 62);
     c.addChildAt(bg, 0);
-    c.addChild(title, steps, bar, pause, refuse, focus);
+    c.addChild(title, steps, bar, pause, refuse, mess, focus);
     c.stepTexts = stepTexts;
+    c.steps = steps;
     c.bar = bar;
     c.bg = bg;
     c.alpha = 0;
@@ -340,7 +346,8 @@ export class View {
     let i = 0;
     const focus = g.focusTask();
     const refusable = new Set(g.refusable.map((t) => t.id));
-    const ordered = [...g.tasks].sort((a, b) => b.urgency - a.urgency || a.timeLeft - b.timeLeft);
+    const ordered = [...g.tasks].sort((a, b) => (b.mess ? 1 : 0) - (a.mess ? 1 : 0) || b.urgency - a.urgency || a.timeLeft - b.timeLeft);
+    const blink = Math.floor(performance.now() / 200) % 2;
     for (const t of ordered) {
       let c = this.tickets.get(t.id);
       if (!c) { c = this.makeTicket(t); this.tickets.set(t.id, c); }
@@ -366,7 +373,20 @@ export class View {
       c.pause.visible = !isFocus && (t.progress > 0 || t.step > 0);
       c.refuse.visible = refusable.has(t.id);
       if (c.refuse.visible) c.refuse.scale.set(1 + 0.08 * Math.sin(performance.now() / 70));
-      c.bg.tint = ratio < 0.25 && Math.floor(performance.now() / 200) % 2 ? 0xffb0b0 : 0xffffff;
+      c.bg.tint = ratio < 0.25 && blink ? 0xffb0b0 : 0xffffff;
+      c.steps.visible = !t.mess;
+      c.mess.visible = !!t.mess;
+      if (t.mess) {
+        const left = Math.max(0, t.messLeft);
+        c.mess.text = `🔥 爛攤子 ${left.toFixed(1)}s 快甩鍋！`;
+        c.bar.clear()
+          .rect(0, 0, 156, 9).fill(0x3b3326)
+          .rect(1, 1, 154 * (left / TUNE.messTime), 7).fill(blink ? 0xff6d00 : 0xd50000);
+        c.bg.tint = blink ? 0xff8a80 : 0xbcaaa4;
+        c.pause.visible = false;
+        c.refuse.visible = false;
+        c.x += (Math.random() - 0.5) * 2;
+      }
     }
   }
 
@@ -415,6 +435,7 @@ export class View {
       'Q 換一份做（進度保留）　　工作有 普通 / ⚡急 / 🔥超急，越急薪水越高、逾期罰越重',
       '🙅 老闆剛丟完、還沒回辦公室時按 X 當面推掉（越推扣越多考績，但老闆期待會降）',
       '🙋 站到同事旁邊按 空白鍵 甩鍋（Q 選哪份）：怨氣 3 格滿了他會丟回 ⚡急件，老闆在外面看到會被抓',
+      `🔥 逾期的工作會變成爛攤子冒煙 ${TUNE.messTime} 秒，這時甩給同事就由他背鍋（怨氣 +${TUNE.messGrudge}），不然扣你考績`,
       '💻 寫程式　📄 報告 = 電腦 › 印表機 › 交給老闆　📞 接電話',
       '老闆門上出現 ❗ = 下一波要來了。兩波之間是摸魚時機（按住 💧），被看到扣考績',
       '連續完成 = COMBO：薪水 ×1.5 / ×2 / ×3，但老闆期待也一起漲',
@@ -593,11 +614,16 @@ export class View {
         case 'passed': {
           const cv = this.coworkerViews[e.coworker.id];
           sfx.step();
-          this.burst(cv.x, cv.y - 60, 0xf5ecd2, 8, 220);
-          if (e.text) this.say(e.coworker.id, e.text, 0xffffff, 0x333333);
-          this.floatText(cv.x, cv.y - 150, `甩鍋 ${TASK_TYPES[e.task.type].icon} → ${e.coworker.name}`, 0xce93d8);
+          this.burst(cv.x, cv.y - 60, e.mess ? 0x616161 : 0xf5ecd2, e.mess ? 14 : 8, 220);
+          if (e.text) this.say(e.coworker.id, e.text, e.mess ? 0xffcdd2 : 0xffffff, e.mess ? 0x8b0000 : 0x333333);
+          this.floatText(cv.x, cv.y - 150, e.mess ? `🔥 爛攤子 → ${e.coworker.name} 背鍋` : `甩鍋 ${TASK_TYPES[e.task.type].icon} → ${e.coworker.name}`, e.mess ? 0xff8a65 : 0xce93d8);
           break;
         }
+        case 'messStart':
+          sfx.warn();
+          this.floatText(p.x, p.y - 170, `🔥 ${TASK_TYPES[e.task.type].name} 搞砸了！${TUNE.messTime} 秒內甩給同事`, 0xff7043);
+          this.shake = Math.max(this.shake ?? 0, 0.15);
+          break;
         case 'grudgeBurst': {
           const cv = this.coworkerViews[e.coworker.id];
           sfx.tooMuch();
@@ -610,7 +636,7 @@ export class View {
         case 'passCaught':
           sfx.caught();
           this.say('boss', '自己的工作自己做！', 0xffcdd2, 0x8b0000);
-          this.floatText(p.x, p.y - 150, `甩鍋被抓 考績 -${TUNE.passCaughtPerf}`, 0xef5350);
+          this.floatText(p.x, p.y - 150, `甩鍋被抓 考績 -${e.perf ?? TUNE.passCaughtPerf}`, 0xef5350);
           this.shake = 0.25;
           break;
         case 'caught':
@@ -774,7 +800,8 @@ export class View {
     if (near && g.started && !g.over) {
       const ft = g.focusTask();
       this.passHint.visible = true;
-      this.passHint.text = !ft ? '手上沒工作' : g.boss.state !== 'inside' ? '⚠ 老闆在看！' : `空白鍵 甩鍋 ${URGENCY[ft.urgency].icon}${TASK_TYPES[ft.type].name}`;
+      this.passHint.text = !ft ? '手上沒工作' : g.boss.state !== 'inside' ? '⚠ 老闆在看！'
+        : ft.mess ? `空白鍵 甩爛攤子 🔥${TASK_TYPES[ft.type].name}（怨氣 +${TUNE.messGrudge}）` : `空白鍵 甩鍋 ${URGENCY[ft.urgency].icon}${TASK_TYPES[ft.type].name}`;
       this.passHint.position.set(p.x, p.y - 142);
     }
 
@@ -785,6 +812,13 @@ export class View {
       const k = performance.now() / 1000;
       this.doorWarn.position.set(BOSS_DOOR.x + Math.sin(k * 60) * 4, 120 + Math.sin(k * 8) * 6);
       this.doorWarn.scale.set(1 + 0.15 * Math.sin(k * 16));
+    }
+
+    // 手上有爛攤子：頭上冒黑煙
+    this.smokeT = (this.smokeT ?? 0) - dt;
+    if (g.started && !g.over && this.smokeT <= 0 && g.tasks.some((t) => t.mess)) {
+      this.smokeT = 0.12;
+      this.particles.push({ x: p.x + (Math.random() - 0.5) * 30, y: p.y - 110, vx: (Math.random() - 0.5) * 40, vy: -260, life: 0.7, color: Math.random() < 0.3 ? 0xff7043 : 0x555555, size: 8 + Math.random() * 6 });
     }
 
     this.updateCombo(dt);
