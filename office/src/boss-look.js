@@ -37,8 +37,13 @@ export function makeOfficeBoss(makeChar, box, cyl) {
 
 export function updateBossPose(boss, state, player, dt) {
   const stopped = state.state === 'drop';
-  boss.foldedArms.visible = stopped;
-  boss.armL.visible = boss.armR.visible = !stopped;
+  const throwing = stopped && state.thrown != null && state.wait >= 0.5;
+  boss.foldedArms.visible = stopped && !throwing;
+  boss.armL.visible = boss.armR.visible = !boss.foldedArms.visible;
+  if (throwing) {
+    boss.armR.rotation.x = state.thrown ? -1.1 : -2.6;
+    boss.armL.rotation.x = -0.35;
+  }
   const dx = player.x - state.x, dy = player.y - state.y;
   const angle = Math.atan2(dx, dy) - boss.heading;
   const turn = stopped ? Math.max(-0.52, Math.min(0.52, Math.atan2(Math.sin(angle), Math.cos(angle)))) : 0;

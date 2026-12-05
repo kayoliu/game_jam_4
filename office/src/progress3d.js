@@ -54,8 +54,8 @@ export const UPGRADES = {
     apply: (m) => { m.stressGain *= 0.7; },                          cost: (m) => { m.warn = 0.8; } },
   printer:    { icon: '🖨️', name: '新印表機',   good: '印表機少按 1 下、綠區 +30%', bad: '難度 +2 天',
     apply: (m) => { m.printerHits -= 1; m.zoneSt.printer *= 1.3; },   cost: (m) => { m.extraDays += 2; } },
-  energy:     { icon: '🥤', name: '能量飲料',   good: '每杯咖啡回體力 ×1.5',       bad: '每杯咖啡壓力 +8',
-    apply: (m) => { m.coffeeHeal *= 1.5; },                          cost: (m) => { m.coffeeStress += 8; } },
+  energy:     { icon: '🥤', name: '能量飲料',   good: '每杯咖啡減壓 ×1.5',         bad: '喝咖啡被老闆看到時額外加 12 點壓力',
+    apply: (m) => { m.coffeeRelief *= 1.5; },                        cost: (m) => { m.coffeeCaughtStress += 12; } },
   postit:     { icon: '📝', name: '便利貼牆',   good: '所有任務時限 +15%',         bad: '難度 +2 天',
     apply: (m) => { m.deadline *= 1.15; },                           cost: (m) => { m.extraDays += 2; } },
   ergo:       { icon: '💺', name: '人體工學椅', good: '壓力扣體力 -25%',           bad: '摸魚回體力 -30%',
@@ -88,6 +88,13 @@ export const SHOP_ITEMS = {
   coupon: { icon: '🎟️', name: '業績加倍券', stat: 'kpi',        value: 30 },
 };
 
+export const POCKET_ITEMS = {
+  chocolate: { icon: '🍫', name: '巧克力棒', seconds: 1, stamina: 15, caughtStress: 3,
+    description: '拆包 1 秒回 15 體力，被老闆看到會加壓力' },
+  ball: { icon: '🟡', name: '紓壓球', seconds: 4, relief: 3,
+    description: '每秒降 3 壓力，可分次捏，共 4 秒' },
+};
+
 // 貨的稀有度：當天最高連擊越高，抽到的卡越好（數值 × mult）
 export const CARD_TIERS = [
   { name: '普通', mult: 1,   color: 0x3b3326 },
@@ -109,7 +116,7 @@ export function computeMods(effects, upgrades = [], free = []) {
     speed: 1 + s.speed / 100,
     slack: 1 + s.slack / 100,
     relief: 1 + s.relief / 100,
-    printerHits: 0, warn: null, coffeeHeal: 1, coffeeStress: 0, drain: 1,
+    printerHits: 0, warn: null, coffeeRelief: 1, coffeeCaughtStress: 0, drain: 1,
     messTime: 0, failStress: 1, caughtStress: 1, extraDays: 0, waveExtra: 0,
   };
   const waived = [...free];

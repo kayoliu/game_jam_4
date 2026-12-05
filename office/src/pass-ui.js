@@ -15,7 +15,7 @@ const CSS = `
 /* 冷卻中：變灰，紫色進度從左到右（觸控圓鈕改成從 12 點順時針的扇形）；--p 由 update() 每格設定 0–100 */
 #passFab.cool { background-color: rgba(60,62,80,.85); background-image: linear-gradient(90deg, rgba(142,36,170,.9) calc(var(--p, 0) * 1%), transparent 0); border-color: #9e9e9e; color: #e0e0e6; }
 #passFab .cd { display: block; font-size: 30px; line-height: 1.1; }
-html.touch #passFab { top: auto; right: calc(240px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); width: 76px; height: 76px; padding: 0;
+html.touch #passFab:not([hidden]) { top: auto; right: calc(240px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); width: 76px; height: 76px; padding: 0;
   border-radius: 50%; font-size: 18px; display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.15; }
 html.touch #passFab small { display: none; }
 html.touch #passFab.cool { background-image: conic-gradient(rgba(142,36,170,.9) calc(var(--p, 0) * 1%), transparent 0); }
@@ -59,17 +59,12 @@ export function createPassUi(game, view) {
   const seats = () => game.coworkers.filter((c) => c.remote && !c.remote.out && !c.remote.hosp); // 出局、住院中的不列
   const jobs = () => game.candidatesAt('coworker');
   const curTask = () => { const c = jobs(); return c.find((t) => t.id === taskId) ?? c[0] ?? null; };
-  // 現在不能甩的原因（null = 可以甩）
-  const why = (t) => !t ? '手上沒有工作可以甩'
-    : t.locked ? '🔒 這份是甩鍋券丟來的，甩不掉（換一份試試）'
-    : game.passCool > 0 ? `⏳ 甩太快了，${Math.ceil(game.passCool)} 秒後才能再甩`
-    : game.boss.state !== 'inside' && !(game.buff.pass > 0) ? '⚠ 老闆在外面看！等老闆回辦公室再甩' : null;
   const taskText = (t) => t.mess ? `🔥 爛攤子・${TASK_TYPES[t.type].name}` : `${URGENCY[t.urgency].icon}${TASK_TYPES[t.type].icon} ${TASK_TYPES[t.type].name}`;
   const usable = () => game.mode === 'play' && !game.over && !view.tutorOpen && seats().length > 0;
 
   function passTo(i) {
     const c = seats()[i], t = curTask();
-    if (!c || why(t)) return;
+    if (!c || game.passBlockReason(t, true)) return;
     game.passTask(c, t);
     open = false;
   }
@@ -80,7 +75,11 @@ export function createPassUi(game, view) {
   }
 
   const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
-  fab.addEventListener('pointerdown', (e) => { stop(e); if (usable()) open = !open; });
+  function toggle() {
+    if (!open) taskId = game.focusTask()?.id ?? null;
+    open = !open;
+  }
+  fab.addEventListener('pointerdown', (e) => { stop(e); if (usable()) toggle(); });
   fab.addEventListener('animationend', () => fab.classList.remove('flash')); // 閃完就收起來
   pick.addEventListener('pointerdown', (e) => {
     stop(e);
@@ -93,13 +92,15 @@ export function createPassUi(game, view) {
   bounce.addEventListener('pointerdown', (e) => { stop(e); game.bounceTap = true; });
   for (const el of [fab, pick, bounce]) for (const t of ['pointerup', 'click']) el.addEventListener(t, stop);
   // 鍵盤：E 開關名單，1–3 選人，Esc 關
-  window.addEventListener('keydown', (e) => {
-    if (e.repeat || !usable()) return;
-    if (e.code === 'KeyE') { open = !open; e.preventDefault(); }
-    else if (open && e.code === 'Escape') open = false;
-    else if (open && e.code === 'Tab') { cycle(); e.preventDefault(); }
-    else if (open && /^Digit[1-3]$/.test(e.code)) passTo(+e.code.slice(5) - 1);
-  });
+  function handleKey(e) {
+    if ((!open && e.code !== 'KeyE') || !usable()) return false;
+    if (e.code === 'KeyE') toggle();
+    else if (e.code === 'Escape') open = false;
+    else if (e.code === 'Tab' || e.code === 'KeyQ') cycle();
+    else if (/^Digit[1-3]$/.test(e.code)) passTo(+e.code.slice(5) - 1);
+    e.preventDefault();
+    return true;
+  }
 
   function update() {
     const can = usable();
@@ -111,13 +112,13 @@ export function createPassUi(game, view) {
     if (lastCool && !cool) fab.classList.add('flash');
     lastCool = cool;
     if (can) {
-      const t = curTask(), w = why(t);
+      const w = game.passBlockReason(curTask(), true);
       let html;
       if (cool) {
         // 大字倒數 ＋ 進度（已過的冷卻比例，填滿 = 可以甩了）
         fab.style.setProperty('--p', Math.max(0, Math.min(100, (1 - game.passCool / TUNE.remotePassCool) * 100)).toFixed(1));
         html = `<span class="cd">⏳ ${Math.ceil(game.passCool)}</span><small>甩鍋冷卻中</small>`;
-      } else html = `🎯 甩鍋<small>${w ? esc(w.replace(/（.*）/, '')) : '點我選要甩給誰（E）'}</small>`;
+      } else html = `🎯 甩鍋<small>${esc(w || game.passWarning || '點我選要甩給誰（E）')}</small>`;
       if (html !== lastFab) fab.innerHTML = lastFab = html;
       fab.classList.toggle('cool', cool);
       fab.classList.toggle('off', !!w);
@@ -125,7 +126,8 @@ export function createPassUi(game, view) {
     // ---- 名單 ----
     pick.hidden = !open;
     if (open) {
-      const t = curTask(), w = why(t), n = jobs().length;
+      const t = curTask(), w = game.passBlockReason(t, true), n = jobs().length;
+      const notice = w || game.passWarning;
       const rows = seats().map((c, i) => {
         const st = view.net?.status[c.remote.id];
         const load = st?.tasks ?? 0;
@@ -136,7 +138,7 @@ export function createPassUi(game, view) {
       const html = `<div class="pp-title">🎯 要把這份甩給誰？</div>`
         + (t ? `<div class="pp-task"><span>${taskText(t)}　剩 ${Math.max(0, t.mess ? t.messLeft ?? t.timeLeft : t.timeLeft).toFixed(0)} 秒</span>`
           + `<button data-act="cycle"${n < 2 ? ' disabled' : ''}>換一份（${n}）</button></div>` : '')
-        + (w ? `<div class="pp-why">${esc(w)}</div>` : '')
+        + (notice ? `<div class="pp-why">${esc(notice)}</div>` : '')
         + rows + '<button class="pp-close" data-act="close">取消</button>';
       if (html !== lastHtml) pick.innerHTML = lastHtml = html;
     } else lastHtml = '';
@@ -152,5 +154,5 @@ export function createPassUi(game, view) {
       bounce.classList.toggle('used', !!inc.tried);
     }
   }
-  return { update, get open() { return open; } };
+  return { update, handleKey, get open() { return open; } };
 }

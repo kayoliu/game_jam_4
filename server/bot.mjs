@@ -164,7 +164,11 @@ export class Bot {
     if (inc && inc.t / TUNE.bounceWindow >= inc.plan) { input.workPressed = true; input.workPressCount = 1; }
     const t = this.target;
     this.walking = false;
-    if (g.minigame) {
+    const usePocket = !g.minigame && (g.pocket === 'chocolate'
+      ? g.boss.state === 'inside' && g.staminaRatio < 0.55
+      : g.pocket === 'ball' && g.stress > g.stressMax * 0.4);
+    if (usePocket) input.pocket = true;
+    else if (g.minigame) {
       // 做小遊戲中：手慢，時間到才出手（不按 = 讓 game3d 自己倒數）
       this.workT -= dt;
       if (this.workT <= 0) this.resolveMinigame();

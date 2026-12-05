@@ -142,7 +142,8 @@ const keys = new Set();
 let workPressCount = 0;
 let workReleased = false;
 let touchWorkHeld = false;
-const WORK_KEYS = ['Enter', 'NumpadEnter', 'Space', 'KeyE', 'KeyJ'];
+const WORK_KEYS = ['Enter', 'NumpadEnter', 'Space', 'KeyJ'];
+if (!net) WORK_KEYS.push('KeyE');
 const keyboardWorkHeld = () => WORK_KEYS.some((k) => keys.has(k));
 
 // 非上班畫面的空白鍵：地圖 → 拉霸（轉動中再按 = 直接停）→ 上班；商店 → 下班回家；
@@ -187,6 +188,7 @@ window.addEventListener('keydown', (e) => {
     if (menu.screen === 'room' && (e.code === 'KeyB' || e.code === 'KeyN')) net.send(e.code === 'KeyB' ? 'addBot' : 'removeBot');
     return;
   }
+  if (net && passUi.handleKey(e)) return;
   const workWasHeld = keyboardWorkHeld() || touchWorkHeld || skin.held;
   keys.add(e.code);
   if (e.code === 'KeyC') view.toggleCamera();
@@ -211,10 +213,12 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'F2') view.debug = !view.debug;
+  if (e.code === 'KeyF') skin.holdPocket('keyboard');
   if (e.code === 'KeyQ' || e.code === 'Tab') game.cycleFocus();
   if (WORK_KEYS.includes(e.code) && !workWasHeld) workPressCount++;
 });
 window.addEventListener('keyup', (e) => {
+  if (e.code === 'KeyF') skin.releasePocket('keyboard');
   if (keys.delete(e.code) && WORK_KEYS.includes(e.code) && !keyboardWorkHeld() && !touchWorkHeld && !skin.held) {
     workReleased = true;
   }
@@ -296,7 +300,7 @@ function frame(now) {
     // 跑步：按住 Shift；手機按住右邊的「跑」按鈕（搖桿推到底不再自動跑，免得不小心耗體力）
     const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || tc.held.has('run');
     game.update(dt, { dx, dy, work: !crewPreview && work, workPressed: workPressCount > 0,
-      workPressCount, workReleased, run, exploreOnly: crewPreview });
+      workPressCount, workReleased, run, pocket: skin.pocketHeld, exploreOnly: crewPreview });
     if (crewPreview) updateCrewPatrol(dt);
     workPressCount = 0;
     workReleased = false;

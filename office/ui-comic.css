@@ -7,6 +7,18 @@
 #hud .hm::before { content:''; position:absolute; left:0; top:7px; width:34px; height:34px; background:center/contain no-repeat; }
 #hud .hm:has(#m-stamina)::before { background-image:url(assets/ui/comic/icon-stamina.svg); }
 #hud .hm:has(#m-stress)::before { background-image:url(assets/ui/comic/icon-stress.svg); }
+.stat-pops { z-index:7; pointer-events:none; display:grid; grid-auto-flow:column; grid-template-rows:repeat(2,auto); gap:3px; }
+.stat-pops span {
+  display:flex; align-items:center; gap:5px; padding:2px 8px 2px 4px;
+  border:2px solid currentColor; border-radius:9px;
+  color:#b0ffdf; background:#124b46;
+  box-shadow:0 2px 0 #28171c; font-size:18px; line-height:1.2; font-variant-numeric:tabular-nums;
+}
+.stat-pops img { width:24px; height:24px; }
+@media (prefers-reduced-motion:no-preference) {
+  .stat-pops span { animation:stat-pop-in .18s ease-out; }
+  @keyframes stat-pop-in { from { transform:translateY(6px) scale(.9); } to { transform:none; } }
+}
 #hud .hm .num { margin-left:auto; color:var(--comic-cream); font-size:17px; order:1; }
 #hud .hm .bar { width:100%; height:16px; order:2; }
 #hud .bar { border:2px solid #f6dcac!important; background:#241a20; box-shadow:0 2px 0 #100e13,inset 0 2px 3px #0008; border-radius:12px; }
@@ -14,6 +26,15 @@
 #m-stamina .fill { background:url(assets/ui/comic/fill-stamina.svg) center/100% 100%!important; }
 #m-stress .fill { background:url(assets/ui/comic/fill-stress.svg) center/100% 100%!important; }
 #m-kpi .fill { background:url(assets/ui/comic/fill-performance.svg) center/100% 100%!important; }
+#hud .bar.meter-danger { border-color:#ff5252!important; }
+#hud .bar.meter-danger .fill::after {
+  content:''; position:absolute; inset:0; border-radius:inherit; background:#fff;
+  animation:meter-warning-flash .5s steps(1,end) infinite;
+}
+@keyframes meter-warning-flash { 0%,100% { opacity:1; } 50% { opacity:0; } }
+@media (prefers-reduced-motion:reduce) {
+  #hud .bar.meter-danger .fill::after { animation:none; opacity:.45; }
+}
 #loadBox .fill { background:url(assets/ui/comic/fill-load.svg) center/100% 100%; }
 #kpiBox { min-width:0; gap:18px; }
 #hud .hm:has(#m-kpi)::before { background-image:url(assets/ui/calendar/icon-id-card.svg); }
@@ -45,6 +66,11 @@
 #gameActions button:first-child,.daily-start { background-image:url(assets/ui/comic/button-gold.svg); }
 #gameActions button:last-child { background-image:url(assets/ui/comic/button-dark.svg); color:var(--comic-cream); text-shadow:0 2px #20141a; }
 #gameActions img { width:27px; height:27px; filter:none; }
+#pocketButton { position:absolute; right:24px; bottom:92px; display:flex; align-items:center; gap:8px; padding:6px 12px 6px 6px; border:2px solid #efd2ab; border-radius:24px; background:#332731; color:#fff0cf; line-height:1.2; font-family:inherit; font-size:18px; font-weight:700; cursor:pointer; touch-action:none; user-select:none; pointer-events:auto; }
+#pocketButton[hidden] { display:none; }
+#pocketButton b { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:radial-gradient(circle,#332731 56%,transparent 59%),conic-gradient(#91e9bd var(--pocket-ring,0deg),#635561 0); font-size:22px; }
+#touch #pocketButton { right:calc(225px + env(safe-area-inset-right)); bottom:calc(110px + env(safe-area-inset-bottom)); width:76px; flex-direction:column; gap:2px; padding:4px; font-size:12px; }
+.pocket-prop { font-size:26px; filter:drop-shadow(0 2px 2px #291c23); }
 #gameActions button:hover,.daily-start:hover { background-color:transparent; filter:brightness(1.12) drop-shadow(0 3px 0 #160f17); }
 #gameActions button:active,#gameActions button.held,.daily-start:active { background-color:transparent; transform:translateY(3px); filter:brightness(.95); }
 #gameActions button:disabled { background-color:transparent; opacity:.45; filter:grayscale(.6); }

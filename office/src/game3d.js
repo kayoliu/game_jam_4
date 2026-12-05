@@ -4,7 +4,7 @@
 // 一天的流程：地圖（星期）→ 上班前拉霸（當天 buff）→ 上班 → 下班結算 + 抽卡 →（週五再拉升級拉霸，永久）→ 下一天
 // 影響值：體力、壓力、單項任務時限、KPI。體力歸零 = 送醫院（整輪重來）。
 // 拉霸和同事個性來自 kayo 的 office-prototype（原本寫在 game.js），這裡換算成 3D 版的規則。
-import { RANKS, CARDS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, SHOP_ITEMS, slotBuff, computeMods } from './progress3d.js';
+import { RANKS, CARDS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, SHOP_ITEMS, POCKET_ITEMS, slotBuff, computeMods } from './progress3d.js';
 import { MINIGAME_TASKS, LEGACY_TASK_FOR, OFFICE_TASK_TYPES, SENIOR_MINIGAMES,
   WORK_MINIGAMES, WorkMinigames, availableWorkTasks, isWorkDelivery, workTarget } from './work-minigames.js';
 
@@ -20,20 +20,21 @@ export const TUNE = {
   stressRamp: 3,            // 一天結束時壓力上升速度是早上的幾倍（線性漸增，1 = 不變）
   drainRamp: 3,             // 一天結束時壓力扣體力的力道是早上的幾倍（1 = 不變）
   stressTick: 3,          // 幾秒結算一次
-  stressDrainMax: 4,        // 壓力 100 時每次扣多少體力（線性：壓力 50 扣一半）
+  baseDrain: 2,             // 每次結算的基本體力消耗
+  stressDrainMax: 3,        // 早上滿壓力時每次額外扣的體力，隨時間放大
   // 壓力回饋：壓力低跑得快一點，壓力高就變慢（比例 = 壓力 / 壓力上限）
   stressLowAt: 0.3, stressLowSpeed: 1.08,
   stressHighAt: 0.7, stressHighSpeed: 0.8,
   // 壓力上升：手上任務越多漲越快
   stressFrom: 2,            // 手上超過這麼多份才開始漲
-  stressPerTask: 0.35,      // 每多一份，每秒漲多少
+  stressPerTask: 0.525,     // 每多一份，每秒漲多少
   taskCap: 10,              // 工作序列上限：老闆 / 客戶電話塞不進來的份數會變成壓力
-  stressOverflow: 6,        // 每份塞不進來的工作加多少壓力
+  stressOverflow: 9,        // 每份塞不進來的工作加多少壓力
   tooMuchAt: 6,           // 任務 ≥ 這個數量 = TOO MUCH
-  stressTooMuch: 1.0,       // TOO MUCH 時每秒再多漲
-  stressMiss: 1.5,          // 計時條按歪
-  stressFail: 10,           // 爛攤子沒處理掉
-  stressCaught: 8,          // 摸魚 / 甩鍋被老闆看到
+  stressTooMuch: 1.5,       // TOO MUCH 時每秒再多漲
+  stressMiss: 2.25,         // 計時條按歪
+  stressFail: 15,           // 爛攤子沒處理掉
+  stressCaught: 12,         // 摸魚 / 甩鍋被老闆看到
   missLock: 0.3,            // 按歪後鎖住的秒數（防亂按）
   // 完成任務：加 KPI、減壓力（都會乘上連擊倍率）
   kpiDone: { code: 10, report: 20, call: 6, email: 10, filing: 20, client: 6,
@@ -45,9 +46,7 @@ export const TUNE = {
   // 回體力（茶水間）
   slackRegen: 8,            // 摸魚每秒回體力
   slackStress: 3,           // 摸魚每秒降壓力
-  coffeeHold: 0.8,          // 按住幾秒喝完一杯
-  coffeeHeal: 20,           // 一杯回多少體力
-  coffeeCooldown: 15,       // 喝完要等幾秒才能再喝
+  coffeeRelief: 10,         // 一杯咖啡降低多少壓力
   // 走路 / 跑步（像素/秒）：預設走路不花體力；按住 Shift（手機：搖桿推到底）跑步
   walkSpeed: 230,           // 走路
   runSpeed: 340,            // 跑步
@@ -81,8 +80,8 @@ export const TUNE = {
   bounceAt: 0.82,           // 落點時機（飛行進度的比例）
   bounceTol: 0.13,          // 前後多少比例內按都算準
   bounceMissDeadline: 0.6,  // 按歪了：吃下來，時限只剩這個比例
-  bounceMissStress: 5,      // 按歪了：壓力再加
-  snitchStress: 6,          // 抓耙子告狀一次加多少壓力（爛攤子 ×2），也會斷連擊
+  bounceMissStress: 7.5,    // 按歪了：壓力再加
+  snitchStress: 9,          // 抓耙子告狀一次加多少壓力（爛攤子 ×2），也會斷連擊
   snitchDelay: [4, 7],      // 抓耙子決定告狀後，過幾秒才起身走去老闆辦公室
   snitchWalk: 110,          // 她走去告狀的速度（像素/秒）：比你走路慢，衝過去碰到她就攔下來
   snitchCatch: 50,          // 離她多近算攔到
@@ -124,11 +123,11 @@ export const TRAITS = {
     grudgeMax: Infinity, workEvery: 8, fail: 0.45, failMess: 0.8 },
 };
 
-// 同事：可以甩鍋的對象。x, y = 站的位置（腳底）
+// x, y 是桌前可互動的走道，seat 是面對鍵盤的座位。
 export const COWORKERS = [
-  { id: 'aming', name: '阿明', trait: 'pushover', x: 200, y: 322, r: 55, shirt: 0x6d8b74, hair: 0x2a1d14 },
-  { id: 'mei',   name: '小美', trait: 'snitch',   x: 600, y: 322, r: 55, shirt: 0xc77d9b, hair: 0x6b3b22 },
-  { id: 'chen',  name: '小陳', trait: 'rookie',   x: 440, y: 586, r: 50, shirt: 0xe8c547, hair: 0x1d1a17 },
+  { id: 'aming', name: '阿明', trait: 'pushover', x: 200, y: 322, seat: [169, 235], r: 55, shirt: 0x6d8b74, hair: 0x2a1d14 },
+  { id: 'mei',   name: '小美', trait: 'snitch',   x: 600, y: 322, seat: [585, 235], r: 55, shirt: 0xc77d9b, hair: 0x6b3b22 },
+  { id: 'chen',  name: '小陳', trait: 'rookie',   x: 440, y: 586, seat: [377, 501], r: 50, shirt: 0xe8c547, hair: 0x1d1a17 },
 ];
 const LINES_PASS = ['蛤…好啦', '我也很忙欸', '又是我？', '這次就算了', '你欠我一次'];
 const LINES_RETURN = ['這些還你！', '我不是你的垃圾桶', '自己的工作自己做！', '老闆，這是他的'];
@@ -213,7 +212,9 @@ const BOUNDS = { x0: 70, x1: 1312, y0: 140, y1: 712 };
 const FOOT_W = 24, FOOT_H = 12;
 
 export const BOSS_DOOR = { x: 985, y: 290 };
-const BOSS_DROP = { x: 470, y: 312 };
+const BOSS_DROP = { x: 1000, y: 325 }; // 門扇向走道左側打開，右側留給老闆派工
+const DOOR_OPEN_SECONDS = 0.5;
+const WORK_FLIGHT = 0.55;
 const BOSS_IN = { x: 985, y: 232 };   // 門內側
 // 老闆辦公室裡閒晃的停留點（避開辦公桌 1090–1250 × 120–180 與左側櫃子）
 const BOSS_SPOTS = [{ x: 1000, y: 215 }, { x: 1075, y: 225 }, { x: 1150, y: 212 }, { x: 1240, y: 225 }, { x: 1285, y: 190 }, { x: 1060, y: 160 }, { x: 975, y: 170 }];
@@ -246,6 +247,7 @@ export class Game {
     this.strikes = 0;           // 本週沒達標的警告次數
     this.tomorrow = [];         // 商店買的明天限定道具
     this.today = [];            // 今天生效的道具
+    this.nextPocket = null;
     this.tipsSeen = new Set();  // 第一天教學提示，出現過的不再出現
     this.passTotal = 0;         // 整輪甩出去幾份（含彈回去的），結算「年度甩鍋王」
     this.bounceTotal = 0;       // 整輪彈回去幾次
@@ -292,7 +294,7 @@ export class Game {
   get diffT() { return clamp((this.level + this.mod.extraDays) / TUNE.diffDays, 0, 1); }
   get staminaMax() { return this.mod.staminaMax + this.buff.stamina; }
   get startStamina() { return Math.round(this.staminaMax * (this.discharged ? TUNE.hospitalStamina : 1)); }
-  get stressMax() { return 100 + this.buff.stress; }
+  get stressMax() { return 30 + this.buff.stress; }
   get rankName() { return RANKS[this.rank].name; }
   get nextRank() { return RANKS[this.rank + 1] ?? null; }
   get availableTasks() { return availableWorkTasks(this.rank); }
@@ -304,7 +306,11 @@ export class Game {
     this.time = 0;
     this.slot = null;           // 上班前的拉霸結果：{ reels, jackpot, values }
     this.buff = { speed: 0, stress: 0, stamina: 0, pass: 0 }; // 拉霸給的當天 buff
-    this.offer = [];            // 下班商店的貨架 { id, tier, kind: 'perma' | 'item', sold }
+    this.offer = [];
+    this.pocket = this.nextPocket;
+    this.nextPocket = null;
+    this.pocketUsed = 0;
+    this.pocketActive = false;
     this.upgradeOffer = [];     // 週五升級拉霸轉出的三個升級 id
     this.offerJackpot = null;   // 三個一樣：這個升級免代價
     this.quota = this.quotaToday; // 上班前就定好，今天中途升職不會加碼
@@ -323,8 +329,6 @@ export class Game {
     this.tasks = [];
     this.nextId = 1;
     this.focusId = null;
-    this.coffeeProgress = 0;
-    this.coffeeCd = 0;
     this.combo = 0;
     this.stressHigh = false;
     this.lastType = null;     // 上一份完成的任務種類（連擊要換種類才加）
@@ -339,14 +343,15 @@ export class Game {
     this.refillPending = false;
     this.refills = 0;
     this.phoneTimer = TUNE.phoneFirst;
-    this.boss = { state: 'inside', x: 1150, y: 212, goal: null, pause: 1, moving: false, timer: TUNE.bossFirst, wait: 0, react: 0, warned: false, caughtThisTrip: false, facing: -1 };
+    this.boss = { state: 'inside', x: 1150, y: 212, goal: null, pause: 1, moving: false, timer: TUNE.bossFirst, wait: 0, react: 0, warned: false, doorProgress: 0, caughtThisTrip: false, facing: -1 };
     // pile = 同事自己手上的工作（被你甩過去的），會慢慢消化；out = 崩潰中，暫時不收工作
     this.coworkers = COWORKERS.map((c) => {
       const tr = TRAITS[c.trait];
       // hx, hy = 座位（甩鍋要站的地方）；x, y = 人現在在哪（離座時會走動）
       // trip = 離座中 { kind: 'errand' | 'snitch', station, path, i, phase: 'go' | 'use' | 'back', t }
       return { ...c, tr, grudgeMax: tr.grudgeMax, grudge: 0, cool: 0, pile: [], workT: tr.workEvery, out: 0, remote: this.remoteSeats[c.id] ?? null,
-        hx: c.x, hy: c.y, trip: null, idleT: rand(TUNE.cwIdle), angry: 0, snitchPending: null, moving: false, working: undefined };
+        hx: c.x, hy: c.y, x: this.remoteSeats[c.id] ? c.x : c.seat[0], y: this.remoteSeats[c.id] ? c.y : c.seat[1],
+        bossJobs: 0, trip: null, idleT: rand(TUNE.cwIdle), angry: 0, snitchPending: null, moving: false, working: undefined };
     });
     this.passCool = 0;
     this.incoming = [];         // 多人：正在飛過來的工作 { job, fromName, fromId, t, tried }
@@ -422,14 +427,18 @@ export class Game {
     const ids = Object.keys(CARDS).sort(() => Math.random() - 0.5);
     this.offer = ids.slice(0, Math.min(n, ids.length)).map((id) => ({ id, tier, kind: 'perma', sold: false }));
     this.offer.push({ id: pick(Object.keys(SHOP_ITEMS)), tier: 0, kind: 'item', sold: false });
+    for (const id of Object.keys(POCKET_ITEMS)) {
+      this.offer.push({ id, tier: 0, kind: 'pocket', sold: id === this.nextPocket });
+    }
   }
 
   priceOf(o) {
-    if (o.kind === 'item') return TUNE.shopItemPrice;
+    if (o.kind !== 'perma') return TUNE.shopItemPrice;
     return Math.round((TUNE.shopPrice + TUNE.shopPriceStep * this.bought) * TUNE.shopTierPrice[o.tier] / 5) * 5;
   }
 
   cardEffect(o) {
+    if (o.kind === 'pocket') return POCKET_ITEMS[o.id];
     if (o.kind === 'item') { const it = SHOP_ITEMS[o.id]; return { ...it, from: 'item' }; }
     const c = CARDS[o.id];
     return { icon: c.icon, name: c.name, stat: c.stat, value: Math.round(c.value * CARD_TIERS[o.tier].mult * 10) / 10, from: 'card' };
@@ -438,12 +447,14 @@ export class Game {
   buy(i) {
     const o = this.offer[i];
     if (this.stage !== 'shop' || !o || o.sold) return false;
+    if (o.kind === 'pocket' && this.nextPocket) return false;
     const price = this.priceOf(o);
     if (this.wallet < price) { this.emit('hint', { text: `KPI 不夠（還差 ${price - this.wallet}）` }); return false; }
     this.wallet -= price;
     o.sold = true;
     const e = this.cardEffect(o);
-    if (o.kind === 'item') this.tomorrow.push(e);
+    if (o.kind === 'pocket') this.nextPocket = o.id;
+    else if (o.kind === 'item') this.tomorrow.push(e);
     else { this.perma.push(e); this.bought++; this.refreshMods(); }
     this.emit('bought', { effect: e, price });
     return true;
@@ -502,7 +513,7 @@ export class Game {
   }
   // 現在每次結算會扣多少體力
   // 壓力是相對壓力上限算的：拉霸拿到「抗壓」時，同樣的壓力扣比較少體力
-  get drainPerTick() { return (this.stress / this.stressMax) * TUNE.stressDrainMax * this.mod.drain * this.dayRamp(TUNE.drainRamp); }
+  get drainPerTick() { return TUNE.baseDrain + this.stressRatio * TUNE.stressDrainMax * this.mod.drain * this.dayRamp(TUNE.drainRamp); }
   // 隨一天時間過去，壓力上升 / 體力扣點越來越兇：09:00 = ×1，18:00 = ×max（線性）
   dayRamp(max) { return 1 + (max - 1) * clamp(this.time / TUNE.daySeconds, 0, 1); }
 
@@ -528,7 +539,22 @@ export class Game {
   emit(type, data = {}) { this.events.push({ type, ...data }); }
   drainEvents() { const e = this.events; this.events = []; return e; }
 
-  addStress(v) { this.stress += v > 0 ? v * this.mod.stressGain : v; }
+  changeStat(stat, delta) {
+    if (!delta) return 0;
+    const max = stat === 'stamina' ? this.staminaMax : this.stressMax;
+    const before = clamp(this[stat], 0, max);
+    this[stat] += delta;
+    return clamp(this[stat], 0, max) - before;
+  }
+
+  recoverStat(stat, delta, continuous = false) {
+    const amount = this.changeStat(stat, delta);
+    if (stat === 'stamina' ? amount > 0 : amount < 0) this.emit('recovery', { stat, amount, continuous });
+  }
+
+  addStress(v) {
+    return this.changeStat('stress', v > 0 ? v * this.mod.stressGain : v);
+  }
   needHits(t) {
     const base = TASK_TYPES[t.type].hits[t.step];
     return TASK_TYPES[t.type].steps[t.step] === 'printer' ? Math.max(1, base + this.mod.printerHits) : base;
@@ -720,8 +746,9 @@ export class Game {
     const u = URGENCY[t.urgency];
     const kpi = Math.round((TUNE.kpiDone[t.type] + kpiBonus) * u.kpi * mult * this.mod.kpi);
     this.addKpi(kpi);
-    this.stress -= TUNE.stressDone[t.type] * u.stress * mult * this.mod.relief;
-    this.emit('taskDone', { task: t, kpi, combo: this.combo, mult, same });
+    const reduction = TUNE.stressDone[t.type] * u.stress * mult * this.mod.relief;
+    const relief = -this.addStress(-reduction);
+    this.emit('taskDone', { task: t, kpi, combo: this.combo, mult, same, relief });
   }
 
   addKpi(v) {
@@ -743,6 +770,7 @@ export class Game {
   setRemoteSeats(map) {
     this.remoteSeats = map;
     for (const c of this.coworkers) {
+      if (c.remote && !map[c.id]) [c.x, c.y] = c.seat;
       c.remote = map[c.id] ?? null;
       if (c.remote) {
         c.remote.hosp = !!this.remoteHosp[c.remote.id];
@@ -809,16 +837,38 @@ export class Game {
   }
 
   // target / task：多人的「甩鍋」按鈕直接指定甩給哪個玩家、哪一份（不用走到位子旁邊）
+  passBlockReason(t, toPlayer) {
+    if (!t) return '手上沒工作可以甩';
+    if (t.locked) return '🔒 這份是甩鍋券丟來的，換一份再甩';
+    if (toPlayer && this.passCool > 0) return `⏳ ${Math.ceil(this.passCool)} 秒後才能再甩給玩家`;
+    return null;
+  }
+
+  get bossWillCatchPass() {
+    return this.boss.state !== 'inside' && this.buff.pass <= 0;
+  }
+
+  get passWarning() {
+    return this.bossWillCatchPass ? '⚠ 老闆在看，現在甩會被抓' : '';
+  }
+
   passTask(target = null, task = null) {
     const c = target ?? this.coworkerAt(this.player.x, this.player.y);
     const t = task ?? (target ? this.candidatesAt('coworker')[0] ?? null : this.focusTask());
     if (c && c.out > 0) { this.emit('hint', { text: `${c.name}崩潰中，不收` }); return; }
     if (c && c.trip) { this.emit('hint', { text: `${c.name}${this.tripText(c)}，等他回座位` }); return; }
-    if (!c || !t) { this.emit('hint', { text: '手上沒工作可以丟' }); return; }
+    if (!c) { this.emit('hint', { text: '要站到同事桌旁' }); return; }
     if (c.remote && c.remote.out) { this.emit('hint', { text: `${c.remote.name} 已經出局了` }); return; }
     if (c.remote && c.remote.hosp) { this.emit('hint', { text: `🏥 ${c.remote.name} 住院中，今天不收` }); return; }
-    if (c.remote && this.passCool > 0) { this.emit('hint', { text: `甩太快了，${Math.ceil(this.passCool)} 秒後再甩` }); return; }
-    if (t.locked) { this.emit('hint', { text: `這份是 ${t.fromName ?? '別人'} 用甩鍋券丟來的，甩不掉` }); return; }
+    const blocked = this.passBlockReason(t, !!c.remote);
+    if (blocked) { this.emit('hint', { text: blocked }); return; }
+    if (this.bossWillCatchPass) {
+      const stress = TUNE.stressCaught * (t.mess ? TUNE.messCaughtMul : 1);
+      this.addStress(stress);
+      this.boss.react = 1.1;
+      this.emit('passCaught', { coworker: c, task: t, stress: Math.round(stress * this.mod.stressGain) });
+      return;
+    }
     this.removeTask(t);
     this.passed++;
     this.passTotal++;
@@ -833,16 +883,6 @@ export class Game {
         return;
       }
       this.emit('passFree', { coworker: c, task: t, mess: !!t.mess, left: this.buff.pass, text: pick(LINES_PUSHOVER) });
-      return;
-    }
-
-    // 老闆在外面看到：當場抓包，工作還給你（爛攤子照樣繼續冒煙）
-    if (this.boss.state !== 'inside') {
-      const mul = t.mess ? TUNE.messCaughtMul : 1;
-      this.tasks.push(t);
-      this.addStress(TUNE.stressCaught * mul);
-      this.boss.react = 1.1;
-      this.emit('passCaught', { coworker: c, task: t, stress: Math.round(TUNE.stressCaught * mul * this.mod.stressGain) });
       return;
     }
 
@@ -909,10 +949,12 @@ export class Game {
         if (c.cool <= 0) { c.grudge--; c.cool = TUNE.grudgeCool; }
       }
       // 消化自己手上的工作
-      if (!c.pile.length) { c.workT = c.tr.workEvery; continue; }
+      if (!c.pile.length && !c.bossJobs) { c.workT = c.tr.workEvery; continue; }
+      if (c.trip || c.out > 0) continue;
       c.workT -= dt;
       if (c.workT > 0) continue;
       c.workT = c.tr.workEvery;
+      if (!c.pile.length) { c.bossJobs--; continue; }
       const job = c.pile.shift();
       // 新人：常搞砸，做壞的變成爛攤子飛回你手上
       if (c.tr.fail && Math.random() < (job.mess ? c.tr.failMess : c.tr.fail)) {
@@ -945,7 +987,7 @@ export class Game {
       if (c.snitchPending) {
         c.snitchPending.t -= dt;
         if (c.snitchPending.t <= 0) this.startSnitch(c);
-      } else if (!c.pile.length && this.boss.state === 'inside') {
+      } else if (!c.pile.length && !c.bossJobs && this.boss.state === 'inside') {
         c.idleT -= dt;
         if (c.idleT <= 0) this.startErrand(c);
       }
@@ -985,12 +1027,12 @@ export class Game {
     c.idleT = rand(TUNE.cwIdle);
     if (!free.length) return;
     const station = pick(free);
-    c.trip = { kind: 'errand', station, path: routes[station], i: 0, phase: 'go', t: 0 };
+    c.trip = { kind: 'errand', station, path: [[c.hx, c.hy], ...routes[station]], i: 0, phase: 'go', t: 0 };
   }
 
   startSnitch(c) {
     const path = SNITCH_ROUTE[c.id] ?? [[BOSS_DOOR.x, BOSS_DOOR.y]];
-    c.trip = { kind: 'snitch', station: 'boss', path, i: 0, phase: 'go', t: 0 };
+    c.trip = { kind: 'snitch', station: 'boss', path: [[c.hx, c.hy], ...path], i: 0, phase: 'go', t: 0 };
     this.tipOnce('ev_snitch', { name: c.name });
     this.emit('snitchGo', { coworker: c });
   }
@@ -999,7 +1041,7 @@ export class Game {
     const tr = c.trip;
     if (tr.phase === 'back') {
       c.trip = null;
-      c.x = c.hx; c.y = c.hy;
+      [c.x, c.y] = c.seat;
       c.idleT = rand(TUNE.cwIdle);
       return;
     }
@@ -1027,7 +1069,7 @@ export class Game {
   cwReturn(c) {
     const tr = c.trip;
     const back = tr.path.slice(0, Math.min(tr.i, tr.path.length - 1)).reverse();
-    back.push([c.hx, c.hy]);
+    back.push(c.seat);
     c.trip = { ...tr, phase: 'back', path: back, i: 0 };
   }
 
@@ -1065,12 +1107,42 @@ export class Game {
     if (t > 40 && this.tasks.length >= 4) this.tip('pass');
   }
 
+  hidePocket() {
+    this.pocketActive = false;
+    if (this.pocket === 'chocolate') this.pocketUsed = 0;
+  }
+
+  usePocket(dt) {
+    const item = POCKET_ITEMS[this.pocket];
+    this.pocketActive = true;
+    const used = Math.min(dt, item.seconds - this.pocketUsed);
+    this.pocketUsed += used;
+    if (this.pocket === 'ball') this.recoverStat('stress', -item.relief * used, true);
+    else if (this.boss.state !== 'inside' && !this.boss.sawChocolate) {
+      this.boss.sawChocolate = true;
+      this.boss.react = 1.1;
+      this.addStress(item.caughtStress);
+      this.emit('caught', { snack: true });
+    }
+    if (this.pocketUsed >= item.seconds - 1e-9) {
+      if (item.stamina) this.recoverStat('stamina', Math.min(item.stamina, this.staminaMax - this.stamina));
+      this.emit('pocketDone', { name: item.name });
+      this.pocket = null;
+      this.pocketActive = false;
+    }
+  }
+
   update(dt, input) {
     if (this.stage === 'bell') { this.bellT += dt; if (this.bellT >= TUNE.bellSeconds) this.toBill(); return; }
     if (this.stage === 'play' && this.over === 'hospital') { this.updateHospital(dt); return; }
     if (this.stage !== 'play' || this.over) return;
     if (!input.exploreOnly) this.time += dt;
     const p = this.player;
+    const usingPocket = this.pocket && input.pocket && !input.exploreOnly;
+    if (usingPocket) {
+      this.usePocket(dt);
+      input = { ...input, dx: 0, dy: 0, work: false, workPressed: false, workPressCount: 0, workReleased: false };
+    } else this.hidePocket();
     this.workRetryLock = Math.max(0, this.workRetryLock - dt);
     if (this.seniorQuiet > 0) {
       this.seniorQuiet = input.work || input.workPressed ? SENIOR_MINIGAMES.restartQuiet : Math.max(0, this.seniorQuiet - dt);
@@ -1086,7 +1158,7 @@ export class Game {
     if (wantRun && !canRun && !p.winded) this.emit('hint', { text: '😮‍💨 喘不過氣，跑不動了' });
     p.winded = wantRun && !canRun;
     p.running = wantRun && canRun;
-    if (p.running && !input.exploreOnly) this.stamina -= TUNE.runStamina * dt;
+    if (p.running && !input.exploreOnly) this.changeStat('stamina', -TUNE.runStamina * dt);
     if (p.moving) {
       const speed = (p.running ? TUNE.runSpeed : TUNE.walkSpeed) * (this.staminaRatio < 0.25 ? TUNE.tiredSpeedMul : 1) * this.stressSpeedMul * this.mod.speed * (1 + this.buff.speed);
       dx = (dx / len) * speed * dt; dy = (dy / len) * speed * dt;
@@ -1105,7 +1177,7 @@ export class Game {
     const here = this.here();
     // 同事占著這個工作站：要先按工作鍵把他推開，才能做事
     const hog = here && !this.minigame ? this.hogAt(here) : null;
-    this.updateMeter(dt, hog ? null : here);
+    this.updateMeter(dt, hog || usingPocket ? null : here);
     p.working = null;
 
     // 多人：有工作飛過來時，工作鍵先拿來彈回去
@@ -1115,9 +1187,17 @@ export class Game {
       input = { ...input, work: false, workPressed: false, workPressCount: 0 };
     }
 
-    // 摸魚 / 咖啡：按住；工作：看準時機按
-    if (this.minigame) this.workGames.updateMinigame(dt, input);
-    else if (input.work && (here === 'cooler' || here === 'coffee')) this.doHold(here, dt);
+    // 飲水機按住休息，咖啡機每按一下喝一杯
+    if (this.minigame) {
+      if (!usingPocket) this.workGames.updateMinigame(dt, input);
+    }
+    else if (here === 'cooler' && input.work) {
+      p.working = 'cooler';
+      const regen = TUNE.slackRegen * this.mod.slack * dt;
+      const relief = TUNE.slackStress * dt;
+      this.recoverStat('stamina', regen, true);
+      this.recoverStat('stress', -relief, true);
+    } else if (here === 'coffee' && input.workPressed) this.drinkCoffee();
     else if (input.workPressed) {
       const task = here && here !== 'coworker' ? this.focusTask() : null;
       const cfg = task && WORK_MINIGAMES[task.type];
@@ -1137,10 +1217,8 @@ export class Game {
       else if (!here) this.emit('hint', { text: '要站到工作站上' });
       else if (here !== 'cooler' && here !== 'coffee') this.emit('hint', { text: '這裡沒事做' });
     }
-    if (this.minigame) p.working = this.minigame.station;
+    if (this.minigame && !usingPocket) p.working = this.minigame.station;
     else if (this.meter) p.working = this.meter.station;
-    if (p.working !== 'coffee') this.coffeeProgress = 0;
-    if (this.coffeeCd > 0) this.coffeeCd -= dt;
 
     // 壓力：手上任務越多漲越快
     const ramp = this.dayRamp(TUNE.stressRamp);
@@ -1159,7 +1237,7 @@ export class Game {
       this.stressClock -= TUNE.stressTick;
       const d = this.drainPerTick;
       if (d > 0.05) {
-        this.stamina -= d;
+        this.changeStat('stamina', -d);
         this.lastDrain = d;
         this.emit('stressTick', { amount: d });
       }
@@ -1198,32 +1276,53 @@ export class Game {
     else if (this.time >= TUNE.daySeconds) this.end('win');
   }
 
-  doHold(stationId, dt) {
-    const p = this.player;
-    if (stationId === 'cooler') {
-      p.working = 'cooler';
-      this.stamina += TUNE.slackRegen * this.mod.slack * dt;
-      this.stress -= TUNE.slackStress * dt;
-      return;
+  drinkCoffee() {
+    this.player.working = 'coffee';
+    const relief = Math.min(this.stress, Math.round(TUNE.coffeeRelief * this.mod.coffeeRelief));
+    this.recoverStat('stress', -relief);
+    this.emit('coffee', { relief });
+  }
+
+  throwBossWork() {
+    this.wave++;
+    const refill = this.refillPending;
+    if (refill) { this.refillPending = false; this.refills++; }
+    const want = this.diff.wave + (refill ? TUNE.refillExtra : 0);
+    const count = Math.max(0, Math.min(want, TUNE.taskCap - this.tasks.length));
+    const pool = this.availableTasks.filter(type => type !== 'client');
+    const playerJobs = Array.from({ length: count }, () => pick(pool));
+    const staff = this.coworkers.filter(c => c.out <= 0 && !c.remote?.out && !c.remote?.hosp)
+      .map(c => ({ coworker: c, type: pick(pool), remote: c.remote?.id }));
+    const delivery = { elapsed: 0, duration: WORK_FLIGHT, playerJobs, staff, want };
+    this.boss.delivery = delivery;
+    const lines = refill ? LINES_REFILL : this.tasks.length + count >= TUNE.tooMuchAt ? LINES_TOO_MUCH : LINES_NORMAL;
+    this.emit('bossSay', { text: pick(lines), count, wave: this.wave, refill, delivery });
+  }
+
+  landBossWork(delivery) {
+    const jobs = delivery.playerJobs.slice(0, Math.max(0, TUNE.taskCap - this.tasks.length));
+    for (const type of jobs) this.addTask(type, { wave: this.wave });
+    const overflow = delivery.want - jobs.length;
+    if (overflow > 0) {
+      this.addStress(overflow * TUNE.stressOverflow);
+      this.emit('overflow', { count: overflow });
     }
-    if (this.coffeeCd > 0) {
-      this.emit('hint', { text: `咖啡還在煮… ${Math.ceil(this.coffeeCd)} 秒` });
-      return;
-    }
-    p.working = 'coffee';
-    this.coffeeProgress += dt;
-    if (this.coffeeProgress >= TUNE.coffeeHold) {
-      this.coffeeProgress = 0;
-      this.coffeeCd = TUNE.coffeeCooldown;
-      const heal = Math.round(TUNE.coffeeHeal * this.mod.coffeeHeal);
-      this.stamina += heal;
-      if (this.mod.coffeeStress) this.addStress(this.mod.coffeeStress);
-      this.emit('coffee', { heal });
+    for (const { coworker: c, remote } of delivery.staff) {
+      if (remote != null || c.remote || c.out > 0) continue;
+      c.bossJobs++;
+      if (c.trip?.kind === 'errand' && c.trip.phase !== 'back') this.cwReturn(c);
     }
   }
 
   updateBoss(dt) {
     const b = this.boss;
+    if (b.delivery) {
+      b.delivery.elapsed += dt;
+      if (b.delivery.elapsed >= b.delivery.duration) {
+        this.landBossWork(b.delivery);
+        b.delivery = null;
+      }
+    }
     const visible = b.state !== 'inside';
 
     // 在茶水間被老闆看到：壓力上升、連擊中斷
@@ -1231,7 +1330,8 @@ export class Game {
     if (visible && !b.caughtThisTrip && slacking) {
       b.caughtThisTrip = true;
       b.react = 1.1;
-      const stress = TUNE.stressCaught * this.mod.caughtStress;
+      const coffeePenalty = this.player.working === 'coffee' ? this.mod.coffeeCaughtStress : 0;
+      const stress = TUNE.stressCaught * this.mod.caughtStress + coffeePenalty;
       this.addStress(stress);
       this.emit('caught', { stress: Math.round(stress * this.mod.stressGain) });
       this.breakCombo('caught');
@@ -1263,12 +1363,15 @@ export class Game {
     if (b.state === 'inside') {
       b.timer -= dt;
       const warnAt = this.mod.warn ?? TUNE.bossWarn;
-      // 預告前：在辦公室裡閒晃；預告開始 → 走到門後準備出來
-      const toDoor = b.timer <= warnAt + Math.hypot(BOSS_IN.x - b.x, BOSS_IN.y - b.y) / 170;
+      // 倒推出發時間，走到門後就能接著推門。
+      const toDoor = b.timer <= DOOR_OPEN_SECONDS + Math.hypot(BOSS_IN.x - b.x, BOSS_IN.y - b.y) / 170;
       b.moving = false;
       if (toDoor) {
         b.moving = !walk(BOSS_IN, 170);
         b.facing = 1;
+        if (!b.moving && b.timer <= DOOR_OPEN_SECONDS) {
+          b.doorProgress = Math.min(1, b.doorProgress + dt / DOOR_OPEN_SECONDS);
+        }
       } else {
         if (b.pause > 0) b.pause -= dt;
         else if (!b.goal) b.goal = pick(BOSS_SPOTS.filter((s) => Math.hypot(s.x - b.x, s.y - b.y) > 30));
@@ -1280,39 +1383,33 @@ export class Game {
         this.emit('bossWarn');
         this.tip('boss');
       }
-      if (b.timer <= 0 && toDoor && Math.hypot(BOSS_IN.x - b.x, BOSS_IN.y - b.y) < 4) {
+      if (b.timer <= 0 && b.doorProgress === 1) {
         b.state = 'out';
         b.goal = null;
         b.caughtThisTrip = false;
+        b.sawChocolate = false;
         this.emit('bossOut');
       }
     } else if (b.state === 'out') {
       if (b.y < BOSS_DOOR.y - 2) { walk(BOSS_DOOR, 280); }
       else if (walk(BOSS_DROP, 260)) {
-        this.wave++;
-        const refill = this.refillPending;
-        const want = this.diff.wave + (refill ? TUNE.refillExtra : 0);
-        const n = Math.max(0, Math.min(want, TUNE.taskCap - this.tasks.length));
-        if (refill) { this.refillPending = false; this.refills++; }
-        const pool = this.availableTasks.filter((type) => type !== 'client');
-        for (let i = 0; i < n; i++) this.addTask(pick(pool), { wave: this.wave });
-        if (want > n) {
-          this.addStress((want - n) * TUNE.stressOverflow);
-          this.emit('overflow', { count: want - n });
-        }
-        const lines = refill ? LINES_REFILL : this.tooMuch ? LINES_TOO_MUCH : LINES_NORMAL;
-        this.emit('bossSay', { text: pick(lines), count: n, wave: this.wave, refill });
         b.state = 'drop';
-        b.wait = 1.4;
+        b.wait = 1.35;
+        b.thrown = false;
       }
     } else if (b.state === 'drop') {
       b.wait -= dt;
+      if (!b.thrown && b.wait <= 1.1) {
+        b.thrown = true;
+        this.throwBossWork();
+      }
       if (b.wait <= 0) b.state = 'back';
     } else if (b.state === 'back') {
       if (!b.atDoor) { if (walk(BOSS_DOOR, 280)) b.atDoor = true; }
       else if (walk(BOSS_IN, 200)) {
         b.atDoor = false;
         b.state = 'inside';
+        b.doorProgress = 0;
         b.goal = null;
         b.pause = 1;
         b.warned = false;
@@ -1398,6 +1495,7 @@ export class Game {
   }
 
   end(result) {
+    this.hidePocket();
     if (result === 'hospital' && this.multi) { this.hospitalize(); return; }
     this.minigame = null;
     if (result === 'win') {

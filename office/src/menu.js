@@ -15,16 +15,26 @@ export function createMenu({ net, onSolo, onEnter }) {
   function render() {
     let h = '';
     if (screen === 'main') {
-      h = `<div class="mbox">
-        <div class="mtitle">社畜的一天</div>
-        <div class="msub">工作太多了，能甩就甩</div>
-        <div class="mrow">
-          <button class="mbig" data-act="solo">👤<span>單人</span><small>自己撐過一週</small></button>
-          <button class="mbig" data-act="multi">👥<span>多人</span><small>最多 4 人，可加 AI</small></button>
+      h = `<section class="mode-sheet" aria-labelledby="mode-title" tabindex="-1">
+        <h1 id="mode-title" aria-label="TOO MUCH 社畜的一天">
+          <span class="mode-logo" aria-hidden="true"><b>TOO</b><b>MUCH</b></span>
+          <span class="mode-ribbon">社畜的一天</span>
+        </h1>
+        <div class="mode-choices" role="group" aria-label="選擇遊戲模式">
+          <button class="mode-ticket" data-act="solo">
+            <span class="mode-stub" aria-hidden="true">1P</span>
+            <span class="mode-label"><strong>單人模式</strong><small>自己撐過一週</small></span>
+          </button>
+          <button class="mode-ticket" data-act="multi">
+            <span class="mode-stub" aria-hidden="true">MP</span>
+            <span class="mode-label"><strong>多人模式</strong><small>最多 4 人，可加入 AI 同事</small></span>
+          </button>
         </div>
-        <div class="mrow"><button class="mbtn" data-act="passTest">🔁 甩鍋測試（AI 狂甩給你，練彈回去）</button></div>
-        <a class="mpractice" href="./3d.html#practice=ranks">職位切換試玩</a>
-      </div>`;
+        <div class="mode-practice">
+          <button data-act="passTest" title="和 AI 練習彈回工作">甩鍋練習</button>
+          <a href="./3d.html#practice=ranks">職位切換試玩</a>
+        </div>
+      </section>`;
     } else if (screen === 'join') {
       h = `<div class="mbox wide">
         <div class="mhead"><button class="mback" data-act="back">←</button><div class="mtitle">👥 多人</div></div>
@@ -135,7 +145,7 @@ export function createMenu({ net, onSolo, onEnter }) {
   }
 
   // 用 pointerup 並擋住冒泡：不要被觸控的「點畫面 = 空白鍵」接到
-  el.addEventListener('pointerup', (e) => {
+  function activate(e) {
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     e.stopPropagation();
@@ -154,19 +164,24 @@ export function createMenu({ net, onSolo, onEnter }) {
     if (act === 'addBot' || act === 'removeBot') net.send(act);
     if (act === 'leave') { net?.close(); location.href = `${location.pathname}?multi=1`; } // 回到多人畫面（房間列表）
     if (act === 'enter') { close(); onEnter(); }
-  });
+  }
+  el.addEventListener('pointerup', activate);
+  // 鍵盤與輔助工具使用原生按鈕 click；滑鼠和觸控已在 pointerup 處理。
+  el.addEventListener('click', (e) => { if (e.detail === 0) activate(e); });
   el.addEventListener('input', (e) => {
     if (e.target.id === 'mName') { e.target.classList.remove('bad'); const err = document.getElementById('mErr'); if (err) err.textContent = ''; }
   });
   el.addEventListener('keydown', (e) => {
     e.stopPropagation(); // 打字時不要觸發遊戲按鍵
-    if (e.key === 'Enter' && screen === 'join') join();
+    if (e.key === 'Enter' && screen === 'join' && e.target.matches('input') && !e.isComposing) join();
   });
 
   function open(s) {
     screen = s;
+    el.dataset.screen = s;
     el.style.display = 'flex';
     render();
+    if (s === 'main') el.querySelector('.mode-sheet').focus({ preventScroll: true });
     clearInterval(roomsTimer);
     if (s === 'join') {
       if (!matchMedia('(pointer: coarse)').matches) document.getElementById('mName')?.focus(); // 手機不自動跳鍵盤
