@@ -12,9 +12,17 @@ const CSS = `
   background: rgba(142,36,170,.9); border: 3px solid #e1bee7; box-shadow: 0 4px 0 rgba(0,0,0,.45); }
 #passFab small { display: block; font-size: 12px; font-weight: 400; opacity: .85; }
 #passFab.off { background: rgba(60,62,80,.85); border-color: #9e9e9e; color: #cfd0d8; }
+/* 冷卻中：變灰，紫色進度從左到右（觸控圓鈕改成從 12 點順時針的扇形）；--p 由 update() 每格設定 0–100 */
+#passFab.cool { background-color: rgba(60,62,80,.85); background-image: linear-gradient(90deg, rgba(142,36,170,.9) calc(var(--p, 0) * 1%), transparent 0); border-color: #9e9e9e; color: #e0e0e6; }
+#passFab .cd { display: block; font-size: 30px; line-height: 1.1; }
 html.touch #passFab { top: auto; right: calc(240px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); width: 76px; height: 76px; padding: 0;
   border-radius: 50%; font-size: 18px; display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.15; }
 html.touch #passFab small { display: none; }
+html.touch #passFab.cool { background-image: conic-gradient(rgba(142,36,170,.9) calc(var(--p, 0) * 1%), transparent 0); }
+html.touch #passFab .cd { font-size: 24px; }
+/* 冷卻結束：閃三下提醒「可以再甩了」 */
+@keyframes passReady { 0%, 100% { box-shadow: 0 4px 0 rgba(0,0,0,.45); } 50% { box-shadow: 0 0 26px 10px #ffd54f; } }
+#passFab.flash { animation: passReady .45s ease-in-out 3; }
 #passPick { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(430px, 88vw); max-height: 92vh; overflow: auto; padding: 14px 16px; border-radius: 16px;
   background: rgba(20,22,34,.96); border: 3px solid #ce93d8; color: #fff; box-shadow: 0 12px 40px rgba(0,0,0,.6); }
 #passPick .pp-title { font-size: 20px; text-align: center; }
@@ -46,9 +54,9 @@ export function createPassUi(game, view) {
   document.head.appendChild(style);
   const mk = (id) => { const e = document.createElement('div'); e.id = id; e.hidden = true; document.body.appendChild(e); return e; };
   const fab = mk('passFab'), pick = mk('passPick'), bounce = mk('bounceBtn');
-  let open = false, taskId = null, lastHtml = '', lastFab = '', lastBounce = '';
+  let open = false, taskId = null, lastHtml = '', lastFab = '', lastBounce = '', lastCool = false;
 
-  const seats = () => game.coworkers.filter((c) => c.remote && !c.remote.out);
+  const seats = () => game.coworkers.filter((c) => c.remote && !c.remote.out && !c.remote.hosp); // 出局、住院中的不列
   const jobs = () => game.candidatesAt('coworker');
   const curTask = () => { const c = jobs(); return c.find((t) => t.id === taskId) ?? c[0] ?? null; };
   // 現在不能甩的原因（null = 可以甩）
@@ -73,6 +81,7 @@ export function createPassUi(game, view) {
 
   const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
   fab.addEventListener('pointerdown', (e) => { stop(e); if (usable()) open = !open; });
+  fab.addEventListener('animationend', () => fab.classList.remove('flash')); // 閃完就收起來
   pick.addEventListener('pointerdown', (e) => {
     stop(e);
     const b = e.target.closest('button');
@@ -97,10 +106,20 @@ export function createPassUi(game, view) {
     if (!can) open = false;
     // ---- 甩鍋鈕 ----
     fab.hidden = !can;
+    // 冷卻剛結束（從有倒數變成 0）：閃一下提醒可以再甩
+    const cool = game.passCool > 0;
+    if (lastCool && !cool) fab.classList.add('flash');
+    lastCool = cool;
     if (can) {
       const t = curTask(), w = why(t);
-      const html = `🎯 甩鍋<small>${w ? esc(w.replace(/（.*）/, '')) : '點我選要甩給誰（E）'}</small>`;
+      let html;
+      if (cool) {
+        // 大字倒數 ＋ 進度（已過的冷卻比例，填滿 = 可以甩了）
+        fab.style.setProperty('--p', Math.max(0, Math.min(100, (1 - game.passCool / TUNE.remotePassCool) * 100)).toFixed(1));
+        html = `<span class="cd">⏳ ${Math.ceil(game.passCool)}</span><small>甩鍋冷卻中</small>`;
+      } else html = `🎯 甩鍋<small>${w ? esc(w.replace(/（.*）/, '')) : '點我選要甩給誰（E）'}</small>`;
       if (html !== lastFab) fab.innerHTML = lastFab = html;
+      fab.classList.toggle('cool', cool);
       fab.classList.toggle('off', !!w);
     }
     // ---- 名單 ----

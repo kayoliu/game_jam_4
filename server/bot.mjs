@@ -46,6 +46,7 @@ export class Bot {
     this.name = name;
     this.send = send;
     this.game = new Game();
+    this.game.multi = true;  // 多人規則：送醫院 = 住院一天，隔天回來
     this.cfg = opts.passTest ? PASS_TEST : EASY;
     this.target = null;      // { x, y, kind: 'station' | 'coworker', id, hold }
     this.thinkT = 0;
@@ -54,13 +55,16 @@ export class Bot {
     this.readySent = false;
     this.outSent = false;
     this.statusT = 0;
+    this.posT = 0;
+    this.walking = false;    // 這一格有沒有在走路（位置訊息用）
   }
 
   // ---------- 伺服器轉來的訊息 ----------
   onMsg(m) {
     const g = this.game;
     if (m.t === 'go' && g.mode === 'daySlot' && g.slot) g.continueSlot();
-    if (m.t === 'pass' && m.task) g.receiveTask(m.task, m.fromName, m.from); // 先飛過來（可以彈回去）；舊名稱 / 沒解鎖的工作會換成可做的
+    if (m.t === 'pass' && m.task) g.receiveTask(m.task, m.fromName, m.from); // 先飛過來（可以彈回去）；舊名稱 / 沒解鎖的工作會換成可做的；住院中不收
+    if (m.t === 'status') g.setRemoteStatus(m.from, m.s); // 誰住院中 → 不甩給他
     if (m.t === 'reset') { g.newRun(); this.readySent = false; this.outSent = false; this.target = null; this.flowT = rand(1, 2); }
   }
 
@@ -70,6 +74,12 @@ export class Bot {
     others.sort((a, b) => a.seat - b.seat).slice(0, COWORKERS.length)
       .forEach((p, i) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out, bot: p.bot }; });
     this.game.setRemoteSeats(map);
+  }
+
+  // 跟前端 main3d.js 的 netPos 同一組欄位：位置、走路 / 跑步、正在哪個工作站
+  pos() {
+    const p = this.game.player;
+    return { x: Math.round(p.x), y: Math.round(p.y), m: this.walking ? 1 : 0, w: p.working || 0 };
   }
 
   // 跟前端 main3d.js 的 netStatus 同一組欄位
@@ -87,6 +97,9 @@ export class Bot {
     const g = this.game;
     this.statusT -= dt;
     if (this.statusT <= 0) { this.statusT = 1; this.send('status', { s: this.status() }); }
+    // 上班中每 0.1 秒送一次位置，讓大家看到 AI 走來走去
+    this.posT -= dt;
+    if (this.posT <= 0 && g.mode === 'play') { this.posT = 0.1; this.send('pos', { p: this.pos() }); }
 
     switch (g.mode) {
       case 'map': // 行事曆：等一下再拉霸
@@ -110,6 +123,12 @@ export class Bot {
         break;
       case 'play':
         this.play(dt);
+        break;
+      case 'hospital': // 多人住院中：什麼都不能做，等下班（時鐘在 game3d 裡照走）
+        this.target = null;
+        this.walking = false;
+        g.update(dt, { dx: 0, dy: 0, work: false, workPressed: false, workPressCount: 0, workReleased: false, run: false });
+        g.drainEvents();
         break;
     }
   }
@@ -144,6 +163,7 @@ export class Bot {
     if (inc && !inc.plan) inc.plan = Math.random() < this.cfg.bounceTry ? TUNE.bounceAt + (Math.random() + Math.random() + Math.random() - 1.5) / 0.5 * this.cfg.bounceSigma : Infinity;
     if (inc && inc.t / TUNE.bounceWindow >= inc.plan) { input.workPressed = true; input.workPressCount = 1; }
     const t = this.target;
+    this.walking = false;
     if (g.minigame) {
       // 做小遊戲中：手慢，時間到才出手（不按 = 讓 game3d 自己倒數）
       this.workT -= dt;
@@ -156,6 +176,7 @@ export class Bot {
         const step = Math.min(d, speed * dt);
         p.x += (dx / d) * step; p.y += (dy / d) * step;
         p.facing = dx >= 0 ? 1 : -1;
+        this.walking = true;
       } else if (t.hold) {
         input.work = true; // 摸魚：按住
       } else if (t.kind === 'coworker') {
@@ -179,6 +200,7 @@ export class Bot {
     for (const e of g.drainEvents()) {
       if (e.type === 'passRemote' || e.type === 'bounced') this.send('pass', { to: e.to, task: e.job });
       if (e.type === 'gameOver' && e.result !== 'win') this.send('status', { s: this.status() });
+      if (e.type === 'hospital') { this.target = null; this.send('status', { s: this.status() }); } // 馬上讓大家知道我住院了
     }
   }
 
@@ -238,7 +260,7 @@ export class Bot {
   // 甩給誰：大多甩給 NPC 同事，偶爾甩給玩家
   pickCoworker() {
     const g = this.game;
-    const ok = g.coworkers.filter((cw) => !(cw.out > 0) && !(cw.remote && cw.remote.out));
+    const ok = g.coworkers.filter((cw) => !(cw.out > 0) && !(cw.remote && (cw.remote.out || cw.remote.hosp)));
     const players = ok.filter((cw) => cw.remote && g.passCool <= 0);
     const npcs = ok.filter((cw) => !cw.remote);
     const humans = players.filter((cw) => !cw.remote.bot);
