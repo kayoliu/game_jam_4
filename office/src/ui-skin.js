@@ -1,5 +1,5 @@
 // Presentation only: all values and input remain owned by the current 3D game.
-export function createGameSkin(game, view, stage, { work, cycle, camera }) {
+export function createGameSkin(game, view, stage, { work, releaseWork, cycle, camera }) {
   const load = document.createElement('div');
   load.id = 'loadBox';
   load.innerHTML = '<span>工作負荷</span><div class="bar"><div class="fill"></div></div><small></small>';
@@ -10,8 +10,8 @@ export function createGameSkin(game, view, stage, { work, cycle, camera }) {
   const actions = document.createElement('div');
   actions.id = 'gameActions';
   stage.append(actions);
-  let held = false;
-  const release = () => { held = false; actions.querySelector('.held')?.classList.remove('held'); };
+  let pointer = null;
+  const release = () => { pointer = null; actions.querySelector('.held')?.classList.remove('held'); };
   for (const [label, icon, fn] of [['工作 / 長按休息', 'play', work], ['換一份 Q', 'switch', cycle], ['鏡頭 C', 'computer', camera]]) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -19,16 +19,24 @@ export function createGameSkin(game, view, stage, { work, cycle, camera }) {
     actions.append(b);
     if (fn === work) {
       b.addEventListener('pointerdown', e => {
-        if (game.mode !== 'play') return;
-        e.preventDefault(); b.setPointerCapture(e.pointerId); held = true; b.classList.add('held'); fn();
+        if (game.mode !== 'play' || pointer !== null || e.button !== 0) return;
+        e.preventDefault();
+        b.setPointerCapture(e.pointerId);
+        pointer = e.pointerId;
+        b.classList.add('held');
+        fn();
       });
-      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(type, release);
-      b.addEventListener('click', e => { if (e.detail === 0 && game.mode === 'play') fn(); });
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(type, (e) => {
+        if (pointer !== e.pointerId) return;
+        release();
+        if (type === 'pointerup') releaseWork();
+      });
+      b.addEventListener('click', e => { if (e.detail === 0 && !e.pointerType && game.mode === 'play') fn(); });
     } else b.addEventListener('click', () => { if (game.mode === 'play') fn(); });
   }
   window.addEventListener('blur', release);
   return {
-    get held() { return held; },
+    get held() { return pointer !== null; },
     update() {
       const playing = game.mode === 'play';
       actions.hidden = !playing; heading.hidden = !playing;

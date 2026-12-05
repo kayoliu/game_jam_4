@@ -6,6 +6,7 @@ import { makeOfficeBoss, updateBossPose } from './boss-look.js';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, COWORKERS, TRAITS, DAY_NAMES } from './game3d.js';
 import { RANKS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, effectText } from './progress3d.js';
 import { sfx } from './sfx.js';
+import { WorkGameView } from './work-game-view.js';
 import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance } from './models.js';
 
 const S = 40;
@@ -888,6 +889,7 @@ export class View3D {
 
   // ---------- DOM ----------
   bindDom() {
+    this.workGames = new WorkGameView(this, this.stage);
     const $ = (id) => document.getElementById(id);
     this.ui = $('worldUi');
     const el = (cls, html = '') => {
@@ -942,7 +944,7 @@ export class View3D {
   // 教學提示文字：手機把按鍵說法換成按鈕
   tipText(id, name = '') {
     const touch = matchMedia('(pointer: coarse)').matches;
-    const key = touch ? '「工作」鈕' : '空白鍵';
+    const key = touch ? '「工作」鈕' : 'Enter 或空白鍵';
     // 同事個性：第一次走到他旁邊時介紹
     const tr = id.startsWith('cw_') && TRAITS[id.slice(3)];
     if (tr) return `${tr.icon} ${name}・${tr.label}：${tr.desc}　按 ${key} 甩鍋過去`;
@@ -952,8 +954,9 @@ export class View3D {
       ev_rookie: `🐣 ${name}把工作做壞了，變成爛攤子飛回你手上　新人收得多，但不可靠`,
       move: touch ? '🕹️ 左半邊拖曳移動，走到頭上有工作單的工作站' : '🕹️ 方向鍵 / WASD 移動，走到頭上有工作單的工作站',
       meter: `⏱ 指針進到綠區按 ${key}，金色 PERFECT 一次算兩下`,
+      workGame: `🎯 到對應工作站按 ${key} 開始，再跟著頭頂提示操作`,
       done: '✅ 完成！KPI ↑、壓力 ↓　KPI 是錢，下班可以在商店買能力',
-      report: '📄 報告要跑三站：電腦 › 印表機 › 老闆辦公室',
+      filing: '📁 整理資料要去檔案櫃，等移動的文件對齊虛線再按',
       many: `📚 手上越多份，壓力漲越快；壓力高會一直扣體力　${touch ? '「換一份」' : 'Q'} 切換要做的`,
       combo: '🔥 在時限內連續完成 = 連擊，KPI 和減壓都會加倍',
       slack: `💧 體力變少了：到飲水機按住 ${key} 摸魚，或去 ☕ 咖啡機喝一杯`,
@@ -1006,6 +1009,7 @@ export class View3D {
 
   // 依照遊戲階段換畫面
   showStage() {
+    if (this.game.mode !== 'play') this.workGames.reset();
     const mode = this.game.mode;
     this.shownMode = mode;
     if (mode === 'map') this.showMap();
@@ -1464,13 +1468,15 @@ export class View3D {
     const P = this.player;
     for (const e of events) {
       switch (e.type) {
+        case 'documentStamp': sfx.stamp(); break;
         case 'hit': {
+          this.workGames.noteHit(e);
           const s = STATIONS[e.station];
           P.squashT = e.grade === 'miss' ? 0 : 0.12;
           if (e.grade === 'miss') this.setExpr(P, 'panic', 0.5);
           if (e.grade === 'perfect') {
             sfx.perfect();
-            this.floatAt(this.pHead(P, 0.9), 'PERFECT!', 0xffd54f);
+            if (!e.minigame) this.floatAt(this.pHead(P, 0.9), 'PERFECT!', 0xffd54f);
             this.burst(this.pHead(P, 0.2), 0xffd54f, 8, 4);
             this.hitstop = 0.05;
           } else if (e.grade === 'good') {
@@ -1478,7 +1484,7 @@ export class View3D {
             this.burst(this.pHead(P, 0.2), s.color, 4, 3);
           } else {
             sfx.miss();
-            this.floatAt(this.pHead(P, 0.9), 'MISS', 0xef5350);
+            if (!e.minigame) this.floatAt(this.pHead(P, 0.9), 'MISS', 0xef5350);
             this.shake = Math.max(this.shake, 0.1);
           }
           break;
@@ -1651,9 +1657,14 @@ export class View3D {
     const e = document.createElement('div');
     e.className = `ticket u${task.urgency}`;
     e.style.borderColor = hex(u.color);
+    const steps = def.steps.map((s, i) => {
+      const icon = s === 'cabinet' ? STATIONS[s].icon
+        : `<img alt="${STATIONS[s].name}" src="assets/ui/lowpoly/icon-${s === 'pc' ? 'computer' : s}.svg">`;
+      return `<span class="st">${icon}</span>${i < def.steps.length - 1 ? '<span class="ar">›</span>' : ''}`;
+    }).join('');
     e.innerHTML = `<div class="t-title">${def.icon} ${def.name}</div>`
       + (task.urgency ? `<div class="t-tag" style="background:${hex(u.color)}">${u.icon}${u.name}</div>` : '')
-      + `<div class="t-steps">${def.steps.map((s, i) => `<span class="st"><img alt="${STATIONS[s].name || s}" src="assets/ui/lowpoly/icon-${s === 'pc' ? 'computer' : s}.svg"></span>${i < def.steps.length - 1 ? '<span class="ar">›</span>' : ''}`).join('')}</div><span class="t-countdown"></span>`
+      + `<div class="t-steps">${steps}</div><span class="t-countdown"></span>`
       + '<div class="t-pause">⏸</div><div class="t-mess"></div><div class="t-prog"></div><div class="t-time"><i></i></div>';
     e.style.opacity = 0;
     this.ticketsEl.appendChild(e);
@@ -1986,6 +1997,7 @@ export class View3D {
 
     // ----- 投影到 3D 的 DOM -----
     const head = this.pHead(P, 0.25);
+    this.workGames.drawWorkGame(dt, head);
     const m = g.meter;
     this.meterEl.style.display = m ? 'block' : 'none';
     if (m) {
@@ -2010,7 +2022,7 @@ export class View3D {
       bar.style.background = working === 'coffee' ? '#ffcc80' : '#90caf9';
       this.place(this.holdEl, head);
     }
-    const showQ = !!here && g.candidatesAt(here).length > 1;
+    const showQ = !!here && !g.minigame && g.candidatesAt(here).length > 1;
     this.qHint.style.display = showQ ? 'block' : 'none';
     if (showQ) this.place(this.qHint, head, -50, -100, m ? -62 : -22);
 
