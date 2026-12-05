@@ -6,7 +6,7 @@
 // 拉霸和同事個性來自 kayo 的 office-prototype（原本寫在 game.js），這裡換算成 3D 版的規則。
 import { RANKS, CARDS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, SHOP_ITEMS, slotBuff, computeMods } from './progress3d.js';
 import { MINIGAME_TASKS, LEGACY_TASK_FOR, OFFICE_TASK_TYPES, SENIOR_MINIGAMES,
-  WORK_MINIGAMES, WorkMinigames, availableWorkTasks, workTarget } from './work-minigames.js';
+  WORK_MINIGAMES, WorkMinigames, availableWorkTasks, isWorkDelivery, workTarget } from './work-minigames.js';
 
 export const W = 1376;
 export const H = 768;
@@ -612,7 +612,13 @@ export class Game {
 
   finishMinigame(m, grade, reason) {
     this.minigame = null;
-    if (WORK_MINIGAMES[m.task.type].mash) this.seniorQuiet = SENIOR_MINIGAMES.restartQuiet;
+    const cfg = WORK_MINIGAMES[m.task.type];
+    if (cfg.mash || cfg.sort) this.seniorQuiet = SENIOR_MINIGAMES.restartQuiet;
+    if (grade !== 'miss' && m.task.type === 'reviseAgain' && m.task.step === 0) {
+      m.task.deliveryGrade = grade;
+      this.advance(m.task, this.needHits(m.task));
+      return;
+    }
     this.emit('hit', { grade, station: m.station, minigame: m.task.type, pos: m.pos, reason });
     if (grade === 'miss') {
       this.workRetryLock = TUNE.missLock;
@@ -911,9 +917,13 @@ export class Game {
     else if (input.workPressed) {
       const task = here && here !== 'coworker' ? this.focusTask() : null;
       const cfg = task && WORK_MINIGAMES[task.type];
-      if (cfg) {
-        if (!this.workRetryLock && !(cfg.mash && this.seniorQuiet > 0) && task.timeLeft > dt) {
-          this.workGames.startMinigame(task, here, input.work);
+      if (isWorkDelivery(task)) {
+        if (!this.seniorQuiet && task.deliveryGrade && task.timeLeft > dt) {
+          this.finishMinigame({ task, station: here }, task.deliveryGrade);
+        }
+      } else if (cfg) {
+        if (!this.workRetryLock && !((cfg.mash || cfg.sort) && this.seniorQuiet > 0) && task.timeLeft > dt) {
+          this.workGames.startMinigame(task, here, input.work, input.dx);
           if (cfg.mash && input.workPressCount > 1) {
             this.workGames.updateMashMinigame(this.minigame, cfg, 0, input.workPressCount - 1);
           }

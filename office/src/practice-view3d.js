@@ -6,6 +6,7 @@ import { makeOfficeBoss, updateBossPose } from './boss-look.js';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES, COWORKERS, TRAITS } from './practice-game.js';
 import { sfx } from './sfx.js';
 import { WorkGameView } from './work-game-view.js';
+import { isWorkDelivery } from './work-minigames.js';
 
 const S = 40;
 const wx = (x) => (x - W / 2) / S;
@@ -780,7 +781,6 @@ export class View3D {
     const P = this.player;
     for (const e of events) {
       switch (e.type) {
-        case 'documentStamp': sfx.stamp(); break;
         case 'hit': {
           const s = this.game.stations[e.station];
           this.workGames.noteHit(e);
@@ -811,7 +811,10 @@ export class View3D {
           else this.floatAt(this.pHead(P, 1.4), '😴 太閒了，沒有獎勵', 0x90caf9);
           if (e.combo >= 2) this.comboPop = 0.25;
           break;
-        case 'stepDone': sfx.step(); this.floatAt(this.pHead(P, 0.9), '✔ 下一步', 0x4fc3f7); break;
+        case 'stepDone':
+          sfx.step();
+          this.floatAt(this.pHead(P, 0.9), isWorkDelivery(e.task) ? '修改完成！請交給老闆' : '✔ 下一步', 0x4fc3f7);
+          break;
         case 'taskFailed':
           sfx.fail();
           this.floatScreen(W / 2, 200, `${TASK_TYPES[e.task.type].icon} 逾期！考績 -${Math.round(TUNE.failPerf * URGENCY[e.task.urgency].fail)}`, 0xef5350);
@@ -930,9 +933,15 @@ export class View3D {
       + (task.urgency ? `<div class="t-tag" style="background:${hex(u.color)}">${u.icon}${u.name}</div>` : '')
       + `<div class="t-steps">${def.steps.map((s, i) => `<span class="st">${this.game.stations[s].icon}</span>${i < def.steps.length - 1 ? '<span class="ar">›</span>' : ''}`).join('')}</div>`
       + '<div class="t-pause">⏸</div><div class="t-refuse">X 推掉</div><div class="t-mess"></div><div class="t-prog"></div><div class="t-time"><i></i></div>';
+    let delivery;
+    if (task.type === 'reviseAgain') {
+      delivery = document.createElement('small');
+      delivery.className = 'delivery-status';
+      e.querySelector('.t-steps').append(delivery);
+    }
     e.style.opacity = 0;
     this.ticketsEl.appendChild(e);
-    return { e, x: 0, y: 0, alpha: 0, steps: [...e.querySelectorAll('.st')], pause: e.querySelector('.t-pause'), refuse: e.querySelector('.t-refuse'), mess: e.querySelector('.t-mess'), stepsEl: e.querySelector('.t-steps'), prog: e.querySelector('.t-prog'), time: e.querySelector('.t-time i') };
+    return { e, delivery, x: 0, y: 0, alpha: 0, steps: [...e.querySelectorAll('.st')], pause: e.querySelector('.t-pause'), refuse: e.querySelector('.t-refuse'), mess: e.querySelector('.t-mess'), stepsEl: e.querySelector('.t-steps'), prog: e.querySelector('.t-prog'), time: e.querySelector('.t-time i') };
   }
 
   syncTickets(dt) {
@@ -960,18 +969,24 @@ export class View3D {
       c.e.style.transform = `translate(${c.x}px, ${c.y}px)`;
       const def = TASK_TYPES[t.type];
       c.steps.forEach((st, k) => { st.className = 'st ' + (k < t.step ? 'done' : k === t.step ? 'cur' : 'next'); });
+      const delivering = isWorkDelivery(t);
+      if (c.delivery) {
+        const text = delivering ? '等待交付' : '';
+        if (c.delivery.textContent !== text) c.delivery.textContent = text;
+        c.steps[0].classList.toggle('delivery-done', delivering);
+      }
       const ratio = Math.max(0, t.timeLeft / t.deadline);
       c.time.style.width = `${ratio * 154}px`;
       c.time.style.background = hex(ratio > 0.5 ? 0x66bb6a : ratio > 0.25 ? 0xffca28 : 0xef5350);
       const need = t.step < def.steps.length ? g.needHits(t) : 0;
-      c.prog.style.width = `${(need ? t.progress / need : 0) * 156}px`;
+      c.prog.style.width = `${(delivering ? 1 : need ? t.progress / need : 0) * 156}px`;
       const canRefuse = refusable.has(t.id);
       c.refuse.style.display = canRefuse ? 'block' : 'none';
       c.refuse.style.transform = canRefuse ? `scale(${1 + 0.08 * Math.sin(performance.now() / 70)})` : '';
       const isFocus = focus && focus.id === t.id;
       c.e.classList.toggle('focus', !!isFocus);
       c.e.classList.toggle('blink', ratio < 0.25 && !!blink);
-      c.pause.style.display = !isFocus && !canRefuse && !t.mess && (t.progress > 0 || t.step > 0) ? 'block' : 'none';
+      c.pause.style.display = !isFocus && !canRefuse && !t.mess && !delivering && (t.progress > 0 || t.step > 0) ? 'block' : 'none';
       // 爛攤子：冒煙倒數，只能拿去甩鍋
       c.e.classList.toggle('mess', !!t.mess);
       c.stepsEl.style.display = t.mess ? 'none' : 'flex';

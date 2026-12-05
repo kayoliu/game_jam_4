@@ -1,5 +1,9 @@
 // 共用 3D 工作小遊戲介面。
-import { MINIGAME_TASKS, WORK_MINIGAMES, SENIOR_MINIGAMES, filingOffset } from './work-minigames.js';
+import { MINIGAME_TASKS, WORK_MINIGAMES, SENIOR_MINIGAMES, FILE_CATEGORIES,
+  expenseNearTarget, filingOffset } from './work-minigames.js';
+
+const MOBILE_V2_TYPES = new Set(['expense', 'clearBugs', 'reviseAgain', 'stampFiles']);
+const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 
 const CSS = `
     #workGameUi { z-index: 1; }
@@ -61,21 +65,38 @@ const CSS = `
     .senior-target { padding: 0 5px; border: 1px solid currentColor; font-size: 17px; }
     .senior-bug { color: #ffb0a6; }
     .senior-program { color: #9cdcff; }
-    .senior-file {
-      display: inline-grid; place-items: center; width: 28px; height: 22px;
-      background: #ebe3cc; border: 2px solid #84795d; color: #247037; font-size: 13px; line-height: 1;
-    }
-    .senior-file span { border: 1px solid currentColor; padding: 1px; transform: rotate(-10deg); }
-    .senior-file.fresh { transform: scale(1.15); }
     .senior-notice { min-height: 20px; font-size: 18px; line-height: 20px; color: #b7edac; }
     .senior-notice.is-stop { color: #ffdc77; font-weight: 800; }
     .senior-notice.is-alert { color: #ff9e97; }
     #workGame.senior-alert { border-color: #d75850; animation: senior-alert 0.35s steps(2, end); }
     @keyframes senior-alert { 50% { border-color: #ffd1cb; } }
     @media (prefers-reduced-motion: reduce) {
-      .senior-file.fresh { transform: none; }
       #workGame.senior-alert { animation: none; }
     }
+    .work-expense #staffTarget { font-size: 20px; line-height: 24px; }
+    .work-expense #staffValue { font-size: 26px; line-height: 30px; }
+    .work-expense #staffValue.near-target { outline: 2px solid #e8ce77; color: #fff2b1; }
+    .work-clearBugs .senior-status, .work-reviseAgain .senior-status,
+    .work-stampFiles .senior-status { font-size: 20px; }
+    .work-clearBugs .senior-notice { font-size: 22px; line-height: 26px; }
+    .work-stampFiles .senior-notice { font-size: 15px; }
+    #workGame.mobile-v2.work-stampFiles { width: 216px; padding-block: 5px; }
+    #workGame .senior-icons.file-sorting-row { height: auto; }
+    .file-sorting { width: 100%; }
+    .file-current { font-size: 38px; line-height: 42px; }
+    .file-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .file-option { border: 2px solid #485069; padding: 2px; font-size: 14px; line-height: 16px; }
+    .file-option span { display: block; font-size: 24px; line-height: 28px; }
+    .file-option[aria-checked="true"] { border-color: #ffd968; background: #39373d; }
+    .ticket .t-steps .delivery-status { font-size: 14px; }
+    .ticket .t-steps .delivery-done { opacity: 1; }
+    .ticket .t-steps .delivery-done::after { content: '✓'; margin-left: 2px; color: #75db9e; }
+    .bug-touch-cue {
+      position: fixed; z-index: 60; pointer-events: none; transform: translateX(-50%);
+      color: #e0ffd3; background: #202134; padding: 0 6px; line-height: 24px;
+      font-size: 22px; font-weight: 700; white-space: nowrap;
+    }
+    .bug-touch-cue.is-stop { color: #ffe177; }
     #workGrade { width: 160px; text-align: center; font-size: 30px; }
 `;
 
@@ -125,6 +146,7 @@ export class WorkGameView {
     this.feedback = null;
     this.w = stage.clientWidth;
     this.h = stage.clientHeight;
+    this.stage = stage;
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
@@ -156,12 +178,18 @@ export class WorkGameView {
     this.seniorIcons = $('seniorIcons');
     this.seniorNotice = $('seniorNotice');
     this.workGrade = $('workGrade');
+    this.bugCue = document.createElement('div');
+    this.bugCue.className = 'bug-touch-cue';
+    this.bugCue.hidden = true;
+    this.bugCue.setAttribute('aria-hidden', 'true');
+    document.body.append(this.bugCue);
   }
 
   noteHit(e) { if (e.minigame) this.feedback = { ...e, age: 0 }; }
 
   reset() {
     this.feedback = null;
+    this.bugCue.hidden = true;
     this.workGame.hidden = this.workGrade.hidden = true;
   }
 
@@ -182,6 +210,7 @@ export class WorkGameView {
       this.staffPapers.hidden = !printing;
       this.staffTarget.textContent = printing ? `目標 ${m.task.target} 張` : `目標 $${m.task.target}`;
       this.staffValue.textContent = printing ? `${m.value}/${m.task.target}` : `$${m.value}`;
+      this.staffValue.classList.toggle('near-target', !printing && expenseNearTarget(m.value, m.task.target));
       if (printing) {
         const rows = WORK_MINIGAMES.printData.targetRange[1];
         this.staffPapers.textContent = '▤'.repeat(Math.min(m.value, rows)) + (m.value > rows ? '…' : '');
@@ -195,24 +224,22 @@ export class WorkGameView {
     const isBugs = type === 'clearBugs';
     const stopped = m.stopUntil > 0;
     const notice = m.elapsed < m.noticeUntil ? m.notice : '';
-    const recentPress = m.elapsed - m.lastPress < SENIOR_MINIGAMES.tapFeedbackTime;
     const limit = SENIOR_MINIGAMES.iconLimit;
-    const stopLabel = isBugs ? '正常程式' : isRevision ? '老闆確認中' : 'OK，等下一份';
-    const goLabel = isBugs ? '連打清除 BUG' : isRevision ? '繼續修改' : '按指定次數蓋章';
     this.workGame.classList.toggle('senior-alert', !!notice);
     this.seniorNotice.classList.toggle('is-stop', stopped);
     this.seniorNotice.classList.toggle('is-alert', !!notice);
-    this.seniorNotice.textContent = stopped ? `STOP｜${notice || stopLabel}`
-      : notice || (isRevision && m.elapsed >= m.goUntil ? '修改中' : `GO｜${goLabel}`);
-    this.seniorTime.textContent = `${(Math.ceil((SENIOR_MINIGAMES.duration - m.elapsed) * 10) / 10).toFixed(1)} 秒`;
+    this.seniorNotice.textContent = stopped ? `⛔ STOP｜${notice || '正常程式'}`
+      : isBugs ? '▶ GO｜清除 BUG' : isRevision ? '連按修改' : notice || '← → 選分類，按工作確認';
+    const duration = WORK_MINIGAMES[type].duration ?? SENIOR_MINIGAMES.duration;
+    const remaining = Math.max(0, Math.min(duration - m.elapsed, m.task.timeLeft));
+    this.seniorTime.textContent = `${(Math.ceil(remaining * 10) / 10).toFixed(1)} 秒`;
     this.seniorProgress.hidden = !isRevision;
     this.seniorIcons.hidden = isRevision;
     if (isRevision) {
       this.seniorValue.textContent = `${Math.floor(m.value)}%`;
       const bar = this.seniorProgress.firstElementChild;
       bar.style.width = `${m.value}%`;
-      bar.classList.toggle('receding', !!notice);
-      bar.classList.toggle('reviewing', stopped && !notice);
+      bar.classList.toggle('receding', !m.stopUntil && m.elapsed - m.lastPress > SENIOR_MINIGAMES.tapFeedbackTime);
     } else if (isBugs) {
       this.seniorValue.textContent = `剩餘 ${m.value} 隻`;
       const icons = stopped
@@ -220,12 +247,61 @@ export class WorkGameView {
         : '<span class="senior-target senior-bug">🐛 BUG</span>' + '🐛'.repeat(Math.min(limit - 1, m.value - 1));
       if (this.seniorIcons.innerHTML !== icons) this.seniorIcons.innerHTML = icons;
     } else {
-      this.seniorValue.textContent = `文件 ${m.value}/${m.target}`;
-      const status = stopped ? '<span>OK</span>' : '📄';
-      const icons = `<span class="senior-file${recentPress ? ' fresh' : ''}">${status}</span>`
-        + `<span>蓋章 ${m.stamps}/${m.stampTargets[m.value]} 次</span>`;
+      this.seniorValue.textContent = `已分類 ${m.value}/${m.target}`;
+      const document = FILE_CATEGORIES[m.documents[m.value]];
+      const choices = FILE_CATEGORIES.map(({ name, icon }, i) =>
+        `<div class="file-option" role="radio" aria-checked="${m.selected === i}"><span>${icon}</span>${name}</div>`).join('');
+      const icons = `<div class="file-sorting"><div class="file-current" aria-label="${document.name}文件">${document.icon}</div>`
+        + `<div class="file-options" role="radiogroup" aria-label="文件分類">${choices}</div></div>`;
       if (this.seniorIcons.innerHTML !== icons) this.seniorIcons.innerHTML = icons;
     }
+    this.seniorIcons.classList.toggle('file-sorting-row', type === 'stampFiles');
+  }
+
+  touchButton() {
+    const button = document.querySelector('#touch.playing .btn.big, #touchControls:not([hidden]) #touchWork');
+    return button?.getBoundingClientRect();
+  }
+
+  drawBugCue(m, button) {
+    this.bugCue.hidden = !button?.width || m?.task.type !== 'clearBugs';
+    if (this.bugCue.hidden) return;
+    const stopped = m.stopUntil > 0;
+    this.bugCue.textContent = stopped ? '⛔ STOP' : '▶ GO';
+    this.bugCue.classList.toggle('is-stop', stopped);
+    this.bugCue.style.left = `${button.left + button.width / 2}px`;
+    this.bugCue.style.top = `${Math.min(innerHeight - 24, button.bottom + 1)}px`;
+  }
+
+  placeMobilePanel(x, y, cardBottom) {
+    const bounds = this.stage.getBoundingClientRect();
+    const scale = bounds.height / this.stage.clientHeight;
+    const panel = this.workGame;
+    // 保持 V2 面板的字級，以 CSS px 顯示，不跟著 3D 場景縮小。
+    const width = panel.offsetWidth;
+    const height = panel.offsetHeight;
+    const left = Math.max(0, bounds.left) + 8;
+    const right = Math.max(left, Math.min(innerWidth, bounds.right) - width - 8);
+    const bottom = Math.min(innerHeight, bounds.bottom) - height - 8;
+    const top = Math.min(bottom, bounds.top + (cardBottom + 8) * scale);
+    const preferredX = clamp(bounds.left + x * scale - width / 2, left, right);
+    const preferredY = clamp(bounds.top + y * scale - height - 12, top, bottom);
+    const obstacles = [...document.querySelectorAll('#touch.playing .btn, #touch .base, #touchControls:not([hidden]) #touchWork, #touchControls:not([hidden]) #touchStick')]
+      .map((el) => el.getBoundingClientRect()).filter((rect) => rect.width > 0);
+    const xs = [preferredX, left, right];
+    const ys = [preferredY, top, bottom];
+    for (const rect of obstacles) {
+      xs.push(clamp(rect.left - width - 8, left, right), clamp(rect.right + 8, left, right));
+      ys.push(clamp(rect.top - height - 8, top, bottom), clamp(rect.bottom + 8, top, bottom));
+    }
+    let posX = preferredX, posY = preferredY, best = Infinity;
+    for (const px of xs) for (const py of ys) {
+      if (obstacles.some((r) => px < r.right + 8 && px + width > r.left - 8 && py < r.bottom + 8 && py + height > r.top - 8)) continue;
+      const distance = Math.hypot(px - preferredX, py - preferredY);
+      if (distance < best) { best = distance; posX = px; posY = py; }
+    }
+    panel.style.transformOrigin = 'top left';
+    panel.style.transform = `translate(${(posX - bounds.left) / scale}px, ${(posY - bounds.top) / scale}px) scale(${1 / scale})`;
   }
 
   drawWorkGame(dt, head) {
@@ -241,12 +317,14 @@ export class WorkGameView {
     const showGrade = result && (!filingResult || filingResult.age >= 0.26);
     this.workGame.hidden = !showBoard;
     this.workGrade.hidden = !showGrade;
+    const button = m && MOBILE_V2_TYPES.has(m.task.type) ? this.touchButton() : null;
+    this.drawBugCue(m, button);
     if (!m && !result) return;
 
     const [x, y] = this.view.project(head);
     const filing = m?.task.type === 'filing' || !!filingResult;
     const staff = !!(m && WORK_MINIGAMES[m.task.type].hold);
-    const senior = !!(m && WORK_MINIGAMES[m.task.type].mash);
+    const senior = !!(m && (WORK_MINIGAMES[m.task.type].mash || WORK_MINIGAMES[m.task.type].sort));
     const tall = filing || staff || senior;
     const cardBottom = Math.min(410, 66 + Math.ceil(this.game.tasks.length / 7) * 86);
     const left = Math.max(132, Math.min(this.w - 132, x));
@@ -258,7 +336,7 @@ export class WorkGameView {
       const type = m?.task.type ?? filingResult.minigame;
       const task = MINIGAME_TASKS[type];
       const filing = type === 'filing';
-      this.workGame.className = `wui work-${type}`;
+      this.workGame.className = `wui work-${type}${button?.width ? ' mobile-v2' : ''}`;
       this.workGameTitle.textContent = `${task.icon} ${task.name}`;
       this.workTiming.hidden = filing || staff || senior;
       this.workFiles.hidden = !filing;
@@ -287,7 +365,11 @@ export class WorkGameView {
         }
         this.workNeedle.style.left = `${m.pos * 100}%`;
       }
-      position(this.workGame);
+      if (button?.width) this.placeMobilePanel(x, y, cardBottom);
+      else {
+        this.workGame.style.transformOrigin = '';
+        position(this.workGame);
+      }
     }
     if (showGrade) {
       this.workGrade.textContent = result.reason === 'overheat' ? 'MISS 過熱' : result.grade.toUpperCase();
