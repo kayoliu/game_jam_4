@@ -49,9 +49,73 @@
     .hm .bar .fill { position: absolute; left: 2px; top: 2px; bottom: 2px; }
     .hm .bar .zone { position: absolute; top: 2px; bottom: 2px; background: #1d2a3a; }
     .hm .bar .tick { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff; }
-    #buffs { font-size: 17px; line-height: 24px; margin-left: 50px; }
-    #buff { color: #ffcc80; } #idle { color: #90caf9; }
-    #money { font-size: 26px; color: #9ccc65; margin-left: auto; }
+    .hm { width: 270px; }
+    .hm .num { font-size: 16px; color: #fff; min-width: 60px; }
+    #hud { box-sizing: border-box; }
+    .bar { position: relative; height: 22px; background: #0b0c12; border: 2px solid #3a3e52; box-sizing: border-box; }
+    .bar .fill { position: absolute; left: 2px; top: 2px; bottom: 2px; }
+    #buffs { font-size: 16px; line-height: 22px; margin-left: 10px; }
+    #buff { color: #ffcc80; } #drain { color: #c9cbd6; }
+    #kpiBox { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+    #rankName { font-size: 22px; color: #ffd54f; white-space: nowrap; }
+    #m-kpi { width: 180px; height: 16px; }
+    #kpiText { font-size: 14px; color: #c9cbd6; margin-top: 2px; }
+
+    /* 關卡地圖：獨立的行事曆畫面（不透出辦公室） */
+    #mapScreen { position: absolute; inset: 0; display: none; pointer-events: auto; color: #2a2318; text-align: center;
+      background: radial-gradient(circle at 50% 30%, #3a4a6b 0%, #1d2436 70%); }
+    #mapScreen::before { content: ''; position: absolute; inset: 0; opacity: .08;
+      background-image: linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px); background-size: 32px 32px; }
+    .mp-top { position: relative; text-align: center; padding-top: 14px; color: #fff; }
+    .mp-title { font-size: 38px; paint-order: stroke fill; -webkit-text-stroke: 7px #111; }
+    .mp-sub { font-size: 18px; color: #b9c2dd; margin-top: 4px; }
+    .mp-week { position: relative; display: flex; justify-content: center; align-items: center; margin-top: 18px; }
+    .path { width: 34px; height: 8px; background: repeating-linear-gradient(90deg, #ffd54f 0 10px, transparent 10px 18px); }
+    .page { position: relative; width: 196px; height: 196px; background: #fffaf0; border-radius: 8px; box-shadow: 0 8px 0 #0e1220; overflow: visible; }
+    .page .p-head { height: 44px; line-height: 44px; font-size: 26px; color: #fff; background: #c62828; border-radius: 8px 8px 0 0; }
+    .page .p-num { font-size: 40px; line-height: 48px; color: #3b3326; }
+    .page .p-body { font-size: 17px; line-height: 25px; color: #4e4433; }
+    .page .p-stamp { display: inline-block; font-size: 20px; color: #2e7d32; border: 3px solid #2e7d32; border-radius: 6px; padding: 0 8px; transform: rotate(-6deg); margin-bottom: 4px; }
+    .page .p-promo { color: #e65100; }
+    .page.done { opacity: .78; } .page.done .p-head { background: #6d6d6d; }
+    .page.next .p-head { background: #5c6bc0; }
+    .page.now { transform: translateY(-14px) scale(1.08); box-shadow: 0 0 0 6px #ffd54f, 0 18px 0 #0e1220; }
+    .page .p-token { position: absolute; right: -14px; top: -34px; font-size: 52px; animation: bob 0.9s ease-in-out infinite; }
+    @keyframes bob { 50% { transform: translateY(-8px); } }
+    .mp-bottom { position: relative; display: flex; justify-content: center; gap: 24px; margin-top: 26px; }
+    .mp-box { background: rgba(255, 250, 240, .95); border-radius: 12px; padding: 10px 18px; text-align: left; box-shadow: 0 6px 0 #0e1220; }
+    .mp-h { font-size: 22px; } .mp-h b { color: #c62828; }
+    .mp-rank { width: 560px; } .mp-perma { width: 430px; }
+    .mp-kpi { height: 14px; background: #ddd3bd; border-radius: 7px; margin-top: 10px; overflow: hidden; }
+    .mp-kpi i { display: block; height: 100%; background: #ffb300; }
+    .mp-kpit { font-size: 16px; color: #6b5f4a; margin-top: 4px; }
+    .ladder { display: flex; flex-direction: row-reverse; gap: 4px; margin-top: 10px; }
+    .rung { flex: 1; text-align: center; font-size: 15px; padding: 4px 0; border-radius: 6px; background: #ece3cf; color: #8a7d64; }
+    .rung span { display: block; font-size: 12px; }
+    .rung.done { background: #c8e6c9; color: #2e7d32; } .rung.now { background: #ffd54f; color: #2a2318; }
+    .pm-list { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+    .pm b { font-size: 16px; color: #2e7d32; } .pm span { display: block; font-size: 14px; letter-spacing: 1px; }
+    .pm.empty { grid-column: 1 / 3; color: #8a7d64; }
+    .mp-go { position: relative; width: 420px; margin: 18px auto 0; padding: 8px 0; font-size: 28px; color: #fff; background: #2e7d32; border-radius: 14px; box-shadow: 0 7px 0 #1b4d1f; cursor: pointer; text-align: center; }
+    .mp-go:hover { background: #388e3c; }
+    .mp-go small { display: block; font-size: 16px; color: #c8e6c9; }
+
+    /* 拉霸 */
+    .slotWrap { flex-direction: column; align-items: center; }
+    .slot { display: flex; gap: 16px; padding: 22px 26px; margin: 0 auto; width: max-content; background: #b71c1c; border: 6px solid #ffd54f; border-radius: 20px; cursor: pointer; box-shadow: 0 10px 0 #5d0f0f; }
+    .reel { width: 130px; height: 130px; line-height: 130px; font-size: 80px; background: #fff8e1; border: 5px solid #3b3326; border-radius: 12px; }
+    .reel.spin { filter: blur(1.5px); background: #fff3c4; }
+    .reel.hit { background: #ffe082; box-shadow: 0 0 0 5px #fff, 0 0 30px #ffd54f; }
+    .lever { font-size: 64px; align-self: center; margin-left: 6px; }
+    .slot-result { margin-top: 22px; font-size: 28px; min-height: 80px; }
+    .slot-result b { color: #ffd54f; }
+    .slot-result small { font-size: 20px; color: #c9cbd6; }
+    .slot-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; width: 1000px; margin: 6px auto 0; font-size: 17px; color: #9fa3b8; }
+
+    /* 抽卡 */
+    #cards.many .card { width: 240px; }
+    .card .tier { position: absolute; right: 12px; top: 10px; font-size: 16px; color: #fff; padding: 1px 8px; border-radius: 6px; }
+    .card .perm { font-size: 16px; color: #6b5f4a; margin-top: 10px; }
 
     #tickets { position: absolute; left: 8px; top: 66px; }
     .ticket { position: absolute; left: 0; top: 0; width: 172px; height: 78px; box-sizing: border-box; border-radius: 6px; border: 3px solid #3b3326; background: #f5ecd2; color: #2a2318; }
@@ -129,18 +193,17 @@
       <div id="tooMuch">TOO MUCH!</div>
       <div id="hud">
         <div id="clock">09:00</div>
-        <div class="hm">考績<div class="bar" id="m-perf"><div class="fill"></div></div></div>
-        <div class="hm">體力<div class="bar" id="m-stamina"><div class="zone"></div><div class="fill"></div><div class="tick"></div></div></div>
-        <div class="hm">壓力<div class="bar" id="m-stress"><div class="fill"></div></div></div>
-        <div class="hm" style="width:260px">老闆期待<div class="bar" id="m-expect"><div class="fill"></div></div></div>
-        <div id="buffs"><div id="buff"></div><div id="idle"></div></div>
-        <div id="money">$0</div>
+        <div class="hm">體力<div class="bar" id="m-stamina"><div class="fill"></div></div><span class="num" id="staminaNum"></span></div>
+        <div class="hm">壓力<div class="bar" id="m-stress"><div class="fill"></div></div><span class="num" id="stressNum"></span></div>
+        <div id="buffs"><div id="buff"></div><div id="drain"></div></div>
+        <div id="kpiBox"><div id="rankName"></div><div><div class="bar" id="m-kpi"><div class="fill"></div></div><div id="kpiText"></div></div></div>
       </div>
       <div id="tickets"></div>
       <div id="combo"><div id="comboText"></div><div id="comboSub"></div><div id="comboBar"><div></div></div></div>
       <div id="banner"></div>
-      <div id="camHint">C 切換鏡頭　P 像素濾鏡</div>
+      <div id="camHint">C 切換鏡頭　P 像素濾鏡　F1 調參　F3 直接下班　F4 完成手上任務</div>
       <div id="overlay"><div id="overTitle"></div><div id="overBody"></div><div id="cards"></div></div>
+      <div id="mapScreen"></div>
     </div>
   </div>
   <script type="module" src="./src/main3d.js"></script>

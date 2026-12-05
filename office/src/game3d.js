@@ -1,0 +1,754 @@
+// 3D 版規則：一局 = 一天。從 game.js 分出來，2D 版仍用 game.js，兩邊互不影響。
+// 純規則，不碰畫面。座標單位 = 背景圖像素（1376x768），y 是角色腳底。
+//
+// 一天的流程：地圖（星期）→ 拉霸（當天加成）→ 上班 → 下班結算 + 抽卡 →（週五再拉一次永久加成）→ 下一天
+// 影響值：體力、壓力、單項任務時限、KPI。體力歸零 = 送醫院（整輪重來）。
+import { RANKS, DAY_BUFFS, WEEK_BUFFS, CARDS, CARD_TIERS, computeMods } from './progress3d.js';
+
+export const W = 1376;
+export const H = 768;
+
+// 所有平衡數值集中在這裡（遊戲中按 F1 可以即時調）
+export const TUNE = {
+  daySeconds: 120,          // 09:00 → 18:00 的實際秒數
+  stressCarry: 0.2,         // 壓力留到隔天的比例（體力每天回滿）
+  // 壓力 → 體力：每隔一段時間結算一次，壓力越高扣越多
+  stressTick: 3,            // 幾秒結算一次
+  stressDrainMax: 6,        // 壓力 100 時每次扣多少體力（線性：壓力 50 扣一半）
+  // 壓力上升：手上任務越多漲越快
+  stressFrom: 2,            // 手上超過這麼多份才開始漲
+  stressPerTask: 0.35,      // 每多一份，每秒漲多少
+  tooMuchAt: 6,             // 任務 ≥ 這個數量 = TOO MUCH
+  stressTooMuch: 1.0,       // TOO MUCH 時每秒再多漲
+  stressMiss: 1.5,          // 計時條按歪
+  stressFail: 10,           // 爛攤子沒處理掉
+  stressCaught: 8,          // 摸魚 / 甩鍋被老闆看到
+  missLock: 0.3,            // 按歪後鎖住的秒數（防亂按）
+  // 完成任務：加 KPI、減壓力（都會乘上連擊倍率）
+  kpiDone: { code: 10, report: 20, call: 6 },
+  stressDone: { code: 10, report: 16, call: 7 },
+  // 連擊：每份都在時限內完成就一直接下去，有任務逾期就斷
+  comboTiers: [[10, 2.5], [6, 2], [3, 1.5]], // [連擊數, 倍率]
+  // 回體力（茶水間）
+  slackRegen: 8,            // 摸魚每秒回體力
+  slackStress: 3,           // 摸魚每秒降壓力
+  coffeeHold: 0.8,          // 按住幾秒喝完一杯
+  coffeeHeal: 20,           // 一杯回多少體力
+  coffeeCooldown: 15,       // 喝完要等幾秒才能再喝
+  // 任務欄全空 → 老闆馬上加碼
+  refillDelay: 1.2,         // 清空後幾秒老闆出門
+  refillExtra: 2,           // 加碼那波多幾份
+  // 波次（難度隨天數上升，diffDays 天後到頂）
+  diffDays: 15,
+  bossFirst: 3,             // 上班後幾秒第一波
+  bossWarn: 2,              // 老闆出門前幾秒預告
+  bossInterval: [15, 8],    // 兩波之間幾秒：第 1 天 → 難度到頂
+  waveBase: 2,              // 每波基本份數
+  waveGrow: 3,              // 難度到頂時每波多幾份
+  fridayExtra: 1,           // 週五每波再多幾份
+  phoneFirst: 7,
+  phoneInterval: [18, 11],
+  deadlineMul: [1, 0.7],    // 任務時限倍率：第 1 天 → 難度到頂
+  urgentChance: [0.2, 0.45],
+  // 甩鍋：站到同事旁邊把工作丟給他（沒有 KPI，不會斷連擊）
+  grudgeMax: 3,             // 同事怨氣滿了就把工作丟回來
+  grudgeCool: 22,           // 每過這麼多秒，怨氣消 1
+  grudgeReturn: 2,          // 怨氣爆發時丟回幾份（都是 ⚡急）
+  messTime: 4,              // 逾期的工作冒煙幾秒才算搞砸，這段時間可以甩給同事
+  messGrudge: 2,            // 甩爛攤子一次加幾格怨氣
+  messCaughtMul: 2,         // 甩爛攤子被老闆抓到，懲罰倍率
+  // 拉霸 / 抽卡
+  slotMatchMul: [1, 1.5, 2.5], // 拉霸 1 / 2 / 3 個相同時的加成倍率
+  cardBase: 3,              // 下班抽卡基本選項數
+  cardMoreDone: [10, 20],   // 當天完成數到這些門檻，各多 1 個選項
+  cardRareCombo: 5,         // 最高連擊到這裡 → 稀有卡
+  cardEpicCombo: 10,        // 最高連擊到這裡 → 史詩卡
+};
+
+// 同事：可以甩鍋的對象。x, y = 站的位置（腳底）
+export const COWORKERS = [
+  { id: 'aming', name: '阿明', x: 200, y: 322, r: 55, shirt: 0x6d8b74, hair: 0x2a1d14 },
+  { id: 'mei',   name: '小美', x: 600, y: 322, r: 55, shirt: 0xc77d9b, hair: 0x6b3b22 },
+];
+const LINES_PASS = ['蛤…好啦', '我也很忙欸', '又是我？', '這次就算了', '你欠我一次'];
+const LINES_RETURN = ['這些還你！', '我不是你的垃圾桶', '自己的工作自己做！', '老闆，這是他的'];
+const LINES_MESS = ['這都燒起來了吧？！', '為什麼是我背鍋…', '你是不是故意的', '我記住了喔'];
+
+export const STATIONS = {
+  pc:      { name: '你的電腦', icon: '💻', x: 385,  y: 312, r: 50, color: 0x4fc3f7 },
+  printer: { name: '印表機',   icon: '🖨️', x: 290,  y: 570, r: 55, color: 0xffb74d },
+  phone:   { name: '電話',     icon: '📞', x: 955,  y: 615, r: 55, color: 0x81c784 },
+  boss:    { name: '交給老闆', icon: '🚪', x: 985,  y: 300, r: 50, color: 0xe57373 },
+  cooler:  { name: '摸魚',     icon: '💧', x: 1005, y: 425, r: 42, color: 0x90caf9 },
+  coffee:  { name: '咖啡',     icon: '☕', x: 1225, y: 500, r: 45, color: 0xa1887f },
+};
+
+// 每個工作站的節奏：speed = 指針每秒掃過幾趟，zone = 綠區寬，perfect = 金區寬
+export const METERS = {
+  pc:      { speed: 1.5,  zone: 0.26, perfect: 0.07 },
+  printer: { speed: 1.0,  zone: 0.32, perfect: 0.09 },
+  phone:   { speed: 1.25, zone: 0.28, perfect: 0.08 },
+  boss:    { speed: 0.8,  zone: 0.40, perfect: 0.12 },
+};
+
+// hits = 每一步要成功幾下（Perfect 算兩下），deadline = 基本時限秒數
+export const TASK_TYPES = {
+  code:   { name: '寫程式', icon: '💻', steps: ['pc'],                    hits: [4],       deadline: 30 },
+  report: { name: '做報告', icon: '📄', steps: ['pc', 'printer', 'boss'], hits: [2, 2, 1], deadline: 40 },
+  call:   { name: '回電話', icon: '📞', steps: ['phone'],                 hits: [3],       deadline: 15 },
+};
+
+// 緊急層級：越急時限越短，但 KPI、降壓力、逾期懲罰都越大
+export const URGENCY = [
+  { name: '普通', icon: '',   color: 0x3b3326, deadline: 1,    kpi: 1,   stress: 1,   fail: 1 },
+  { name: '急',   icon: '⚡', color: 0xff9800, deadline: 0.8,  kpi: 1.5, stress: 1.5, fail: 1.3 },
+];
+
+export const DAY_NAMES = ['週一', '週二', '週三', '週四', '週五'];
+
+// 家具碰撞框 [x, y, w, h]
+export const OBSTACLES = [
+  [62, 60, 628, 232],    // 上排辦公桌
+  [72, 282, 56, 60],     // 左上垃圾桶
+  [62, 345, 425, 205],   // 中排辦公桌
+  [490, 418, 52, 62],    // 中間垃圾桶
+  [695, 140, 55, 62],    // 上方垃圾桶
+  [755, 60, 138, 150],   // 檔案櫃
+  [830, 210, 62, 88],    // 盆栽
+  [893, 60, 420, 210],   // 老闆辦公室牆
+  [1240, 210, 70, 95],   // 盆栽
+  [1035, 300, 68, 170],  // 飲水機
+  [1108, 405, 55, 62],   // 垃圾桶
+  [1165, 310, 148, 165], // 咖啡櫃
+  [1255, 458, 58, 82],   // 盆栽
+  [995, 522, 210, 180],  // 電話桌
+  [1240, 615, 72, 105],  // 盆栽
+  [165, 582, 182, 140],  // 印表機
+  [345, 618, 205, 105],  // 下方層架
+  [555, 660, 60, 62],    // 下方垃圾桶
+  [62, 615, 75, 105],    // 左下盆栽
+];
+const BOUNDS = { x0: 70, x1: 1312, y0: 140, y1: 712 };
+const FOOT_W = 24, FOOT_H = 12;
+
+export const BOSS_DOOR = { x: 985, y: 290 };
+const BOSS_DROP = { x: 470, y: 312 };
+
+const LINES_NORMAL = ['這個今天要！', '順便幫我弄一下', '客戶在催了', '很簡單吧？', '下班前給我'];
+const LINES_REFILL = ['這麼快？那再多做點', '既然你有空…', '這些也交給你', '年輕人要多磨練', '我就知道你可以'];
+const LINES_TOO_MUCH = ['還沒好？', '效率呢？', '別人都做得完', '這不是加班，是熱情'];
+
+const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+export class Game {
+  constructor() { this.newRun(); }
+
+  // ---------- 整輪（局外） ----------
+  // 新的一輪：第 1 週週一、試用期、沒有任何加成
+  newRun() {
+    this.week = 1;
+    this.day = 1;               // 1 = 週一 … 5 = 週五
+    this.kpi = 0;               // 累積 KPI（跨關卡）
+    this.rank = 0;              // RANKS 的 index
+    this.perma = [];            // 永久加成：抽卡 + 週五拉霸 { icon, name, stat, value, from }
+    this.stress = 0;
+    this.history = [];          // 每天下班的成績 { week, day, kpi, done, maxCombo, promotions }
+    this.stage = 'intro';       // intro | map | daySlot | play | cards | weekSlot | lose
+    this.resetDay();
+  }
+
+  // 說明畫面 → 地圖（只有整輪開始時會看到說明）
+  toMap() {
+    if (this.stage === 'intro') this.stage = 'map';
+  }
+
+  get level() { return (this.week - 1) * 5 + (this.day - 1); } // 第幾天（0 起算）
+  get friday() { return this.day === 5; }
+  get dayName() { return DAY_NAMES[this.day - 1]; }
+  get mode() { return this.stage; }
+  get diffT() { return clamp(this.level / TUNE.diffDays, 0, 1); }
+  get rankName() { return RANKS[this.rank].name; }
+  get nextRank() { return RANKS[this.rank + 1] ?? null; }
+
+  // 重置當天狀態（KPI、職級、永久加成保留）
+  resetDay() {
+    this.started = false;
+    this.over = null;           // null | 'win' | 'hospital'
+    this.time = 0;
+    this.dayBuff = null;        // 今天拉霸抽到的加成
+    this.slot = null;           // 拉霸結果
+    this.offer = [];            // 下班抽卡的選項
+    this.refreshMods();
+    this.stamina = this.mod.staminaMax; // 體力每天回滿
+    this.player = { x: 690, y: 420, facing: 1, moving: false, working: null };
+    this.kpiDay = 0;
+    this.doneCount = 0;
+    this.passed = 0;
+    this.failed = 0;
+    this.peakTasks = 0;
+    this.perfects = 0;
+    this.promotions = [];       // 今天升到的職級
+    this.tasks = [];
+    this.nextId = 1;
+    this.focusId = null;
+    this.coffeeProgress = 0;
+    this.coffeeCd = 0;
+    this.combo = 0;
+    this.maxCombo = 0;
+    this.stressClock = 0;
+    this.lastDrain = 0;
+    this.meter = null;          // 計時條：{ station, taskId, pos, dir, zoneStart, lock }
+    this.wave = 0;
+    this.refillPending = false;
+    this.refills = 0;
+    this.phoneTimer = TUNE.phoneFirst;
+    this.boss = { state: 'inside', x: BOSS_DOOR.x, y: BOSS_DOOR.y, timer: TUNE.bossFirst, wait: 0, warned: false, caughtThisTrip: false, facing: -1 };
+    this.coworkers = COWORKERS.map((c) => ({ ...c, grudge: 0, cool: 0 }));
+    this.events = [];
+  }
+
+  refreshMods() {
+    const list = [...this.perma, ...(this.dayBuff ? [this.dayBuff] : [])];
+    this.mod = computeMods(list);
+    if (this.stamina != null) this.stamina = Math.min(this.stamina, this.mod.staminaMax);
+  }
+
+  // 地圖 → 拉霸
+  toDaySlot() {
+    if (this.stage !== 'map') return;
+    this.stage = 'daySlot';
+    this.slot = null;
+  }
+
+  // 拉霸：三格各轉出一個加成，出現最多的那個生效，相同越多倍率越高
+  spinSlot() {
+    if ((this.stage !== 'daySlot' && this.stage !== 'weekSlot') || this.slot) return null;
+    const pool = this.stage === 'daySlot' ? DAY_BUFFS : WEEK_BUFFS;
+    const ids = Object.keys(pool);
+    const reels = [0, 1, 2].map(() => pick(ids));
+    const count = (id) => reels.filter((r) => r === id).length;
+    const best = [reels[1], ...reels].reduce((a, b) => (count(b) > count(a) ? b : a));
+    const matches = count(best);
+    const b = pool[best];
+    const value = Math.round(b.value * TUNE.slotMatchMul[matches - 1] * 10) / 10;
+    const effect = { icon: b.icon, name: b.name, stat: b.stat, value, from: this.stage === 'daySlot' ? 'day' : 'week' };
+    this.slot = { reels, id: best, matches, effect, pool: this.stage === 'daySlot' ? 'day' : 'week' };
+    if (this.stage === 'daySlot') {
+      this.dayBuff = effect;
+      this.refreshMods();
+      this.stamina = this.mod.staminaMax; // 上限變高也一起補滿
+    } else {
+      this.perma.push(effect);
+      this.refreshMods();
+    }
+    return this.slot;
+  }
+
+  // 拉霸看完結果 → 上班 / 下一天
+  continueSlot() {
+    if (!this.slot) return;
+    if (this.stage === 'daySlot') { this.stage = 'play'; this.started = true; }
+    else if (this.stage === 'weekSlot') this.nextDay();
+  }
+
+  // 下班抽卡：完成越多選項越多，最高連擊越高卡越稀有
+  rollCards() {
+    const n = TUNE.cardBase + TUNE.cardMoreDone.filter((d) => this.doneCount >= d).length;
+    const tier = this.maxCombo >= TUNE.cardEpicCombo ? 2 : this.maxCombo >= TUNE.cardRareCombo ? 1 : 0;
+    const ids = Object.keys(CARDS).sort(() => Math.random() - 0.5);
+    this.offer = ids.slice(0, Math.min(n, ids.length)).map((id) => ({ id, tier }));
+  }
+
+  cardEffect(o) {
+    const c = CARDS[o.id];
+    return { icon: c.icon, name: c.name, stat: c.stat, value: Math.round(c.value * CARD_TIERS[o.tier].mult * 10) / 10, from: 'card' };
+  }
+
+  chooseCard(i) {
+    if (this.stage !== 'cards' || !this.offer[i]) return false;
+    this.perma.push(this.cardEffect(this.offer[i]));
+    this.refreshMods();
+    if (this.friday) { this.stage = 'weekSlot'; this.slot = null; }
+    else this.nextDay();
+    return true;
+  }
+
+  nextDay() {
+    this.stress *= TUNE.stressCarry;
+    this.day++;
+    if (this.day > 5) { this.day = 1; this.week++; }
+    this.stage = 'map';
+    this.resetDay();
+  }
+
+  // ---------- 一天之內 ----------
+  get tooMuch() { return this.tasks.length >= TUNE.tooMuchAt; }
+  get load() { return this.tasks.length / TUNE.tooMuchAt; }
+  get minutes() { return (this.time / TUNE.daySeconds) * 540; }
+  get staminaRatio() { return this.stamina / this.mod.staminaMax; }
+  get comboMult() {
+    for (const [n, m] of TUNE.comboTiers) if (this.combo >= n) return m;
+    return 1;
+  }
+  // 下一個連擊門檻（顯示用），已經最高就回傳 null
+  get nextComboTier() {
+    const tiers = [...TUNE.comboTiers].sort((a, b) => a[0] - b[0]);
+    return tiers.find(([n]) => this.combo < n) ?? null;
+  }
+  // 現在每次結算會扣多少體力
+  get drainPerTick() { return (this.stress / 100) * TUNE.stressDrainMax; }
+
+  // 難度（隨天數上升，週五更多）
+  get diff() { return this.diffAt(this.level, this.friday); }
+
+  // 任一天的難度（地圖預告用）
+  diffAt(level, friday) {
+    const t = clamp(level / TUNE.diffDays, 0, 1);
+    return {
+      interval: lerp(TUNE.bossInterval[0], TUNE.bossInterval[1], t),
+      wave: TUNE.waveBase + Math.round(TUNE.waveGrow * t) + (friday ? TUNE.fridayExtra : 0),
+      deadline: lerp(TUNE.deadlineMul[0], TUNE.deadlineMul[1], t),
+      phone: lerp(TUNE.phoneInterval[0], TUNE.phoneInterval[1], t),
+    };
+  }
+
+  clock() {
+    const m = 9 * 60 + Math.floor(this.minutes);
+    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  }
+
+  emit(type, data = {}) { this.events.push({ type, ...data }); }
+  drainEvents() { const e = this.events; this.events = []; return e; }
+
+  addStress(v) { this.stress += v > 0 ? v * this.mod.stressGain : v; }
+  needHits(t) { return TASK_TYPES[t.type].hits[t.step]; }
+
+  stationAt(x, y) {
+    for (const [id, s] of Object.entries(STATIONS)) {
+      if (Math.hypot(x - s.x, y - s.y) <= s.r) return id;
+    }
+    return null;
+  }
+
+  coworkerAt(x, y) {
+    return this.coworkers.find((c) => Math.hypot(x - c.x, y - c.y) <= c.r) ?? null;
+  }
+
+  pendingAt(stationId) {
+    return this.tasks.filter((t) => !t.mess && TASK_TYPES[t.type].steps[t.step] === stationId).length;
+  }
+
+  rollUrgency() {
+    if (Math.random() < lerp(TUNE.urgentChance[0], TUNE.urgentChance[1], this.diffT)) return 1;
+    return 0;
+  }
+
+  // 工作站上的候選工作：先比緊急層級，再比剩餘時間
+  // 爛攤子不能再做，只能在同事旁邊甩掉（排最前面）
+  candidatesAt(stationId) {
+    const atCoworker = stationId === 'coworker';
+    return this.tasks
+      .filter((t) => atCoworker || (!t.mess && TASK_TYPES[t.type].steps[t.step] === stationId))
+      .sort((a, b) => (atCoworker ? (b.mess ? 1 : 0) - (a.mess ? 1 : 0) : 0) || b.urgency - a.urgency || a.timeLeft - b.timeLeft);
+  }
+
+  get messes() { return this.tasks.filter((t) => t.mess); }
+
+  // 現在站的地方：工作站 id，或站在同事旁邊時是 'coworker'
+  here() {
+    const p = this.player;
+    return this.stationAt(p.x, p.y) ?? (this.coworkerAt(p.x, p.y) ? 'coworker' : null);
+  }
+
+  focusTask() {
+    const here = this.here();
+    if (!here) return null;
+    const c = this.candidatesAt(here);
+    return c.find((t) => t.id === this.focusId) ?? c[0] ?? null;
+  }
+
+  cycleFocus() {
+    const here = this.here();
+    const c = here ? this.candidatesAt(here) : [];
+    if (c.length < 2) return;
+    const cur = this.focusTask();
+    this.focusId = c[(c.indexOf(cur) + 1) % c.length].id;
+    this.emit('focus');
+  }
+
+  addTask(type, opts = {}) {
+    const def = TASK_TYPES[type];
+    const urgency = opts.urgency ?? this.rollUrgency();
+    const deadline = def.deadline * URGENCY[urgency].deadline * this.diff.deadline * this.mod.deadline;
+    const t = { id: this.nextId++, type, urgency, step: 0, progress: 0, deadline, timeLeft: deadline, wave: opts.wave ?? 0, from: opts.from ?? null };
+    this.tasks.push(t);
+    this.peakTasks = Math.max(this.peakTasks, this.tasks.length);
+    this.emit('taskAdded', { task: t });
+    if (this.tasks.length === TUNE.tooMuchAt) this.emit('tooMuch');
+  }
+
+  removeTask(t) {
+    this.tasks.splice(this.tasks.indexOf(t), 1);
+    if (this.focusId === t.id) this.focusId = null;
+    if (this.meter && this.meter.taskId === t.id) this.meter = null;
+  }
+
+  blocked(x, y) {
+    if (x < BOUNDS.x0 || x > BOUNDS.x1 || y < BOUNDS.y0 || y > BOUNDS.y1) return true;
+    const l = x - FOOT_W / 2, r = x + FOOT_W / 2, t = y - FOOT_H, b = y;
+    for (const [ox, oy, ow, oh] of OBSTACLES) {
+      if (r > ox && l < ox + ow && b > oy && t < oy + oh) return true;
+    }
+    return false;
+  }
+
+  // ---------- 計時條 ----------
+  newZone(m) {
+    m.zoneStart = 0.08 + Math.random() * (0.84 - this.zoneWidth(m.station));
+  }
+
+  zoneWidth(station) { return Math.min(0.7, METERS[station].zone * this.mod.zone); }
+
+  meterZones(m = this.meter) {
+    const cfg = METERS[m.station];
+    const w = this.zoneWidth(m.station);
+    const z0 = m.zoneStart, z1 = z0 + w;
+    const pc = z0 + w / 2;
+    return { z0, z1, p0: pc - cfg.perfect / 2, p1: pc + cfg.perfect / 2 };
+  }
+
+  updateMeter(dt, here) {
+    const t = here && METERS[here] ? this.focusTask() : null;
+    if (!t) { this.meter = null; return; }
+    let m = this.meter;
+    if (!m || m.station !== here || m.taskId !== t.id) {
+      m = this.meter = { station: here, taskId: t.id, pos: 0, dir: 1, zoneStart: 0, lock: 0 };
+      this.newZone(m);
+    }
+    m.lock = Math.max(0, m.lock - dt);
+    m.pos += m.dir * METERS[here].speed * dt;
+    if (m.pos >= 1) { m.pos = 2 - m.pos; m.dir = -1; }
+    if (m.pos <= 0) { m.pos = -m.pos; m.dir = 1; }
+  }
+
+  hit() {
+    const m = this.meter;
+    if (!m || m.lock > 0) return;
+    const t = this.tasks.find((x) => x.id === m.taskId);
+    if (!t) return;
+    this.focusId = t.id;
+    const { z0, z1, p0, p1 } = this.meterZones(m);
+    let gain, grade;
+    if (m.pos >= p0 && m.pos <= p1) { gain = 2; grade = 'perfect'; this.perfects++; }
+    else if (m.pos >= z0 && m.pos <= z1) { gain = 1; grade = 'good'; }
+    else { gain = 0; grade = 'miss'; }
+
+    if (grade === 'miss') {
+      m.lock = TUNE.missLock;
+      this.addStress(TUNE.stressMiss);
+      this.emit('hit', { grade, station: m.station });
+      return;
+    }
+    this.newZone(m);
+    this.emit('hit', { grade, station: m.station });
+    this.advance(t, gain);
+  }
+
+  advance(t, gain) {
+    const def = TASK_TYPES[t.type];
+    t.progress += gain;
+    if (t.progress < this.needHits(t)) return;
+    t.step++;
+    t.progress = 0;
+    this.meter = null;
+    if (t.step < def.steps.length) { this.emit('stepDone', { task: t }); return; }
+
+    // 完成：在時限內做完 = 連擊 +1，KPI 和減壓都乘連擊倍率
+    this.removeTask(t);
+    this.doneCount++;
+    const prevMult = this.comboMult;
+    this.combo++;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+    const mult = this.comboMult;
+    if (mult > prevMult) this.emit('comboTier', { mult, combo: this.combo });
+    const u = URGENCY[t.urgency];
+    const kpi = Math.round(TUNE.kpiDone[t.type] * u.kpi * mult * this.mod.kpi);
+    this.addKpi(kpi);
+    this.stress -= TUNE.stressDone[t.type] * u.stress * mult * this.mod.relief;
+    this.emit('taskDone', { task: t, kpi, combo: this.combo, mult });
+  }
+
+  addKpi(v) {
+    this.kpi += v;
+    this.kpiDay += v;
+    // KPI 達標就升職（可以一次跳好幾階）
+    while (this.nextRank && this.kpi >= this.nextRank.kpi) {
+      this.rank++;
+      this.promotions.push(this.rankName);
+      this.emit('promote', { rank: this.rankName });
+    }
+  }
+
+  // ---------- 甩鍋 ----------
+  passTask() {
+    const c = this.coworkerAt(this.player.x, this.player.y);
+    const t = this.focusTask();
+    if (!c || !t) { this.emit('hint', { text: '手上沒工作可以丟' }); return; }
+    this.removeTask(t);
+    this.passed++;
+
+    // 老闆在外面看到：當場抓包，工作還給你（爛攤子照樣繼續冒煙）
+    if (this.boss.state !== 'inside') {
+      const mul = t.mess ? TUNE.messCaughtMul : 1;
+      this.tasks.push(t);
+      this.addStress(TUNE.stressCaught * mul);
+      this.emit('passCaught', { coworker: c, task: t, stress: Math.round(TUNE.stressCaught * mul * this.mod.stressGain) });
+      return;
+    }
+
+    c.grudge = Math.min(TUNE.grudgeMax, c.grudge + (t.mess ? TUNE.messGrudge : 1));
+    c.cool = TUNE.grudgeCool;
+    if (c.grudge < TUNE.grudgeMax) {
+      this.emit('passed', { coworker: c, task: t, mess: !!t.mess, text: pick(t.mess ? LINES_MESS : LINES_PASS) });
+      return;
+    }
+    // 怨氣爆了：連本帶利丟回來
+    c.grudge = 0;
+    this.emit('passed', { coworker: c, task: t, mess: !!t.mess, text: '' });
+    for (let i = 0; i < TUNE.grudgeReturn; i++) {
+      this.addTask(i === 0 ? t.type : (Math.random() < 0.5 ? 'code' : 'report'), { urgency: 1, from: c.id });
+    }
+    this.addStress(TUNE.stressCaught);
+    this.emit('grudgeBurst', { coworker: c, count: TUNE.grudgeReturn, text: pick(LINES_RETURN) });
+  }
+
+  updateCoworkers(dt) {
+    for (const c of this.coworkers) {
+      if (c.grudge <= 0) continue;
+      c.cool -= dt;
+      if (c.cool <= 0) { c.grudge--; c.cool = TUNE.grudgeCool; }
+    }
+  }
+
+  breakCombo(reason) {
+    if (this.combo >= 2) this.emit('comboBreak', { combo: this.combo, reason });
+    this.combo = 0;
+  }
+
+  // ---------- 主迴圈 ----------
+  update(dt, input) {
+    if (this.stage !== 'play' || this.over) return;
+    this.time += dt;
+    const p = this.player;
+
+    // 移動（體力低時變慢）
+    let { dx, dy } = input;
+    const len = Math.hypot(dx, dy);
+    p.moving = len > 0 && !input.work;
+    if (p.moving) {
+      const speed = (this.staminaRatio < 0.25 ? 210 : 300) * this.mod.speed;
+      dx = (dx / len) * speed * dt; dy = (dy / len) * speed * dt;
+      if (!this.blocked(p.x + dx, p.y)) p.x += dx;
+      if (!this.blocked(p.x, p.y + dy)) p.y += dy;
+      if (dx !== 0) p.facing = dx > 0 ? 1 : -1;
+    }
+
+    const here = this.here();
+    this.updateMeter(dt, here);
+    p.working = null;
+
+    // 摸魚 / 咖啡：按住；工作：看準時機按
+    if (input.work && (here === 'cooler' || here === 'coffee')) this.doHold(here, dt);
+    else if (input.workPressed) {
+      if (this.meter) this.hit();
+      else if (here === 'coworker') this.passTask();
+      else if (!here) this.emit('hint', { text: '要站到工作站上' });
+      else if (here !== 'cooler' && here !== 'coffee') this.emit('hint', { text: '這裡沒事做' });
+    }
+    if (this.meter) p.working = this.meter.station;
+    if (p.working !== 'coffee') this.coffeeProgress = 0;
+    if (this.coffeeCd > 0) this.coffeeCd -= dt;
+
+    // 壓力：手上任務越多漲越快
+    this.addStress(Math.max(0, this.tasks.length - TUNE.stressFrom) * TUNE.stressPerTask * dt);
+    if (this.tooMuch) this.addStress(TUNE.stressTooMuch * dt);
+    this.stress = clamp(this.stress, 0, 100);
+
+    // 壓力 → 每隔一段時間扣體力，壓力越高扣越多
+    this.stressClock += dt;
+    if (this.stressClock >= TUNE.stressTick) {
+      this.stressClock -= TUNE.stressTick;
+      const d = this.drainPerTick;
+      if (d > 0.05) {
+        this.stamina -= d;
+        this.lastDrain = d;
+        this.emit('stressTick', { amount: d });
+      }
+    }
+
+    // 任務時限：逾期先變爛攤子（冒煙，可以甩鍋），冒完才算搞砸
+    for (const t of [...this.tasks]) {
+      t.timeLeft -= dt;
+      if (t.timeLeft <= 0 && !t.mess) {
+        t.mess = true;
+        t.messLeft = TUNE.messTime;
+        if (this.focusId === t.id) this.focusId = null;
+        if (this.meter && this.meter.taskId === t.id) this.meter = null;
+        this.emit('messStart', { task: t });
+        this.breakCombo('late'); // 沒在時限內完成 → 連擊中斷
+      }
+      if (t.mess) t.messLeft -= dt;
+      if (t.mess && t.messLeft <= 0) {
+        this.removeTask(t);
+        this.failed++;
+        const stress = TUNE.stressFail * URGENCY[t.urgency].fail;
+        this.addStress(stress);
+        this.emit('taskFailed', { task: t, stress: Math.round(stress * this.mod.stressGain) });
+      }
+    }
+
+    this.updateBoss(dt);
+    this.updatePhone(dt);
+    this.updateCoworkers(dt);
+
+    this.stamina = clamp(this.stamina, 0, this.mod.staminaMax);
+    this.stress = clamp(this.stress, 0, 100);
+
+    if (this.stamina <= 0) this.end('hospital');
+    else if (this.time >= TUNE.daySeconds) this.end('win');
+  }
+
+  doHold(stationId, dt) {
+    const p = this.player;
+    if (stationId === 'cooler') {
+      p.working = 'cooler';
+      this.stamina += TUNE.slackRegen * this.mod.slack * dt;
+      this.stress -= TUNE.slackStress * dt;
+      return;
+    }
+    if (this.coffeeCd > 0) {
+      this.emit('hint', { text: `咖啡還在煮… ${Math.ceil(this.coffeeCd)} 秒` });
+      return;
+    }
+    p.working = 'coffee';
+    this.coffeeProgress += dt;
+    if (this.coffeeProgress >= TUNE.coffeeHold) {
+      this.coffeeProgress = 0;
+      this.coffeeCd = TUNE.coffeeCooldown;
+      this.stamina += TUNE.coffeeHeal;
+      this.emit('coffee', { heal: TUNE.coffeeHeal });
+    }
+  }
+
+  updateBoss(dt) {
+    const b = this.boss;
+    const visible = b.state !== 'inside';
+
+    // 在茶水間被老闆看到：壓力上升、連擊中斷
+    const slacking = this.player.working === 'cooler' || this.player.working === 'coffee';
+    if (visible && !b.caughtThisTrip && slacking) {
+      b.caughtThisTrip = true;
+      this.addStress(TUNE.stressCaught);
+      this.emit('caught', { stress: Math.round(TUNE.stressCaught * this.mod.stressGain) });
+      this.breakCombo('caught');
+    }
+
+    // 任務欄全空 → 老闆馬上加碼（第一波之後才算）
+    if (this.wave > 0 && this.tasks.length === 0 && !this.refillPending && b.state === 'inside') {
+      this.refillPending = true;
+      b.timer = Math.min(b.timer, TUNE.refillDelay);
+      this.emit('refill');
+    }
+
+    const walk = (target, speed) => {
+      const dx = target.x - b.x, dy = target.y - b.y;
+      const d = Math.hypot(dx, dy);
+      if (d < speed * dt) { b.x = target.x; b.y = target.y; return true; }
+      b.x += (dx / d) * speed * dt; b.y += (dy / d) * speed * dt;
+      b.facing = dx >= 0 ? 1 : -1;
+      return false;
+    };
+
+    if (b.state === 'inside') {
+      b.timer -= dt;
+      if (b.timer <= TUNE.bossWarn && !b.warned) {
+        b.warned = true;
+        this.emit('bossWarn');
+      }
+      if (b.timer <= 0) {
+        b.state = 'out';
+        b.caughtThisTrip = false;
+        this.emit('bossOut');
+      }
+    } else if (b.state === 'out') {
+      if (walk(BOSS_DROP, 260)) {
+        this.wave++;
+        const refill = this.refillPending;
+        const n = this.diff.wave + (refill ? TUNE.refillExtra : 0);
+        if (refill) { this.refillPending = false; this.refills++; }
+        for (let i = 0; i < n; i++) this.addTask(Math.random() < 0.5 ? 'code' : 'report', { wave: this.wave });
+        const lines = refill ? LINES_REFILL : this.tooMuch ? LINES_TOO_MUCH : LINES_NORMAL;
+        this.emit('bossSay', { text: pick(lines), count: n, wave: this.wave, refill });
+        b.state = 'drop';
+        b.wait = 1.4;
+      }
+    } else if (b.state === 'drop') {
+      b.wait -= dt;
+      if (b.wait <= 0) b.state = 'back';
+    } else if (b.state === 'back') {
+      if (walk(BOSS_DOOR, 280)) {
+        b.state = 'inside';
+        b.warned = false;
+        b.timer = this.diff.interval * (0.9 + Math.random() * 0.2);
+      }
+    }
+  }
+
+  updatePhone(dt) {
+    this.phoneTimer -= dt;
+    if (this.phoneTimer <= 0) {
+      this.addTask('call');
+      this.emit('phoneRing');
+      this.phoneTimer = this.diff.phone * (0.8 + Math.random() * 0.4);
+    }
+  }
+
+  // ---------- 測試工具（F3 / F4，調參面板也有按鈕） ----------
+  // 直接下班：在地圖或拉霸畫面按也行，會自動拉霸再下班，停在抽卡畫面
+  debugFinishDay() {
+    this.toMap();
+    if (this.stage === 'map') this.toDaySlot();
+    if (this.stage === 'daySlot') { if (!this.slot) this.spinSlot(); this.continueSlot(); }
+    if (this.stage !== 'play') return false;
+    this.time = TUNE.daySeconds;
+    this.end('win');
+    return true;
+  }
+
+  // 手上所有任務立刻完成（照正常規則算 KPI、連擊、減壓；爛攤子不算）
+  debugCompleteAll() {
+    if (this.stage !== 'play') return 0;
+    let n = 0;
+    for (const t of [...this.tasks]) {
+      if (t.mess) continue;
+      t.step = TASK_TYPES[t.type].steps.length - 1;
+      t.progress = 0;
+      this.advance(t, this.needHits(t));
+      n++;
+    }
+    return n;
+  }
+
+  end(result) {
+    this.over = result;
+    if (result === 'win') {
+      this.history.push({ week: this.week, day: this.day, kpi: this.kpiDay, done: this.doneCount, maxCombo: this.maxCombo, promotions: [...this.promotions] });
+      this.rollCards();
+      this.stage = 'cards';
+    }
+    else this.stage = 'lose';
+    this.emit('gameOver', { result });
+  }
+}
