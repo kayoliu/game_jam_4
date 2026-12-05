@@ -1,6 +1,6 @@
 // PixiJS 畫面：讀 Game 的狀態來畫，並把 events 播成演出。
 import { Application, Assets, Container, Graphics, Sprite, Text } from 'https://cdn.jsdelivr.net/npm/pixi.js@8/dist/pixi.min.mjs';
-import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES, COWORKERS } from './game.js';
+import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES, COWORKERS, TRAITS } from './game.js';
 import { sfx } from './sfx.js';
 
 const FONT = '"Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif';
@@ -150,7 +150,8 @@ export class View {
       v.zIndex = c.y;
       const ring = new Graphics().ellipse(0, 0, c.r, c.r * 0.45).stroke({ width: 3, color: 0xce93d8, alpha: 0.6 });
       v.addChildAt(ring, 0);
-      const name = txt(`🙋 ${c.name}`, 16, 0xffffff, { stroke: { color: 0x111111, width: 4 } });
+      const tr = TRAITS[c.trait];
+      const name = txt(`${tr.icon} ${c.name}・${tr.label}`, 16, 0xffffff, { stroke: { color: 0x111111, width: 4 } });
       name.anchor.set(0.5, 0);
       name.y = 8;
       const grudge = txt('', 20, 0xffffff, { stroke: { color: 0x111111, width: 4 } });
@@ -408,7 +409,7 @@ export class View {
     this.showIntro();
   }
 
-  setOverlay(title, lines, bodyY = 290) {
+  setOverlay(title, lines, bodyY = 290, lineHeight = 40) {
     this.overlay.visible = true;
     this.bannerLife = 0;
     this.banner.alpha = 0;
@@ -416,6 +417,7 @@ export class View {
     this.cards.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.overTitle.text = title;
     this.overTitle.y = bodyY - 70;
+    this.overBody.style.lineHeight = lineHeight;
     this.overBody.text = lines.join('\n');
     this.overBody.y = bodyY;
   }
@@ -434,8 +436,9 @@ export class View {
       '方向鍵 / WASD 移動　　在工作站上看準時機按 空白鍵：綠區 = 1 下，金區 PERFECT = 2 下',
       'Q 換一份做（進度保留）　　工作有 普通 / ⚡急 / 🔥超急，越急薪水越高、逾期罰越重',
       '🙅 老闆剛丟完、還沒回辦公室時按 X 當面推掉（越推扣越多考績，但老闆期待會降）',
-      '🙋 站到同事旁邊按 空白鍵 甩鍋（Q 選哪份）：怨氣 3 格滿了他會丟回 ⚡急件，老闆在外面看到會被抓',
+      '🙋 站到同事旁邊按 空白鍵 甩鍋（Q 選哪份）：怨氣滿了他會丟回 ⚡急件，老闆在外面看到會被抓',
       `🔥 逾期的工作會變成爛攤子冒煙 ${TUNE.messTime} 秒，這時甩給同事就由他背鍋（怨氣 +${TUNE.messGrudge}），不然扣你考績`,
+      ...COWORKERS.map((c) => `${TRAITS[c.trait].icon} ${c.name}・${TRAITS[c.trait].label}：${TRAITS[c.trait].desc}`),
       '💻 寫程式　📄 報告 = 電腦 › 印表機 › 交給老闆　📞 接電話',
       '老闆門上出現 ❗ = 下一波要來了。兩波之間是摸魚時機（按住 💧），被看到扣考績',
       '連續完成 = COMBO：薪水 ×1.5 / ×2 / ×3，但老闆期待也一起漲',
@@ -452,7 +455,7 @@ export class View {
       '',
       '按 空白鍵 上班',
     ];
-    this.setOverlay(title, lines, first ? 290 : 320);
+    this.setOverlay(title, lines, first ? 140 : 320, first ? 34 : 40);
   }
 
   // 下班：結算 + 三選一
@@ -520,6 +523,14 @@ export class View {
   hideOverlay() {
     this.overlay.visible = false;
     this.cards.removeChildren().forEach((c) => c.destroy({ children: true }));
+  }
+
+  // 同事頭上的狀態：怨氣格、手上的工作、崩潰倒數
+  coworkerStatus(c) {
+    if (c.out > 0) return `💥 崩潰中 ${Math.ceil(c.out)}s`;
+    const grudge = c.grudgeMax === Infinity ? '' : (c.grudge > 0 ? '😠'.repeat(c.grudge) + '·'.repeat(c.grudgeMax - c.grudge) : '');
+    const pile = c.pile.length ? `📄${c.pile.length}${c.tr.breakAt ? `/${c.tr.breakAt}` : ''}` : '';
+    return [grudge, pile].filter(Boolean).join(' ');
   }
 
   // ---------- 演出 ----------
@@ -617,6 +628,30 @@ export class View {
           this.burst(cv.x, cv.y - 60, e.mess ? 0x616161 : 0xf5ecd2, e.mess ? 14 : 8, 220);
           if (e.text) this.say(e.coworker.id, e.text, e.mess ? 0xffcdd2 : 0xffffff, e.mess ? 0x8b0000 : 0x333333);
           this.floatText(cv.x, cv.y - 150, e.mess ? `🔥 爛攤子 → ${e.coworker.name} 背鍋` : `甩鍋 ${TASK_TYPES[e.task.type].icon} → ${e.coworker.name}`, e.mess ? 0xff8a65 : 0xce93d8);
+          break;
+        }
+        case 'snitch': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.caught();
+          this.say(e.coworker.id, e.text, 0xfff9c4, 0x6d4c41);
+          this.floatText(cv.x, cv.y - 175, `🤭 被告狀！考績 -${e.perf}  老闆期待↑`, 0xffb74d);
+          break;
+        }
+        case 'coworkerBreak': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.tooMuch();
+          this.say(e.coworker.id, e.text, 0xffcdd2, 0x8b0000);
+          this.burst(cv.x, cv.y - 60, 0xf5ecd2, 24, 420);
+          this.showBanner(`💥 ${e.coworker.name} 崩潰了！丟回 ${e.count} 份 ⚡急件`, 0xff8a65, 2);
+          this.shake = 0.4;
+          break;
+        }
+        case 'rookieFail': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.warn();
+          this.say(e.coworker.id, e.text, 0xffffff, 0x333333);
+          this.burst(cv.x, cv.y - 60, 0x616161, 12, 240);
+          this.floatText(cv.x, cv.y - 175, `🐣 ${e.coworker.name} 搞砸了：🔥爛攤子飛回來`, 0xff7043);
           break;
         }
         case 'messStart':
@@ -754,10 +789,11 @@ export class View {
     const near = g.coworkerAt(p.x, p.y);
     for (const c of g.coworkers) {
       const v = this.coworkerViews[c.id];
-      const full = c.grudge >= TUNE.grudgeMax - 1;
-      v.grudge.text = c.grudge > 0 ? '😠'.repeat(c.grudge) + '·'.repeat(TUNE.grudgeMax - c.grudge) : '';
+      v.grudge.text = this.coworkerStatus(c);
+      const full = c.out <= 0 && (c.grudge >= c.grudgeMax - 1 || (c.tr.breakAt && c.pile.length >= c.tr.breakAt - 1));
       v.grudge.scale.set(full ? 1 + 0.12 * Math.sin(performance.now() / 60) : 1);
-      v.body.x = full ? (Math.random() - 0.5) * 2 : 0;
+      v.body.x = full || c.out > 0 ? (Math.random() - 0.5) * (c.out > 0 ? 4 : 2) : 0;
+      v.body.alpha = c.out > 0 ? 0.55 : 1;
       v.ring.alpha = near && near.id === c.id ? 1 : 0.35;
     }
 
@@ -800,7 +836,7 @@ export class View {
     if (near && g.started && !g.over) {
       const ft = g.focusTask();
       this.passHint.visible = true;
-      this.passHint.text = !ft ? '手上沒工作' : g.boss.state !== 'inside' ? '⚠ 老闆在看！'
+      this.passHint.text = near.out > 0 ? `💥 ${near.name}崩潰中，不收` : !ft ? '手上沒工作' : g.boss.state !== 'inside' ? '⚠ 老闆在看！'
         : ft.mess ? `空白鍵 甩爛攤子 🔥${TASK_TYPES[ft.type].name}（怨氣 +${TUNE.messGrudge}）` : `空白鍵 甩鍋 ${URGENCY[ft.urgency].icon}${TASK_TYPES[ft.type].name}`;
       this.passHint.position.set(p.x, p.y - 142);
     }
