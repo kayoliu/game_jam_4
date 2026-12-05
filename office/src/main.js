@@ -10,21 +10,30 @@ const keys = new Set();
 let workPressed = false;
 const WORK_KEYS = ['Space', 'KeyE', 'KeyJ'];
 
-function startOrRestart() {
-  if (game.over) game.reset();
-  if (!game.started) {
-    game.started = true;
-    view.hideOverlay();
-  }
+// 上班前 → 開始；輸了 → 從週一重來；下班 → 要先選升級
+function onSpace() {
+  if (game.mode === 'intro') { game.started = true; view.hideOverlay(); }
+  else if (game.mode === 'lose') { game.newRun(); view.showIntro(); }
 }
+
+function choose(i) {
+  if (game.chooseUpgrade(i)) view.showIntro();
+}
+view.onChoose = (i) => { unlockAudio(); choose(i); };
 
 window.addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   unlockAudio();
   if (e.repeat) return;
   keys.add(e.code);
-  if (e.code === 'Space' && (!game.started || game.over)) { startOrRestart(); keys.delete('Space'); return; }
-  if (e.code === 'KeyR') { game.reset(); view.showStart(); return; }
+  if (game.mode !== 'play') {
+    if (e.code === 'Space') { onSpace(); keys.delete('Space'); }
+    const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    if (n >= 0 && game.mode === 'shop') choose(n);
+    if (e.code === 'KeyR') { game.newRun(); view.showIntro(); }
+    return;
+  }
+  if (e.code === 'KeyR') { game.newRun(); view.showIntro(); return; }
   if (e.code === 'F2') view.debug = !view.debug;
   if ((e.code === 'KeyQ' || e.code === 'Tab') && game.started && !game.over) { e.preventDefault(); game.cycleFocus(); }
   if (WORK_KEYS.includes(e.code)) workPressed = true;

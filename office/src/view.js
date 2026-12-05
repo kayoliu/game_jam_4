@@ -1,6 +1,6 @@
 // PixiJS 畫面：讀 Game 的狀態來畫，並把 events 播成演出。
 import { Application, Assets, Container, Graphics, Sprite, Text } from 'https://cdn.jsdelivr.net/npm/pixi.js@8/dist/pixi.min.mjs';
-import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR } from './game.js';
+import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES } from './game.js';
 import { sfx } from './sfx.js';
 
 const FONT = '"Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif';
@@ -183,8 +183,8 @@ export class View {
     this.app.stage.addChild(hud);
     hud.addChild(new Graphics().rect(0, 0, W, 58).fill(0x14161f).rect(0, 56, W, 3).fill(0x2f3346));
 
-    this.clockText = txt('09:00', 30, 0xffffff);
-    this.clockText.position.set(18, 11);
+    this.clockText = txt('週一 09:00', 24, 0xffffff);
+    this.clockText.position.set(14, 15);
     hud.addChild(this.clockText);
 
     const meter = (x, label, color) => {
@@ -320,7 +320,7 @@ export class View {
       });
       const ratio = Math.max(0, t.timeLeft / t.deadline);
       const col = ratio > 0.5 ? 0x66bb6a : ratio > 0.25 ? 0xffca28 : 0xef5350;
-      const prog = def.hits[t.step] ? t.progress / def.hits[t.step] : 0;
+      const prog = t.progress / g.needHits(t);
       c.bar.clear()
         .rect(0, 0, 156, 9).fill(0x3b3326)
         .rect(1, 1, 154 * ratio, 7).fill(col)
@@ -342,44 +342,124 @@ export class View {
     this.overBody = txt('', 24, 0xe0e0e0, { align: 'center', lineHeight: 40 });
     this.overBody.anchor.set(0.5, 0);
     this.overBody.position.set(W / 2, 290);
-    o.addChild(this.overTitle, this.overBody);
+    this.cards = new Container();
+    o.addChild(this.overTitle, this.overBody, this.cards);
     this.overlay = o;
     this.app.stage.addChild(o);
-    this.showStart();
+    this.onChoose = null; // main.js 設定：點卡片時呼叫
+    this.showIntro();
   }
 
-  showStart() {
+  setOverlay(title, lines, bodyY = 290) {
     this.overlay.visible = true;
-    this.overTitle.text = 'Too Much：社畜的一天';
-    this.overBody.text = [
+    this.bannerLife = 0;
+    this.banner.alpha = 0;
+    this.tooMuchText.alpha = 0;
+    this.cards.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.overTitle.text = title;
+    this.overTitle.y = bodyY - 70;
+    this.overBody.text = lines.join('\n');
+    this.overBody.y = bodyY;
+  }
+
+  upgradeIcons() {
+    const g = this.game;
+    return g.upgrades.length ? g.upgrades.map((id) => UPGRADES[id].icon).join(' ') : '（還沒有）';
+  }
+
+  // 上班前：第一次顯示完整說明，之後顯示今天的狀況
+  showIntro() {
+    const g = this.game;
+    const first = g.week === 1 && g.day === 1;
+    const title = `${g.week > 1 ? `第 ${g.week} 週　` : ''}${g.dayName}${g.friday ? '：大老闆視察日' : ''}`;
+    const lines = first ? [
       '方向鍵 / WASD 移動　　在工作站上看準時機按 空白鍵：綠區 = 1 下，金區 PERFECT = 2 下',
       'Q 換一份做（進度保留）　　工作有 普通 / ⚡急 / 🔥超急，越急薪水越高、逾期罰越重',
       '💻 寫程式　📄 報告 = 電腦 › 印表機 › 交給老闆　📞 接電話',
       '老闆門上出現 ❗ = 下一波要來了。兩波之間是摸魚時機（按住 💧），被看到扣考績',
       '連續完成 = COMBO：薪水 ×1.5 / ×2 / ×3，但老闆期待也一起漲',
       '壓力 100 → 崩潰　體力 0 → 送醫院　體力太高 = 太閒沒薪水　☕ 咖啡：每下算兩下',
-      '12:00 午休喘口氣，15:00 下午衝刺。撐到 18:00 下班！',
+      '撐過週一到週五，每天下班挑一個升級。考績整週累計。',
       '',
       '按 空白鍵 開始上班',
-    ].join('\n');
+    ] : [
+      g.week > 1 && g.day === 1 ? '週末過完了。又是週一，而且老闆記得你上週有多能幹。' : '',
+      g.friday ? '😈 大老闆來視察：沒有午休，12:00 起就是衝刺，每波更多、截止更短'
+        : g.diff.waveExtra > 0 ? `😓 今天每波多 ${g.diff.waveExtra} 份，老闆出現得更頻繁` : '😓 比昨天更忙一點：老闆出現得更頻繁、截止更短',
+      `老闆期待起始 ${Math.round(g.expect)}%　　考績 ${Math.round(g.perf)}　　體力 ${Math.round(g.stamina)}　　壓力 ${Math.round(g.stress)}`,
+      `你的裝備：${this.upgradeIcons()}`,
+      '',
+      '按 空白鍵 上班',
+    ];
+    this.setOverlay(title, lines, first ? 290 : 320);
   }
+
+  // 下班：結算 + 三選一
+  showShop() {
+    const g = this.game;
+    const weekDone = g.friday;
+    this.setOverlay(weekDone ? `🎉 撐過一整週了！` : `🎉 ${g.dayName} 18:00 下班！`, [
+      `今天薪水 $${g.money}　（累計 $${g.totalMoney}）　　完成 ${g.doneCount} 份　最高連擊 ${g.maxCombo}　PERFECT ${g.perfects}`,
+      `考績 ${Math.round(g.perf)}　　老闆期待 ${Math.round(g.expect)}%${g.expect > 60 ? '（老闆很滿意，明天會更多）' : ''}`,
+      weekDone ? '週末到了……但下週一還是會來。' : '',
+      '挑一個帶到明天（按 1 / 2 / 3 或點卡片）',
+    ], 150);
+    g.offer.forEach((id, i) => {
+      const u = UPGRADES[id];
+      const c = new Container();
+      const cw = 330, ch = 300;
+      c.position.set(W / 2 + (i - 1) * (cw + 30) - cw / 2, 360);
+      const bg = new Graphics().roundRect(0, 0, cw, ch, 14).fill(0xf5ecd2).stroke({ width: 5, color: 0x3b3326 });
+      const key = txt(`${i + 1}`, 26, 0xffffff, { stroke: { color: 0x3b3326, width: 6 } });
+      key.position.set(16, 10);
+      const icon = txt(u.icon, 64);
+      icon.anchor.set(0.5, 0);
+      icon.position.set(cw / 2, 26);
+      const name = txt(u.name, 30, 0x2a2318);
+      name.anchor.set(0.5, 0);
+      name.position.set(cw / 2, 116);
+      const good = txt(`✔ ${u.good}`, 20, 0x2e7d32, { wordWrap: true, wordWrapWidth: cw - 36, align: 'center', breakWords: true });
+      good.anchor.set(0.5, 0);
+      good.position.set(cw / 2, 170);
+      const bad = txt(`✘ ${u.bad}`, 20, 0xc62828, { wordWrap: true, wordWrapWidth: cw - 36, align: 'center', breakWords: true });
+      bad.anchor.set(0.5, 0);
+      bad.position.set(cw / 2, 232);
+      c.addChild(bg, key, icon, name, good, bad);
+      c.eventMode = 'static';
+      c.cursor = 'pointer';
+      c.on('pointerover', () => { bg.tint = 0xfff3b0; c.y = 350; });
+      c.on('pointerout', () => { bg.tint = 0xffffff; c.y = 360; });
+      c.on('pointertap', () => this.onChoose?.(i));
+      this.cards.addChild(c);
+    });
+  }
+
+  // 輸了：整輪結束
+  showLose(result) {
+    const g = this.game;
+    const titles = { fired: '📦 你被開除了', hospital: '🚑 體力耗盡，被送進醫院', breakdown: '🤯 壓力爆表，精神崩潰' };
+    const survived = g.level;
+    this.setOverlay(titles[result], [
+      `倒在第 ${g.week} 週 ${g.dayName} ${g.clock()}　　總共撐過 ${survived} 天`,
+      `累計薪水 $${g.totalMoney + g.money}　　今天完成 ${g.doneCount} 份　最高連擊 ${g.maxCombo}`,
+      `考績 ${Math.round(g.perf)}　　體力 ${Math.round(g.stamina)}　　壓力 ${Math.round(g.stress)}　　老闆期待 ${Math.round(g.expect)}%`,
+      `裝備：${this.upgradeIcons()}`,
+      '',
+      '按 空白鍵 從週一重新開始',
+    ]);
+  }
+
+  showStart() { this.showIntro(); }
 
   showGameOver(result) {
-    const g = this.game;
-    this.overlay.visible = true;
-    const titles = { win: '🎉 18:00 下班了！', fired: '📦 你被開除了', hospital: '🚑 體力耗盡，被送進醫院', breakdown: '🤯 壓力爆表，精神崩潰' };
-    this.overTitle.text = titles[result];
-    this.overBody.text = [
-      `完成工作：${g.doneCount} 份（太閒沒薪水 ${g.unpaidCount} 份）　　薪水：$${g.money}　　最多同時 ${g.peakTasks} 份工作`,
-      `最高連擊：${g.maxCombo}　　PERFECT：${g.perfects} 次　　撐過 ${g.wave} 波`,
-      `考績：${Math.round(g.perf)}　　體力：${Math.round(g.stamina)}　　壓力：${Math.round(g.stress)}　　老闆期待：${Math.round(g.expect)}%`,
-      result === 'win' ? (g.expect > 60 ? '老闆很滿意，明天會給你更多工作。' : '低調做事，明天應該還活得下去。') : '',
-      '',
-      '按 空白鍵 或 R 再來一次',
-    ].join('\n');
+    if (result === 'win') this.showShop();
+    else this.showLose(result);
   }
 
-  hideOverlay() { this.overlay.visible = false; }
+  hideOverlay() {
+    this.overlay.visible = false;
+    this.cards.removeChildren().forEach((c) => c.destroy({ children: true }));
+  }
 
   // ---------- 演出 ----------
   floatText(x, y, text, color) {
@@ -598,7 +678,7 @@ export class View {
         .rect(bx + m.pos * bw - 2, by - 6, 4, bh + 12).fill(0xffffff);
       // 這一步還要幾下
       if (t) {
-        const need = TASK_TYPES[t.type].hits[t.step];
+        const need = g.needHits(t);
         for (let i = 0; i < need; i++) {
           this.workBar.circle(p.x - (need - 1) * 9 + i * 18, by + bh + 14, 6)
             .fill(i < t.progress ? 0x4fc3f7 : 0x111111).stroke({ width: 2, color: 0xffffff });
@@ -639,10 +719,10 @@ export class View {
     }
 
     // HUD
-    this.clockText.text = `🕘 ${g.clock()}`;
+    this.clockText.text = `${g.dayName} ${g.clock()}`;
     this.drawMeter(this.meters.perf, g.perf, { danger: g.perf <= 30 });
     this.drawMeter(this.meters.stamina, g.stamina, {
-      zoneFrom: TUNE.staminaIdleMax,
+      zoneFrom: TUNE.staminaIdleMax + g.mod.idleMax,
       danger: g.stamina <= 25,
       color: g.idle ? 0x90caf9 : g.stamina <= 25 ? 0xef5350 : 0x4fc3f7,
     });

@@ -21,7 +21,7 @@ export const TUNE = {
   coffeeDrainMul: 1.5,
   missLock: 0.3,            // 按歪後鎖住的秒數（防亂按）
   // 壓力：工作堆著會漲，完成工作會降
-  stressPerTask: 0.22,
+  stressPerTask: 0.18,
   stressFrom: 3,
   stressTooMuch: 1.0,
   stressDone: { code: 12, report: 18, call: 9 },
@@ -30,15 +30,16 @@ export const TUNE = {
   stressSlack: 4,
   stressCoffee: 6,
   stressMiss: 2,
-  failPerf: 10,
+  failPerf: 8,
+  perfOvernight: 50,       // 每晚考績回復
   caughtPerf: 8,
-  expectPerTask: 4,         // 會再乘上連擊倍率
+  expectPerTask: 2.5,        // 會再乘上連擊倍率
   // 波次
   bossFirst: 3,
   bossWarn: 2,              // 老闆出門前幾秒開始預告
   bossInterval: [16, 9],    // 期待 0% → 100% 時兩波之間的間隔
   waveBase: 2,
-  wavePerExpect: 35,        // 期待每多這麼多 %，一波多 1 份
+  wavePerExpect: 45,        // 期待每多這麼多 %，一波多 1 份
   phoneFirst: 7,
   phoneInterval: [18, 10],
   deadlineMul: [1, 0.6],
@@ -80,6 +81,32 @@ export const URGENCY = [
   { name: '超急', icon: '🔥', color: 0xe53935, deadline: 0.65, pay: 2,   stress: 2,   fail: 1.6 },
 ];
 
+export const DAY_NAMES = ['週一', '週二', '週三', '週四', '週五'];
+
+// 下班後三選一的升級：每個都有好處，也都有代價（讓老闆更期待，或別的副作用）
+export const UPGRADES = {
+  monitor:    { icon: '🖥️', name: '第二台螢幕', good: '電腦計時條綠區 +40%',     bad: '老闆期待每天 +10',        apply: (m) => { m.zone.pc *= 1.4; m.expectStart += 10; } },
+  chair:      { icon: '🛞', name: '滑輪椅',     good: '移動速度 +25%',           bad: '老闆期待每天 +5',         apply: (m) => { m.speed *= 1.25; m.expectStart += 5; } },
+  headphones: { icon: '🎧', name: '降噪耳機',   good: '壓力上升 -30%',           bad: '老闆來襲預告只剩 0.8 秒',  apply: (m) => { m.stressGain *= 0.7; m.warn = 0.8; } },
+  printer:    { icon: '🖨️', name: '新印表機',   good: '印表機少按 1 下、綠區 +30%', bad: '老闆期待每天 +8',       apply: (m) => { m.printerHits -= 1; m.zone.printer *= 1.3; m.expectStart += 8; } },
+  energy:     { icon: '🥤', name: '能量飲料',   good: '咖啡效果時間 ×2',         bad: '每杯咖啡壓力再 +8',       apply: (m) => { m.coffeeTime *= 2; m.coffeeStress += 8; } },
+  postit:     { icon: '📝', name: '便利貼牆',   good: '所有截止時間 +15%',       bad: '老闆期待每天 +10',        apply: (m) => { m.deadline *= 1.15; m.expectStart += 10; } },
+  ergo:       { icon: '💺', name: '人體工學椅', good: '每下操作體力消耗 -35%',   bad: '體力 ≥ 70 就算太閒',      apply: (m) => { m.drainHit *= 0.65; m.idleMax -= 10; } },
+  scapegoat:  { icon: '🐐', name: '甩鍋話術',   good: '逾期扣考績減半',          bad: '逾期壓力 ×1.5',           apply: (m) => { m.failPerf *= 0.5; m.failStress *= 1.5; } },
+  timemgmt:   { icon: '⏱️', name: '時間管理課', good: '連擊多撐 4 秒',           bad: '每完成一份，老闆期待再 +1', apply: (m) => { m.comboKeep += 4; m.expectPerTask += 1; } },
+  sofa:       { icon: '🛋️', name: '茶水間沙發', good: '摸魚回體力 +50%',         bad: '摸魚被抓扣考績 ×2',       apply: (m) => { m.slackRegen *= 1.5; m.caughtPerf *= 2; } },
+};
+
+function computeMods(ids) {
+  const m = {
+    zone: { pc: 1, printer: 1, phone: 1, boss: 1 }, speed: 1, stressGain: 1, printerHits: 0,
+    coffeeTime: 1, coffeeStress: 0, deadline: 1, drainHit: 1, idleMax: 0, failPerf: 1, failStress: 1,
+    comboKeep: 0, expectPerTask: 0, warn: null, expectStart: 0, slackRegen: 1, caughtPerf: 1,
+  };
+  for (const id of ids) UPGRADES[id].apply(m);
+  return m;
+}
+
 // 家具碰撞框 [x, y, w, h]
 export const OBSTACLES = [
   [62, 60, 628, 232],    // 上排辦公桌
@@ -118,17 +145,37 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 export class Game {
-  constructor() { this.reset(); }
+  constructor() { this.newRun(); }
 
+  // 新的一輪：從第 1 週週一開始
+  newRun() {
+    this.week = 1;
+    this.day = 1;               // 1 = 週一 … 5 = 週五
+    this.perf = 100;            // 考績整週累計
+    this.totalMoney = 0;
+    this.upgrades = [];
+    this.carry = { stamina: TUNE.staminaStart, stress: 0, expect: 10 };
+    this.reset();
+  }
+
+  get level() { return (this.week - 1) * 5 + (this.day - 1); } // 第幾天（0 起算），難度用
+  get friday() { return this.day === 5; }
+  get dayName() { return DAY_NAMES[this.day - 1]; }
+  // 目前畫面該顯示什麼：intro = 上班前、play、shop = 下班選升級、lose
+  get mode() { return !this.started ? 'intro' : !this.over ? 'play' : this.over === 'win' ? 'shop' : 'lose'; }
+
+  // 重置當天狀態（考績、升級、週數保留）
   reset() {
     this.started = false;
     this.over = null;           // null | 'win' | 'fired' | 'hospital' | 'breakdown'
     this.time = 0;
+    this.mod = computeMods(this.upgrades);
     this.player = { x: 690, y: 420, facing: 1, moving: false, working: null };
-    this.perf = 100;            // 考績
-    this.stamina = TUNE.staminaStart; // 體力
-    this.stress = 0;            // 壓力
-    this.expect = 10;           // 老闆期待值
+    this.stamina = this.carry.stamina; // 體力
+    this.stress = this.carry.stress;   // 壓力
+    this.expect = clamp(this.carry.expect + this.mod.expectStart, 0, 95); // 老闆期待值
+    this.expectStartToday = this.expect;
+    this.offer = [];
     this.money = 0;
     this.doneCount = 0;
     this.unpaidCount = 0;
@@ -150,7 +197,51 @@ export class Game {
     this.events = [];
   }
 
-  get idle() { return this.stamina >= TUNE.staminaIdleMax; }
+  // 下班後：三選一
+  rollOffer() {
+    const pool = Object.keys(UPGRADES).filter((id) => !this.upgrades.includes(id));
+    const src = pool.length >= 3 ? pool : Object.keys(UPGRADES);
+    const out = [];
+    while (out.length < 3) {
+      const id = pick(src);
+      if (!out.includes(id)) out.push(id);
+    }
+    this.offer = out;
+  }
+
+  chooseUpgrade(i) {
+    if (this.mode !== 'shop' || !this.offer[i]) return false;
+    this.upgrades.push(this.offer[i]);
+    // 睡一覺：體力回一些、壓力消一些，老闆期待留一部分到明天
+    this.carry = {
+      stamina: clamp(this.stamina + 45, 50, 75),
+      stress: this.stress * 0.15,
+      expect: 5 + this.expect * 0.2 + this.level * 3,
+    };
+    this.perf = Math.min(100, this.perf + TUNE.perfOvernight); // 睡一覺，考績回一點
+    this.day++;
+    if (this.day > 5) { this.day = 1; this.week++; }
+    this.reset();
+    return true;
+  }
+
+  // 每週越來越難；週五大老闆視察
+  get diff() {
+    const L = this.level;
+    return {
+      deadline: Math.max(0.75, 1.1 - 0.03 * L) * (this.friday ? 0.9 : 1),
+      interval: Math.max(0.7, 1.1 - 0.04 * L),
+      waveExtra: Math.floor(L / 4) + (this.friday ? 1 : 0),
+    };
+  }
+
+  addStress(v) { this.stress += v > 0 ? v * this.mod.stressGain : v; }
+  needHits(t) {
+    const base = TASK_TYPES[t.type].hits[t.step];
+    return TASK_TYPES[t.type].steps[t.step] === 'printer' ? Math.max(1, base + this.mod.printerHits) : base;
+  }
+
+  get idle() { return this.stamina >= TUNE.staminaIdleMax + this.mod.idleMax; }
   get tooMuch() { return this.tasks.length >= TUNE.tooMuchAt; }
   get load() { return this.tasks.length / TUNE.tooMuchAt; }
   get minutes() { return (this.time / TUNE.daySeconds) * 540; }
@@ -211,7 +302,7 @@ export class Game {
   addTask(type) {
     const def = TASK_TYPES[type];
     const urgency = this.rollUrgency();
-    const deadline = def.deadline * URGENCY[urgency].deadline * lerp(TUNE.deadlineMul[0], TUNE.deadlineMul[1], this.expect / 100);
+    const deadline = def.deadline * URGENCY[urgency].deadline * lerp(TUNE.deadlineMul[0], TUNE.deadlineMul[1], this.expect / 100) * this.diff.deadline * this.mod.deadline;
     const t = { id: this.nextId++, type, urgency, step: 0, progress: 0, deadline, timeLeft: deadline };
     this.tasks.push(t);
     this.peakTasks = Math.max(this.peakTasks, this.tasks.length);
@@ -230,14 +321,16 @@ export class Game {
 
   // ---------- 計時條 ----------
   newZone(m) {
-    const cfg = METERS[m.station];
-    m.zoneStart = 0.08 + Math.random() * (0.84 - cfg.zone);
+    m.zoneStart = 0.08 + Math.random() * (0.84 - this.zoneWidth(m.station));
   }
+
+  zoneWidth(station) { return Math.min(0.7, METERS[station].zone * this.mod.zone[station]); }
 
   meterZones(m = this.meter) {
     const cfg = METERS[m.station];
-    const z0 = m.zoneStart, z1 = z0 + cfg.zone;
-    const pc = z0 + cfg.zone / 2;
+    const w = this.zoneWidth(m.station);
+    const z0 = m.zoneStart, z1 = z0 + w;
+    const pc = z0 + w / 2;
     return { z0, z1, p0: pc - cfg.perfect / 2, p1: pc + cfg.perfect / 2 };
   }
 
@@ -271,12 +364,12 @@ export class Game {
     if (grade === 'miss') {
       m.lock = TUNE.missLock;
       this.stamina -= TUNE.drainMiss;
-      this.stress += TUNE.stressMiss;
+      this.addStress(TUNE.stressMiss);
       this.emit('hit', { grade, station: m.station });
       return;
     }
     if (buffed) gain *= 2;
-    this.stamina -= TUNE.drainHit * (buffed ? TUNE.coffeeDrainMul : 1);
+    this.stamina -= TUNE.drainHit * this.mod.drainHit * (buffed ? TUNE.coffeeDrainMul : 1);
     this.newZone(m);
     this.emit('hit', { grade, station: m.station });
     this.advance(t, gain);
@@ -285,8 +378,8 @@ export class Game {
   advance(t, gain) {
     const def = TASK_TYPES[t.type];
     t.progress += gain;
-    this.comboTimer = TUNE.comboKeep;
-    if (t.progress < def.hits[t.step]) return;
+    this.comboTimer = TUNE.comboKeep + this.mod.comboKeep;
+    if (t.progress < this.needHits(t)) return;
     t.step++;
     t.progress = 0;
     this.meter = null;
@@ -301,7 +394,7 @@ export class Game {
     const mult = this.comboMult;
     if (mult > prevMult) this.emit('comboTier', { mult, combo: this.combo });
     // 越順，老闆期待漲得越快
-    this.expect += TUNE.expectPerTask * mult;
+    this.expect += (TUNE.expectPerTask + this.mod.expectPerTask) * (1 + (mult - 1) * 0.6);
     const u = URGENCY[t.urgency];
     this.stress -= TUNE.stressDone[t.type] * u.stress;
     const pay = this.idle ? 0 : Math.round(def.pay * u.pay * mult);
@@ -328,7 +421,7 @@ export class Game {
     const len = Math.hypot(dx, dy);
     p.moving = len > 0 && !input.work;
     if (p.moving) {
-      const speed = this.stamina < 25 ? 210 : 300;
+      const speed = (this.stamina < 25 ? 210 : 300) * this.mod.speed;
       dx = (dx / len) * speed * dt; dy = (dy / len) * speed * dt;
       if (!this.blocked(p.x + dx, p.y)) p.x += dx;
       if (!this.blocked(p.x, p.y + dy)) p.y += dy;
@@ -354,8 +447,8 @@ export class Game {
 
     const over = Math.max(0, this.tasks.length - TUNE.overloadFrom);
     this.stamina -= over * TUNE.drainOverload * dt;
-    this.stress += Math.max(0, this.tasks.length - TUNE.stressFrom) * TUNE.stressPerTask * dt;
-    if (this.tooMuch) this.stress += TUNE.stressTooMuch * dt;
+    this.addStress(Math.max(0, this.tasks.length - TUNE.stressFrom) * TUNE.stressPerTask * dt);
+    if (this.tooMuch) this.addStress(TUNE.stressTooMuch * dt);
     if (this.coffeeBuff > 0) this.coffeeBuff -= dt;
 
     if (this.combo > 0) {
@@ -368,8 +461,8 @@ export class Game {
       if (t.timeLeft <= 0) {
         this.tasks.splice(this.tasks.indexOf(t), 1);
         const u = URGENCY[t.urgency];
-        this.perf -= Math.round(TUNE.failPerf * u.fail);
-        this.stress += TUNE.stressFail * u.fail;
+        this.perf -= Math.round(TUNE.failPerf * u.fail * this.mod.failPerf);
+        this.addStress(TUNE.stressFail * u.fail * this.mod.failStress);
         this.emit('taskFailed', { task: t });
         this.breakCombo('fail');
       }
@@ -386,14 +479,14 @@ export class Game {
     if (this.perf <= 0) this.end('fired');
     else if (this.stamina <= 0) this.end('hospital');
     else if (this.stress >= 100) this.end('breakdown');
-    else if (this.time >= TUNE.daySeconds) this.end('win');
+    else if (this.time >= TUNE.daySeconds) { this.totalMoney += this.money; this.rollOffer(); this.end('win'); }
   }
 
   doHold(stationId, dt) {
     const p = this.player;
     if (stationId === 'cooler') {
       p.working = 'cooler';
-      this.stamina += TUNE.regenSlack * dt;
+      this.stamina += TUNE.regenSlack * this.mod.slackRegen * dt;
       this.stress -= TUNE.stressSlack * dt;
       this.expect -= TUNE.slackExpectDrop * dt;
       return;
@@ -402,15 +495,17 @@ export class Game {
     this.coffeeProgress += dt;
     if (this.coffeeProgress >= 0.8) {
       this.coffeeProgress = 0;
-      this.coffeeBuff = TUNE.coffeeTime;
-      this.stress += TUNE.stressCoffee;
+      this.coffeeBuff = TUNE.coffeeTime * this.mod.coffeeTime;
+      this.addStress(TUNE.stressCoffee + this.mod.coffeeStress);
       this.emit('coffee');
     }
   }
 
   updatePhase() {
     const m = this.minutes;
-    const next = m >= TUNE.rushFrom ? 'rush' : m >= TUNE.lunch[1] ? 'afternoon' : m >= TUNE.lunch[0] ? 'lunch' : 'morning';
+    // 週五大老闆視察：沒有午休，中午就開始衝刺
+    const rushFrom = this.friday ? TUNE.lunch[0] : TUNE.rushFrom;
+    const next = m >= rushFrom ? 'rush' : m >= TUNE.lunch[1] ? 'afternoon' : m >= TUNE.lunch[0] ? 'lunch' : 'morning';
     if (next !== this.phase) {
       this.phase = next;
       this.emit('phase', { phase: next });
@@ -423,8 +518,8 @@ export class Game {
 
     if (visible && !b.caughtThisTrip && this.player.working === 'cooler') {
       b.caughtThisTrip = true;
-      this.perf -= TUNE.caughtPerf;
-      this.stress += TUNE.stressCaught;
+      this.perf -= TUNE.caughtPerf * this.mod.caughtPerf;
+      this.addStress(TUNE.stressCaught);
       this.expect += 5;
       this.emit('caught');
       this.breakCombo('caught');
@@ -442,7 +537,7 @@ export class Game {
     if (b.state === 'inside') {
       if (this.phase === 'lunch') return; // 老闆出去吃飯
       b.timer -= dt;
-      if (b.timer <= TUNE.bossWarn && !b.warned) {
+      if (b.timer <= (this.mod.warn ?? TUNE.bossWarn) && !b.warned) {
         b.warned = true;
         this.emit('bossWarn');
       }
@@ -454,7 +549,7 @@ export class Game {
     } else if (b.state === 'out') {
       if (walk(BOSS_DROP, 260)) {
         this.wave++;
-        const n = TUNE.waveBase + Math.floor(this.expect / TUNE.wavePerExpect) + (this.phase === 'rush' ? 1 : 0);
+        const n = TUNE.waveBase + Math.floor(this.expect / TUNE.wavePerExpect) + (this.phase === 'rush' ? 1 : 0) + this.diff.waveExtra;
         for (let i = 0; i < n; i++) this.addTask(Math.random() < 0.5 ? 'code' : 'report');
         const lines = this.phase === 'rush' ? LINES_RUSH : this.tooMuch ? LINES_TOO_MUCH : this.expect > 40 ? LINES_HIGH : LINES_NORMAL;
         this.emit('bossSay', { text: pick(lines), count: n, wave: this.wave });
@@ -468,7 +563,7 @@ export class Game {
       if (walk(BOSS_DOOR, 280)) {
         b.state = 'inside';
         b.warned = false;
-        b.timer = lerp(TUNE.bossInterval[0], TUNE.bossInterval[1], this.expect / 100) * (0.9 + Math.random() * 0.2);
+        b.timer = lerp(TUNE.bossInterval[0], TUNE.bossInterval[1], this.expect / 100) * this.diff.interval * (0.9 + Math.random() * 0.2);
       }
     }
   }
