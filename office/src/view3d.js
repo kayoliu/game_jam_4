@@ -937,8 +937,17 @@ export class View3D {
     this.tutorEl = document.createElement('div');
     this.tutorEl.id = 'tutor';
     $('stage').appendChild(this.tutorEl);
+    // 教學提示出現時：遊戲暫停、畫面壓黑，只留提示框和要注意的地方是亮的（SVG 遮罩挖洞）
+    this.tutorDim = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.tutorDim.id = 'tutorDim';
+    this.tutorDim.innerHTML = '<defs><mask id="tutorMask"><rect width="100%" height="100%" fill="#fff"/><g class="holes"></g></mask></defs>'
+      + '<rect width="100%" height="100%" fill="#000" fill-opacity="0.68" mask="url(#tutorMask)"/><g class="rings"></g>';
+    $('stage').insertBefore(this.tutorDim, this.tutorEl);
+    this.tutorDim.addEventListener('pointerdown', (e) => { e.preventDefault(); this.dismissTutor(); });
+    this.tutorEl.addEventListener('pointerdown', (e) => { e.preventDefault(); this.dismissTutor(); });
     this.tutorQueue = [];
-    this.tutorLife = 0;
+    this.tutorOpen = null;   // 目前顯示中的提示 { id, name, text, label }；有值 = 遊戲暫停
+    this.tutorT = 0;
   }
 
   // 教學提示文字：手機把按鍵說法換成按鈕
@@ -966,16 +975,119 @@ export class View3D {
     }[id] ?? '';
   }
 
+  // 一次顯示一則；顯示中遊戲暫停（main3d.js 看 tutorOpen），按 空白鍵 / Enter / 工作鈕 / 點畫面 關掉
   updateTutor(dt) {
-    const playing = this.game.mode === 'play';
-    if (this.tutorLife > 0) this.tutorLife -= dt;
-    if (this.tutorLife <= 0 && this.tutorQueue.length && playing) {
+    const playing = this.game.mode === 'play' && !this.game.over;
+    if (!playing) { this.tutorQueue.length = 0; this.tutorOpen = null; }
+    if (!this.tutorOpen && this.tutorQueue.length) {
       const t = this.tutorQueue.shift();
-      this.tutorEl.innerHTML = `<small>${t.label}</small>${t.text}`;
-      this.tutorLife = 5.5;
+      this.tutorOpen = t;
+      this.tutorT = 0;
+      const touch = matchMedia('(pointer: coarse)').matches;
+      this.tutorEl.innerHTML = `<small>${t.label}・遊戲暫停</small>${t.text}<em>${touch ? '點一下畫面' : '按 空白鍵 / Enter'} 繼續</em>`;
+      sfx.step();
     }
-    this.tutorEl.style.opacity = playing && this.tutorLife > 0 ? Math.min(1, this.tutorLife * 3) : 0;
-    if (!playing) this.tutorQueue.length = 0;
+    const open = !!this.tutorOpen;
+    if (open) this.tutorT += dt;
+    this.tutorEl.style.opacity = open ? Math.min(1, this.tutorT * 6) : 0;
+    this.tutorEl.classList.toggle('open', open);
+    this.tutorDim.style.display = open ? 'block' : 'none';
+    if (open) this.drawSpotlight(this.tutorTargets(this.tutorOpen));
+  }
+
+  // 關掉目前的提示（剛跳出來的 0.35 秒內不收，免得正在按工作鍵就直接被跳過）
+  dismissTutor() {
+    if (!this.tutorOpen || this.tutorT < 0.35) return false;
+    this.tutorOpen = null;
+    return true;
+  }
+
+  // ---- 壓黑時要亮起來的地方（畫面座標：寬 this.SW、高 768） ----
+  // DOM 元素的範圍（換算掉舞台縮放）
+  domBox(el) {
+    if (!el || el.hidden || el.offsetParent === null) return null;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const s = this.stage.getBoundingClientRect();
+    const k = s.width / this.SW;
+    return { x: (r.left - s.left) / k, y: (r.top - s.top) / k, w: r.width / k, h: r.height / k };
+  }
+
+  // 好幾個 DOM 元素合成一塊（例如所有工作單）
+  domUnion(els) {
+    const bs = [...els].map((e) => this.domBox(e)).filter(Boolean);
+    if (!bs.length) return null;
+    const x0 = Math.min(...bs.map((b) => b.x)), y0 = Math.min(...bs.map((b) => b.y));
+    const x1 = Math.max(...bs.map((b) => b.x + b.w)), y1 = Math.max(...bs.map((b) => b.y + b.h));
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  // 地上的圓圈（工作站）：投影中心和半徑
+  floorBox(x, y, r) {
+    const [cx, cy] = this.project(this.gp(x, y, 0));
+    const [ex] = this.project(this.gp(x + r, y, 0));
+    const [, ty] = this.project(this.gp(x, y, 2.2)); // 往上包到機器 / 名牌
+    const rx = Math.max(40, Math.abs(ex - cx) * 1.25);
+    return { x: cx - rx, y: Math.min(ty, cy - rx * 0.6), w: rx * 2, h: cy + rx * 0.6 - Math.min(ty, cy - rx * 0.6) };
+  }
+
+  // 角色（腳底到頭頂上一點）
+  charBox(v) {
+    if (!v?.root.visible) return null;
+    const [fx, fy] = this.project(v.root.position.clone());
+    const [, hy] = this.project(this.pHead(v, 0.5));
+    const h = Math.max(60, fy - hy);
+    return { x: fx - h * 0.42, y: hy, w: h * 0.84, h: fy - hy + 12 };
+  }
+
+  station(id) { const s = STATIONS[id]; return s ? this.floorBox(s.x, s.y, s.r) : null; }
+
+  coworkerBox(c) {
+    const box = this.charBox(this.coworkerViews[c.id]);
+    const lab = this.domBox(this.cwLabels[c.id]);
+    if (!box || !lab) return box ?? lab;
+    const x0 = Math.min(box.x, lab.x), y0 = Math.min(box.y, lab.y);
+    return { x: x0, y: y0, w: Math.max(box.x + box.w, lab.x + lab.w) - x0, h: Math.max(box.y + box.h, lab.y + lab.h) - y0 };
+  }
+
+  tutorTargets(t) {
+    const g = this.game;
+    const tickets = () => this.domUnion(this.ticketsEl.children);
+    const byId = (id) => document.getElementById(id);
+    const meterHud = (id) => this.domBox(byId(id)?.closest('.hm') ?? byId(id));
+    const busy = () => Object.keys(STATIONS).filter((id) => g.pendingAt(id) > 0).map((id) => this.station(id));
+    const cwByName = () => g.coworkers.filter((c) => c.name === t.name).map((c) => this.coworkerBox(c));
+    if (t.id.startsWith('cw_')) return g.coworkers.filter((c) => `cw_${c.trait}` === t.id && (!t.name || c.name === t.name)).map((c) => this.coworkerBox(c));
+    if (t.id.startsWith('ev_')) return cwByName();
+    switch (t.id) {
+      case 'move': return [this.charBox(this.player), ...busy(), tickets()];
+      case 'meter': return [this.domBox(this.meterEl), this.charBox(this.player)];
+      case 'workGame': return [this.domBox(this.workGames.workGame), this.charBox(this.player)];
+      case 'done': return [this.domBox(byId('kpiBox')), meterHud('m-stress')];
+      case 'filing': return [this.station('cabinet'), tickets()];
+      case 'many': return [tickets(), meterHud('m-stress'), meterHud('m-stamina')];
+      case 'combo': return [this.domBox(this.comboEl), this.domBox(byId('kpiBox'))];
+      case 'slack': return [this.station('cooler'), this.station('coffee'), meterHud('m-stamina')];
+      case 'boss': return [this.station('boss'), this.charBox(this.boss), this.domBox(this.doorWarn)];
+      case 'phone': return [this.station('phone')];
+      case 'pass': return [...g.coworkers.filter((c) => !(c.remote?.out)).map((c) => this.coworkerBox(c)), tickets()];
+      default: return [this.charBox(this.player)];
+    }
+  }
+
+  // 挖洞 + 黃框
+  drawSpotlight(boxes) {
+    const pad = 10;
+    const list = boxes.filter((b) => b && b.w > 0 && b.h > 0).map((b) => ({ x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 }));
+    const key = list.map((b) => `${b.x | 0},${b.y | 0},${b.w | 0},${b.h | 0}`).join(';');
+    this.tutorDim.setAttribute('viewBox', `0 0 ${this.SW} ${H}`);
+    this.tutorDim.setAttribute('width', this.SW);
+    this.tutorDim.setAttribute('height', H);
+    if (key === this.tutorKey) return;
+    this.tutorKey = key;
+    const rect = (b, extra) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="14" ${extra}/>`;
+    this.tutorDim.querySelector('.holes').innerHTML = list.map((b) => rect(b, 'fill="#000"')).join('');
+    this.tutorDim.querySelector('.rings').innerHTML = list.map((b) => rect(b, 'fill="none" stroke="#ffd54f" stroke-width="3" stroke-dasharray="10 6"')).join('');
   }
 
   // 世界座標 → 畫面座標（高 768，寬 = this.SW，跟著螢幕比例）
@@ -1642,7 +1754,7 @@ export class View3D {
           if (g.mode === 'shop') { this.shopMsg = `⚠️ ${e.text}`; this.showShop(); break; }
           if (!this.hintCool || this.hintCool <= 0) { this.say('player', e.text, 0xffffff, 0x333333); this.hintCool = 1.2; }
           break;
-        case 'tip': this.tutorQueue.push({ text: this.tipText(e.id, e.name), label: /^(cw|ev)_/.test(e.id) ? '同事個性' : '新人教學' }); break;
+        case 'tip': this.tutorQueue.push({ id: e.id, name: e.name, text: this.tipText(e.id, e.name), label: /^(cw|ev)_/.test(e.id) ? '同事個性' : '新人教學' }); break;
         case 'bought': sfx.good(); this.shopMsg = `✔ 買了 ${e.effect.icon} ${e.effect.name}（-${e.price}）`; this.showShop(); break;
         case 'reroll': sfx.good(); this.shopMsg = '🔄 重新進貨了'; this.showShop(); break;
         case 'quotaMet': sfx.win(); this.showBanner('✅ 今日業績達標！', 0x9ccc65, 1.8); break;

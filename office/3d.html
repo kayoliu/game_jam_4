@@ -120,6 +120,13 @@
     .shop-bar button:disabled { opacity: .4; cursor: default; }
     #tutor { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); max-width: 820px; padding: 10px 22px; border-radius: 12px; background: rgba(20,24,40,.88); border: 2px solid #ffd54f; color: #fff; font-size: 24px; text-align: center; pointer-events: none; opacity: 0; transition: opacity .2s; z-index: 5; }
     #tutor small { display: block; font-size: 13px; color: #ffd54f; letter-spacing: 2px; }
+    /* 教學提示顯示中：遊戲暫停、壓黑，提示框和要注意的地方不壓黑 */
+    #tutor.open { pointer-events: auto; z-index: 21; box-shadow: 0 0 0 3px rgba(255,213,79,.35), 0 10px 30px rgba(0,0,0,.6); cursor: pointer; }
+    #tutor em { display: block; margin-top: 6px; font-size: 15px; font-style: normal; color: #ffe082; animation: tutorBlink 1s ease-in-out infinite alternate; }
+    @keyframes tutorBlink { from { opacity: .45; } to { opacity: 1; } }
+    #tutorDim { position: absolute; left: 0; top: 0; z-index: 20; display: none; pointer-events: auto; cursor: pointer; }
+    #tutorDim .rings rect { animation: tutorRing 1.2s linear infinite; }
+    @keyframes tutorRing { to { stroke-dashoffset: -32; } }
 
     #tickets { position: absolute; left: 8px; top: 66px; }
     .ticket { position: absolute; left: 0; top: 0; width: 172px; height: 78px; box-sizing: border-box; border-radius: 6px; border: 3px solid #3b3326; background: #f5ecd2; color: #2a2318; }
