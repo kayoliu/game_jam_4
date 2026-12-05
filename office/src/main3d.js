@@ -1,49 +1,55 @@
-// 3D 版入口：規則同 main.js（共用 game.js / sfx.js），畫面換成 Three.js 的 View3D。
-import { Game } from './game.js';
+// 3D 版入口：規則在 game3d.js（2D 版仍用 game.js），畫面是 View3D，F1 開調參面板。
+import { Game } from './game3d.js';
 import { View3D } from './view3d.js';
 import { unlockAudio } from './sfx.js';
 
 const game = new Game();
 const view = new View3D(game);
 view.init(document.getElementById('stage'));
+// 調參面板從 CDN 載入 lil-gui；載不到也不影響遊戲
+import('./tunepanel3d.js').then((m) => m.initTunePanel(game)).catch((err) => console.warn('調參面板載入失敗', err));
 
 const keys = new Set();
 let workPressed = false;
-let refusePressed = false;
 const WORK_KEYS = ['Space', 'KeyE', 'KeyJ'];
 
-// 上班前 → 開始；輸了 → 從週一重來；下班 → 要先選升級
+// 非上班畫面的空白鍵：地圖 → 拉霸 → 拉下去 → 看結果 → 上班；輸了 → 重來
 function onSpace() {
-  if (game.mode === 'intro') { game.started = true; view.hideOverlay(); }
-  else if (game.mode === 'lose') { game.newRun(); view.showIntro(); }
+  switch (game.mode) {
+    case 'map': game.toDaySlot(); break;
+    case 'daySlot':
+    case 'weekSlot':
+      if (!game.slot) { game.spinSlot(); view.spinSlot(); }
+      else if (view.slotSpinning) view.finishSlot();
+      else game.continueSlot();
+      break;
+    case 'lose': game.newRun(); break;
+  }
 }
-
-function choose(i) {
-  if (game.chooseUpgrade(i)) view.showIntro();
-}
-view.onChoose = (i) => { unlockAudio(); choose(i); };
-
-// R 一律從第 1 週週一重來（考績、升級都清掉；只用 reset() 會留著考績 0，一開工就又被開除）
-function restartRun() { game.newRun(); view.showIntro(); }
+view.onSpace = () => { unlockAudio(); onSpace(); };
+view.onChoose = (i) => { unlockAudio(); game.chooseCard(i); };
 
 window.addEventListener('keydown', (e) => {
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+  if (e.target.closest?.('.lil-gui')) return; // 在調參面板裡打字，不要動到遊戲
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'F1', 'F3', 'F4'].includes(e.code)) e.preventDefault();
   unlockAudio();
   if (e.repeat) return;
   keys.add(e.code);
   if (e.code === 'KeyC') view.toggleCamera();
   if (e.code === 'KeyP') view.togglePixel();
-  if (e.code === 'KeyR') { restartRun(); return; }
+  if (e.code === 'KeyR') { game.newRun(); view.shownMode = null; return; } // R 一律從第 1 週週一重來
+  // 測試工具：F3 直接下班，F4 完成手上所有任務
+  if (e.code === 'F3') { e.preventDefault(); game.debugFinishDay(); return; }
+  if (e.code === 'F4') { e.preventDefault(); game.debugCompleteAll(); return; }
   if (game.mode !== 'play') {
     if (e.code === 'Space') { onSpace(); keys.delete('Space'); }
-    const n = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code);
-    if (n >= 0 && game.mode === 'shop') choose(n % 3);
+    const n = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
+    if (n && game.mode === 'cards') game.chooseCard(+n[1] - 1);
     return;
   }
   if (e.code === 'F2') view.debug = !view.debug;
   if (e.code === 'KeyQ' || e.code === 'Tab') game.cycleFocus();
   if (WORK_KEYS.includes(e.code)) workPressed = true;
-  if (e.code === 'KeyX') refusePressed = true;
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
@@ -57,13 +63,12 @@ function frame(now) {
   const work = WORK_KEYS.some((k) => keys.has(k));
   if (view.hitstop > 0) view.hitstop -= dt;
   else {
-    game.update(dt, { dx, dy, work, workPressed, refusePressed });
+    game.update(dt, { dx, dy, work, workPressed });
     workPressed = false;
-    refusePressed = false;
   }
-  const events = game.drainEvents();
-  view.play(events);
-  if (events.some((e) => e.type === 'gameOver')) view.showGameOver(game.over);
+  view.play(game.drainEvents());
+  // 畫面跟著遊戲階段切換（地圖 / 拉霸 / 上班 / 抽卡 / 送醫院）
+  if (game.mode !== view.shownMode) view.showStage();
   view.update(dt);
   requestAnimationFrame(frame);
 }
