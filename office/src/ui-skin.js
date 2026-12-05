@@ -1,3 +1,5 @@
+import { TUNE } from './game3d.js';
+
 // Presentation only: all values and input remain owned by the current 3D game.
 export function createGameSkin(game, view, stage, { work, releaseWork, cycle, camera }) {
   const load = document.createElement('div');
@@ -26,7 +28,8 @@ export function createGameSkin(game, view, stage, { work, releaseWork, cycle, ca
   for (const [label, icon, fn] of [['工作 / 長按休息', 'play', work], ['換一份 Q', 'switch', cycle], ['鏡頭 C', 'computer', camera]]) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.innerHTML = `<img alt="" src="assets/ui/lowpoly/icon-${icon}.svg"><span>${label}</span>`;
+    const comicIcon = { play: 'work', switch: 'switch', computer: 'camera' }[icon];
+    b.innerHTML = `<img alt="" src="assets/ui/comic/icon-${comicIcon}.svg"><span>${label}</span>`;
     actions.append(b);
     if (fn === work) {
       b.addEventListener('pointerdown', e => {
@@ -56,9 +59,9 @@ export function createGameSkin(game, view, stage, { work, releaseWork, cycle, ca
       actions.hidden = !playing; heading.hidden = !playing;
       if (!playing) release();
       load.querySelector('.fill').style.width = `${Math.min(100, game.load * 100)}%`;
-      load.querySelector('small').textContent = `${game.tasks.length} 份${game.tooMuch ? ' · 過量' : ''}`;
+      load.querySelector('small').textContent = `${game.tasks.length}/${TUNE.taskCap} 份${game.tasks.length >= TUNE.taskCap ? ' · 滿了！' : game.tooMuch ? ' · 過量' : ''}`;
       load.classList.toggle('danger', game.tooMuch);
-      heading.textContent = game.tasks.length ? `工作序列 · ${game.tasks.length}${queue.scrollWidth > queue.clientWidth ? '　↔ 左右捲動' : ''}` : '工作序列 · 暫無工作';
+      heading.textContent = game.tasks.length ? `工作序列 · ${game.tasks.length}/${TUNE.taskCap}　同類疊在一起${queue.scrollWidth > queue.clientWidth ? '　↔ 左右捲動' : ''}` : '工作序列 · 暫無工作';
       actions.children[1].disabled = game.candidatesAt(game.here()).length < 2;
       // 工作鈕的字跟著情境換：工作飛過來 = 彈回、站在同事 / 玩家旁邊 = 甩鍋
       const workLabel = game.incoming?.length ? '↩ 彈回去' : !game.minigame && game.here() === 'coworker' ? '甩鍋' : '工作 / 長按休息';

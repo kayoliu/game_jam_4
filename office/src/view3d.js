@@ -6,6 +6,7 @@ import { buildCopier, buildCooler, buildCoffeeBar, buildFileCabinet, buildSupply
 import { makeOfficeBoss, updateBossPose } from './boss-look.js';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, COWORKERS, TRAITS, DAY_NAMES } from './game3d.js';
 import { RANKS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, effectText } from './progress3d.js';
+import { renderDailyRewards, updateDailyAction, setDailyReel } from './slot-ui.js';
 import { sfx } from './sfx.js';
 import { WorkGameView } from './work-game-view.js';
 import { isWorkDelivery } from './work-minigames.js';
@@ -16,6 +17,10 @@ const wx = (x) => (x - W / 2) / S;
 const wz = (y) => (y - H / 2) / S;
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 const lerp = (a, b, t) => a + (b - a) * t;
+const WORK_ICON = {
+  pc: 'computer', cabinet: 'cabinet', printer: 'printer', phone: 'phone', boss: 'boss-desk',
+};
+const workIcon = (station) => `assets/ui/lowpoly/icon-${WORK_ICON[station]}.svg`;
 const ROOM = { x0: 62, x1: 1313, y0: 90, y1: 722 };
 const WALL_H = 3.2;
 
@@ -857,7 +862,12 @@ export class View3D {
     };
     this.el = el;
     this.labels = {};
-    for (const [id, s] of Object.entries(STATIONS)) this.labels[id] = el('slabel', `${s.icon} ${s.name}<b></b>`);
+    for (const [id, s] of Object.entries(STATIONS)) {
+      const icon = WORK_ICON[id]
+        ? `<span class="station-icon"><img src="${workIcon(id)}" alt=""><img class="station-urgent" src="assets/ui/lowpoly/icon-urgent.svg" alt=""><img class="station-target" src="assets/ui/lowpoly/icon-target.svg" alt=""></span>`
+        : `<span class="station-emoji">${s.icon}</span>`;
+      this.labels[id] = el('slabel', `${icon}<span class="station-name">${s.name}</span><b></b>`);
+    }
     this.meterEl = el('', '<div class="m-bg"><div class="m-zone"></div><div class="m-perf"></div><div class="m-needle"></div></div><div class="m-pips"></div>');
     this.meterEl.id = 'meter';
     this.meterParts = {
@@ -977,7 +987,7 @@ export class View3D {
       done: '✅ 完成！KPI ↑、壓力 ↓　KPI 是錢，下班可以在商店買能力',
       filing: '📁 整理資料要去檔案櫃，等移動的文件對齊虛線再按',
       many: `📚 手上越多份，壓力漲越快；壓力高會一直扣體力　${touch ? '「換一份」' : 'Q'} 切換要做的`,
-      combo: '🔥 在時限內連續完成 = 連擊，KPI 和減壓都會加倍',
+      combo: '🔥 連續完成「不同種類」的工作才會累積連擊，同一種做再多也不加；KPI 和減壓都會加倍',
       slack: `💧 體力變少了：到飲水機按住 ${key} 摸魚，或去 ☕ 咖啡機喝一杯`,
       boss: '❗ 老闆要出來了！摸魚被看到會加壓力',
       phone: '📞 電話響了！走過去接，是很快就能做完的小任務',
@@ -1139,6 +1149,7 @@ export class View3D {
 
   // ---------- 非上班畫面：說明 / 地圖 / 拉霸 / 抽卡 / 週五升級 / 送醫院 ----------
   setOverlay(title, lines, top = 230, lineHeight = 40) {
+    this.overlay.classList.remove('daily-slot', 'comic-shop', 'comic-reward');
     this.overlay.style.display = 'block';
     this.mapEl.style.display = 'none';
     this.clearSlotTimers();
@@ -1302,6 +1313,9 @@ export class View3D {
     this.clearSlotTimers();
     this.slotDone = false;
     this.setOverlay(`🎰 ${g.dayName}上班前，拉一把`, ['轉動中…'], 200);
+    this.overlay.classList.add('daily-slot');
+    this.overTitle.textContent = `${g.dayName} · 今天的上班好運`;
+    this.overBody.textContent = '正在抽取今天的加成…　空白鍵可跳過動畫';
     if (!slot) return;
     const box = document.createElement('div');
     box.className = 'slot';
@@ -1309,16 +1323,17 @@ export class View3D {
     this.slotReels = slot.reels.map(() => {
       const r = document.createElement('div');
       r.className = 'reel spin';
-      r.textContent = SLOT_SYMBOLS[keys[0]].icon;
+      setDailyReel(r, keys[0]);
       box.appendChild(r);
       return r;
     });
-    box.addEventListener('click', () => this.onSpace?.());
+    box.addEventListener('pointerup', e => e.stopPropagation());
+    box.addEventListener('click', () => { if (!this.slotDone) this.onSpace?.(); });
     this.cardsEl.appendChild(box);
     let k = 0;
     this.slotTimers.push(setInterval(() => {
       k++;
-      this.slotReels.forEach((r, i) => { if (r.classList.contains('spin')) r.textContent = SLOT_SYMBOLS[keys[(k + i * 2) % keys.length]].icon; });
+      this.slotReels.forEach((r, i) => { if (r.classList.contains('spin')) setDailyReel(r, keys[(k + i * 2) % keys.length]); });
     }, 70));
     slot.reels.forEach((id, i) => this.slotTimers.push(setTimeout(() => this.stopReel(i), 700 + i * 450)));
     this.slotTimers.push(setTimeout(() => this.finishSlot(), 700 + 2 * 450 + 150));
@@ -1329,7 +1344,7 @@ export class View3D {
     if (!r.classList.contains('spin')) return;
     r.classList.remove('spin');
     r.classList.add('stop');
-    r.textContent = SLOT_SYMBOLS[this.game.slot.reels[i]].icon;
+    setDailyReel(r, this.game.slot.reels[i]);
     sfx.step();
   }
 
@@ -1350,9 +1365,9 @@ export class View3D {
       this.slotReels.forEach((r) => r.classList.add('jackpot'));
       sfx.win();
     } else sfx.combo();
-    const lines = Object.entries(slot.values).map(([id, v]) => `${SLOT_SYMBOLS[id].icon} ${SLOT_SYMBOLS[id].text(v)}`);
-    this.overTitle.textContent = slot.jackpot ? `🎉 三個${SLOT_SYMBOLS[slot.jackpot].icon} 大獎！` : `🎰 ${this.game.dayName}的好運`;
-    this.overBody.textContent = [...lines, '（只有今天有效）', '', this.net ? this.netReadyLine() : '按 空白鍵 上班'].join(String.fromCharCode(10));
+    this.overTitle.textContent = slot.jackpot ? `${this.game.dayName} · 三個相同，大獎！` : `${this.game.dayName} · 今天的上班好運`;
+    this.overBody.textContent = '獎勵已套用，僅今天有效';
+    renderDailyRewards(this);
   }
 
   // HUD 上顯示今天拉到的 buff
@@ -1411,7 +1426,7 @@ export class View3D {
   // 房間有變動（有人加入 / 準備 / 出局）時重畫目前的畫面
   updateNet() {
     const g = this.game;
-    if (g.mode === 'daySlot' && this.slotDone) this.setLastLine(this.netReadyLine());
+    if (g.mode === 'daySlot' && this.slotDone) updateDailyAction(this);
   }
 
   setLastLine(text) {
@@ -1472,11 +1487,24 @@ export class View3D {
       `完成 ${g.doneCount} 份　甩鍋 ${g.passed} 份　搞砸 ${g.failed} 份　最高連擊 ${g.maxCombo}　PERFECT ${g.perfects}`,
       `今天 KPI +${g.kpiDay}　${verdict}`,
       g.promotions.length ? `🎊 升職了！→ ${g.promotions.join(' → ')}${firstQuota ? '　從明天起每天有業績目標' : ''}` : this.rankLine(),
-      `🛒 下班商店　💰 錢包 ${g.wallet} KPI（花掉不影響升職）　貨色：${tier.name}${more ? `（完成 ${more} 份多上架 1 個）` : ''}${g.friday ? '　逛完還有升級拉霸' : ''}`,
+      `貨色：${tier.name}${more ? ` · 完成 ${more} 份多上架 1 個` : ''}${g.friday ? ' · 逛完還有升級拉霸' : ''}`,
       ...(this.net ? [this.passKingLine()] : []),
       this.shopMsg || '',
     ], 90);
+    this.overlay.classList.add('comic-shop');
+    const summaryLines = this.overBody.textContent.split('\n');
+    this.overBody.replaceChildren(...summaryLines.map((line, i) => {
+      const row = document.createElement('div');
+      row.className = i === 0 ? 'shop-summary' : 'shop-detail';
+      row.textContent = line;
+      if (i === summaryLines.length - 1) row.setAttribute('aria-live', 'polite');
+      return row;
+    }));
     this.cardsEl.className = g.offer.length > 3 ? 'many' : '';
+    const shopHeading = document.createElement('div');
+    shopHeading.className = 'comic-shop-heading';
+    shopHeading.innerHTML = `<span>花費不影響升職</span><h2>下班商店</h2><strong>💰 錢包 ${g.wallet} KPI</strong>`;
+    this.cardsEl.append(shopHeading);
     g.offer.forEach((o, i) => {
       const e = g.cardEffect(o);
       const t = CARD_TIERS[o.tier];
@@ -1484,11 +1512,17 @@ export class View3D {
       const c = document.createElement('div');
       c.className = `card${o.sold ? ' sold' : g.wallet < price ? ' poor' : ''}`;
       c.style.borderColor = o.kind === 'item' ? '#2e7d32' : hex(t.color);
-      const badge = o.kind === 'item' ? '<div class="tier" style="background:#2e7d32">明天限定</div>' : `<div class="tier" style="background:${hex(t.color)}">${t.name}</div>`;
+      const badge = o.kind === 'item' ? '<div class="tier temporary">明天限定</div>' : `<div class="tier">永久加成 · ${t.name}</div>`;
       c.innerHTML = `<div class="key">${i + 1}</div>${badge}<div class="icon">${e.icon}</div><div class="name">${e.name}</div>`
         + `<div class="good">✔ ${effectText(e.stat, e.value)}</div>`
-        + `<div class="price">${o.sold ? '已購買' : `💰 ${price}`}</div>`;
-      c.addEventListener('click', () => this.onChoose?.(i));
+        + `<div class="price">${o.sold ? '已購買' : `${price} KPI${g.wallet < price ? ' · 不足' : ''}`}</div>`;
+      c.setAttribute('role', 'button');
+      c.tabIndex = o.sold || g.wallet < price ? -1 : 0;
+      c.setAttribute('aria-disabled', String(o.sold || g.wallet < price));
+      c.addEventListener('keydown', e => {
+        if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); e.stopPropagation(); c.click(); }
+      });
+      c.addEventListener('click', () => { if (!o.sold && g.wallet >= price) this.onChoose?.(i); });
       this.cardsEl.appendChild(c);
     });
     const bar = document.createElement('div');
@@ -1497,6 +1531,9 @@ export class View3D {
       + `<button class="leave">${g.friday ? '🎰 升級拉霸' : '🏠 下班回家'}<small>空白鍵</small></button>`;
     bar.querySelector('.reroll').addEventListener('click', () => this.onReroll?.());
     bar.querySelector('.leave').addEventListener('click', () => this.onSpace?.());
+    bar.addEventListener('keydown', e => {
+      if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation();
+    });
     this.cardsEl.appendChild(bar);
     this.overlay.appendChild(this.cardsEl);
   }
@@ -1508,13 +1545,20 @@ export class View3D {
       '撐過一整週了！轉出三個升級，挑一個永久帶走（每個都有好處，也有代價）',
       '🎰 轉動中…（按 空白鍵 直接停）',
     ], 120);
+    this.overlay.classList.add('comic-reward');
     this.rewardDone = false;
     const ids = Object.keys(UPGRADES);
     this.rewardCards = g.upgradeOffer.map((id, i) => {
       const c = document.createElement('div');
       c.className = 'card spin';
       c.innerHTML = `<div class="key">${i + 1}</div><div class="icon">${UPGRADES[ids[i]].icon}</div><div class="name"></div>`
-        + '<div class="good"></div><div class="bad"></div>';
+        + '<div class="good"></div><div class="bad"></div><div class="choose-upgrade">轉動中…</div>';
+      c.setAttribute('role', 'button');
+      c.setAttribute('aria-disabled', 'true');
+      c.tabIndex = 0;
+      c.addEventListener('keydown', e => {
+        if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); e.stopPropagation(); c.click(); }
+      });
       c.addEventListener('click', () => this.onChoose?.(i));
       this.cardsEl.appendChild(c);
       return c;
@@ -1553,6 +1597,10 @@ export class View3D {
     this.clearSlotTimers();
     this.rewardCards.forEach((_, i) => this.stopRewardReel(i));
     this.rewardDone = true;
+    this.rewardCards.forEach(c => {
+      c.setAttribute('aria-disabled', 'false');
+      c.querySelector('.choose-upgrade').textContent = '選擇此升級';
+    });
     const lines = this.overBody.textContent.split(String.fromCharCode(10));
     if (g.offerJackpot) {
       this.rewardCards.forEach((c) => c.classList.add('jackpot'));
@@ -1658,6 +1706,13 @@ export class View3D {
           this.hitstop = 0.08;
           this.floatAt(this.pHead(P, 1.4), `+${e.kpi} KPI${e.mult > 1 ? ` (×${e.mult})` : ''}  壓力↓`, 0x9ccc65);
           if (e.combo >= 2) this.comboPop = 0.25;
+          if (e.same) this.floatAt(this.pHead(P, 2.0), '同類 連擊沒增加，換一種！', 0xb0bec5);
+          else if (e.combo >= 2) this.floatAt(this.pHead(P, 2.0), `換種類 COMBO ${e.combo}`, 0xffee58);
+          break;
+        case 'overflow':
+          sfx.tooMuch();
+          this.shake = Math.max(this.shake, 0.3);
+          this.floatAt(this.pHead(this.boss, 1.4), `桌上放不下！${e.phone ? '電話' : `${e.count} 份`}被退回 壓力↑`, 0xff5252);
           break;
         case 'stepDone':
           sfx.step();
@@ -1838,19 +1893,17 @@ export class View3D {
   // ---------- 工作單 ----------
   makeTicket(task) {
     const def = TASK_TYPES[task.type];
-    const u = URGENCY[task.urgency];
     const e = document.createElement('div');
     e.className = `ticket u${task.urgency}`;
-    e.style.borderColor = hex(u.color);
     const steps = def.steps.map((s, i) => {
-      const icon = s === 'cabinet' ? STATIONS[s].icon
-        : `<img alt="${STATIONS[s].name}" src="assets/ui/lowpoly/icon-${s === 'pc' ? 'computer' : s}.svg">`;
-      return `<span class="st">${icon}</span>${i < def.steps.length - 1 ? '<span class="ar">›</span>' : ''}`;
+      return `<span class="st"><img alt="${STATIONS[s].name}" src="${workIcon(s)}"></span>${i < def.steps.length - 1 ? '<span class="ar">›</span>' : ''}`;
     }).join('');
-    e.innerHTML = `<div class="t-title">${def.icon} ${def.name}</div>`
-      + (task.urgency ? `<div class="t-tag" style="background:${hex(u.color)}">${u.icon}${u.name}</div>` : '')
+    e.innerHTML = `<span class="t-main"><img src="${workIcon(def.steps[task.step])}" alt=""></span>`
+      + `<div class="t-title">${def.name}</div><div class="t-place"></div>`
+      + (task.urgency ? '<span class="t-tag"><img src="assets/ui/lowpoly/icon-urgent.svg" alt="">急</span>' : '')
       + `<div class="t-steps">${steps}</div><span class="t-countdown"></span>`
-      + '<div class="t-pause">⏸</div><div class="t-mess"></div><div class="t-prog"></div><div class="t-time"><i></i></div>';
+      + '<div class="t-pause">⏸</div><div class="t-mess"></div><div class="t-prog"></div><div class="t-time"><i></i></div>'
+      + '<span class="t-stack"></span><span class="t-chip"></span>';
     let delivery;
     if (task.type === 'reviseAgain') {
       delivery = document.createElement('small');
@@ -1859,7 +1912,7 @@ export class View3D {
     }
     e.style.opacity = 0;
     this.ticketsEl.appendChild(e);
-    return { e, delivery, x: 0, y: 0, alpha: 0, steps: [...e.querySelectorAll('.st')], pause: e.querySelector('.t-pause'), mess: e.querySelector('.t-mess'), stepsEl: e.querySelector('.t-steps'), prog: e.querySelector('.t-prog'), time: e.querySelector('.t-time i') };
+    return { e, delivery, stack: e.querySelector('.t-stack'), chip: e.querySelector('.t-chip'), x: 0, y: 0, alpha: 0, main: e.querySelector('.t-main img'), place: e.querySelector('.t-place'), steps: [...e.querySelectorAll('.st')], pause: e.querySelector('.t-pause'), mess: e.querySelector('.t-mess'), stepsEl: e.querySelector('.t-steps'), prog: e.querySelector('.t-prog'), time: e.querySelector('.t-time i') };
   }
 
   syncTickets(dt) {
@@ -1874,12 +1927,43 @@ export class View3D {
     }
     const focus = g.focusTask();
     const ordered = [...g.tasks].sort((a, b) => (b.mess ? 1 : 0) - (a.mess ? 1 : 0) || b.urgency - a.urgency || a.timeLeft - b.timeLeft);
+    const mostUrgent = ordered.find((t) => !t.mess && t.urgency > 0);
     const blink = Math.floor(performance.now() / 200) % 2;
+    // 同種類 + 同一站的工作疊成一落（像牌下有牌）：最上面是焦點 / 最急的，其他往右下偏移
+    const groups = new Map();
+    for (const t of ordered) {
+      const key = t.mess ? `mess${t.id}` : `${t.type}:${t.step}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(t);
+    }
+    const layout = new Map(); // task id -> { slotX, layer, size }
+    const step = innerHeight <= 500 ? 274 : 244;
+    let slotX = 0;
+    for (const list of groups.values()) {
+      const fi = focus ? list.findIndex((t) => t.id === focus.id) : -1;
+      if (fi > 0) list.unshift(list.splice(fi, 1)[0]);
+      list.forEach((t, k) => layout.set(t.id, { slotX, layer: k, size: list.length }));
+      slotX += step + Math.min(list.length - 1, 3) * 10;
+    }
     ordered.forEach((t, i) => {
       let c = this.tickets.get(t.id);
       if (!c) { c = this.makeTicket(t); this.tickets.set(t.id, c); }
       c.alpha = Math.min(1, c.alpha + dt * 5);
-      const tx = i * 244, ty = 0;
+      const L = layout.get(t.id);
+      const lay = Math.min(L.layer, 3);
+      const tx = L.slotX + lay * 10, ty = lay * 8;
+      c.e.style.zIndex = 100 - L.layer;
+      // 最上面那張才顯示：疊了幾份、這份完成後連擊會不會增加
+      const top = L.layer === 0;
+      c.stack.style.display = top && L.size > 1 ? 'block' : 'none';
+      if (top && L.size > 1) c.stack.textContent = `×${L.size}`;
+      const showCombo = top && !t.mess && g.lastType != null;
+      c.chip.style.display = showCombo ? 'block' : 'none';
+      if (showCombo) {
+        const same = g.lastType === t.type;
+        c.chip.className = `t-chip ${same ? 'same' : 'swap'}`;
+        c.chip.textContent = same ? '同類 連擊不加' : '換種類 連擊+1';
+      }
       c.x += (tx - c.x) * Math.min(1, dt * 12);
       c.y += (ty - c.y) * Math.min(1, dt * 12);
       c.e.style.opacity = c.alpha;
@@ -1893,6 +1977,12 @@ export class View3D {
         c.steps[0].classList.toggle('delivery-done', delivering);
       }
       const ratio = Math.max(0, t.timeLeft / t.deadline);
+      const station = def.steps[t.step];
+      const iconSrc = t.mess ? 'assets/ui/lowpoly/icon-mess.svg' : workIcon(station);
+      if (c.main.getAttribute('src') !== iconSrc) c.main.src = iconSrc;
+      c.place.textContent = t.mess ? '找同事甩鍋' : `去${STATIONS[station].name}`;
+      c.e.classList.toggle('urgent-shake', mostUrgent?.id === t.id);
+      c.e.classList.toggle('urgent-fast', ratio < 0.25);
       c.e.querySelector('.t-countdown').textContent = `${Math.ceil(Math.max(0, t.mess ? t.messLeft : t.timeLeft))}s`;
       c.time.style.width = `${Math.min(1, ratio) * 100}%`;
       c.time.style.background = hex(ratio > 0.5 ? 0x66bb6a : ratio > 0.25 ? 0xffca28 : 0xef5350);
@@ -2078,8 +2168,8 @@ export class View3D {
 
     // 老闆
     const B = this.boss;
-    B.root.visible = b.state !== 'inside';
-    this.animChar(B, b.x, b.y, dt, { moving: b.state === 'out' || b.state === 'back', face: b.state === 'drop' ? 0 : null, heavy: true });
+    B.root.visible = true;
+    this.animChar(B, b.x, b.y, dt, { moving: b.state === 'out' || b.state === 'back' || !!b.moving, face: b.state === 'drop' ? 0 : null, heavy: true });
     updateBossPose(B, b, p, dt);
     // 你手上工作爆量、或任務清空要加碼時：臉紅、頭頂冒蒸氣
     this.faceFor(B, dt, g.tooMuch || g.refillPending ? 'angry' : 'stern');
@@ -2131,6 +2221,7 @@ export class View3D {
       const nameText = c.remote ? `${c.remote.bot ? '🤖' : '🎮'} ${c.remote.name}${c.remote.out ? ' 💀出局' : ''}` : lab.dataset.base;
       if (lab.firstChild.textContent !== nameText) lab.firstChild.textContent = nameText;
       lab.classList.toggle('remote', !!c.remote);
+      lab.classList.toggle('near-player', !!isNear);
       lab.classList.toggle('lmid', !!rst && load >= 3 && load < TUNE.tooMuchAt);
       lab.classList.toggle('lhot', !!rst && load >= TUNE.tooMuchAt);
       gr.textContent = c.remote ? this.remoteStatus(c.remote) : this.coworkerStatus(c);
@@ -2157,6 +2248,9 @@ export class View3D {
     // 工作站
     const here = g.here();
     const pulse = 0.5 + 0.5 * Math.sin(now * 4);
+    const pending = g.tasks.filter((t) => !t.mess);
+    const target = g.focusTask() ?? [...pending].sort((a, b) => b.urgency - a.urgency || a.timeLeft - b.timeLeft)[0];
+    const mostUrgent = [...pending].filter((t) => t.urgency > 0).sort((a, b) => b.urgency - a.urgency || a.timeLeft - b.timeLeft)[0];
     for (const [id, s] of Object.entries(STATIONS)) {
       const v = this.stationViews[id];
       const cnt = g.pendingAt(id);
@@ -2165,6 +2259,13 @@ export class View3D {
       v.ring.material.opacity = active ? 1 : 0.7;
       v.ring.scale.setScalar(active ? 1.04 : 1);
       const lab = this.labels[id];
+      lab.classList.toggle('near-player', active);
+      const stationTasks = pending.filter((t) => TASK_TYPES[t.type].steps[t.step] === id);
+      lab.classList.toggle('has-work', stationTasks.length > 0);
+      lab.classList.toggle('target', !!target && TASK_TYPES[target.type].steps[target.step] === id);
+      lab.classList.toggle('urgent', stationTasks.some((t) => t.urgency > 0));
+      lab.classList.toggle('urgent-shake', !!mostUrgent && TASK_TYPES[mostUrgent.type].steps[mostUrgent.step] === id);
+      lab.classList.toggle('urgent-fast', !!mostUrgent && mostUrgent.timeLeft / mostUrgent.deadline < 0.25);
       lab.lastElementChild.textContent = cnt > 0 ? `×${cnt}` : '';
       this.place(lab, this.gp(s.x, s.y + s.r * 0.75), -50, 0);
     }
@@ -2176,8 +2277,10 @@ export class View3D {
       wantTarget = new THREE.Vector3(pp.x, 0.8, pp.z);
       wantPos = new THREE.Vector3(pp.x, 12, pp.z + 10);
     } else {
-      wantTarget = new THREE.Vector3(pp.x * 0.22, 0, 0.6 + pp.z * 0.15);
-      wantPos = new THREE.Vector3(pp.x * 0.22, 26, 19 + pp.z * 0.15);
+      // 往上（老闆辦公室方向）時鏡頭多追一些，避免老闆被前排海量工作擋住
+      const zf = pp.z < 0 ? 0.45 : 0.15;
+      wantTarget = new THREE.Vector3(pp.x * 0.22, 0, 0.6 + pp.z * zf);
+      wantPos = new THREE.Vector3(pp.x * 0.22, 26, 19 + pp.z * zf);
     }
     const k = Math.min(1, dt * 4);
     this.camPos.lerp(wantPos, k);
@@ -2239,9 +2342,14 @@ export class View3D {
     this.qHint.style.display = showQ ? 'block' : 'none';
     if (showQ) this.place(this.qHint, head, -50, -100, m ? -62 : -22);
 
+    // 老闆頭上的符號：要出來交代工作前 ❗📄 跳動；出門途中 📄
     const warn = b.state === 'inside' && b.warned;
-    this.doorWarn.style.display = warn ? 'block' : 'none';
-    if (warn) this.place(this.doorWarn, this.gp(985 + Math.sin(now * 60) * 3, 262, 3.2 + Math.sin(now * 8) * 0.15));
+    const coming = warn || b.state === 'out';
+    this.doorWarn.style.display = coming ? 'block' : 'none';
+    if (coming) {
+      this.doorWarn.textContent = warn ? '❗📄' : '📄';
+      this.place(this.doorWarn, this.pHead(this.boss, 0.5 + Math.abs(Math.sin(now * 8)) * 0.25));
+    }
 
     const showPass = !!near && g.started && !g.over;
     this.passHint.style.display = showPass ? 'block' : 'none';
@@ -2326,9 +2434,15 @@ export class View3D {
     if (this.net) this.updateNetPanel();
 
     // 連擊
-    const showCombo = g.combo >= 2;
+    const showCombo = g.combo >= 1 && g.lastType != null;
     this.comboEl.style.display = showCombo ? 'block' : 'none';
     if (showCombo) {
+      if (!this.comboHint) {
+        this.comboHint = document.createElement('div');
+        this.comboHint.id = 'comboHint';
+        this.comboEl.appendChild(this.comboHint);
+      }
+      this.comboHint.textContent = `上一份：${TASK_TYPES[g.lastType].name}　→ 換別種才 +1 連擊`;
       const mult = g.comboMult;
       this.comboText.textContent = `${g.combo} COMBO`;
       this.comboText.style.color = hex(mult >= 3 ? 0xff5252 : mult >= 2 ? 0xffa726 : mult > 1 ? 0xffeb3b : 0xffffff);

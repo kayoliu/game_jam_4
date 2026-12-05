@@ -21,7 +21,9 @@ export const TUNE = {
   // 壓力上升：手上任務越多漲越快
   stressFrom: 2,            // 手上超過這麼多份才開始漲
   stressPerTask: 0.35,      // 每多一份，每秒漲多少
-  tooMuchAt: 6,             // 任務 ≥ 這個數量 = TOO MUCH
+  taskCap: 10,              // 工作序列上限：老闆 / 客戶電話塞不進來的份數會變成壓力
+  stressOverflow: 6,        // 每份塞不進來的工作加多少壓力
+  tooMuchAt: 6,           // 任務 ≥ 這個數量 = TOO MUCH
   stressTooMuch: 1.0,       // TOO MUCH 時每秒再多漲
   stressMiss: 1.5,          // 計時條按歪
   stressFail: 10,           // 爛攤子沒處理掉
@@ -180,6 +182,9 @@ const FOOT_W = 24, FOOT_H = 12;
 
 export const BOSS_DOOR = { x: 985, y: 290 };
 const BOSS_DROP = { x: 470, y: 312 };
+const BOSS_IN = { x: 985, y: 232 };   // 門內側
+// 老闆辦公室裡閒晃的停留點（避開辦公桌 1090–1250 × 120–180 與左側櫃子）
+const BOSS_SPOTS = [{ x: 1000, y: 215 }, { x: 1075, y: 225 }, { x: 1150, y: 212 }, { x: 1240, y: 225 }, { x: 1285, y: 190 }, { x: 1060, y: 160 }, { x: 975, y: 170 }];
 
 const LINES_NORMAL = ['這個今天要！', '順便幫我弄一下', '客戶在催了', '很簡單吧？', '下班前給我'];
 const LINES_REFILL = ['這麼快？那再多做點', '既然你有空…', '這些也交給你', '年輕人要多磨練', '我就知道你可以'];
@@ -283,6 +288,7 @@ export class Game {
     this.coffeeProgress = 0;
     this.coffeeCd = 0;
     this.combo = 0;
+    this.lastType = null;     // 上一份完成的任務種類（連擊要換種類才加）
     this.maxCombo = 0;
     this.stressClock = 0;
     this.lastDrain = 0;
@@ -294,7 +300,7 @@ export class Game {
     this.refillPending = false;
     this.refills = 0;
     this.phoneTimer = TUNE.phoneFirst;
-    this.boss = { state: 'inside', x: BOSS_DOOR.x, y: BOSS_DOOR.y, timer: TUNE.bossFirst, wait: 0, warned: false, caughtThisTrip: false, facing: -1 };
+    this.boss = { state: 'inside', x: 1150, y: 212, goal: null, pause: 1, moving: false, timer: TUNE.bossFirst, wait: 0, warned: false, caughtThisTrip: false, facing: -1 };
     // pile = 同事自己手上的工作（被你甩過去的），會慢慢消化；out = 崩潰中，暫時不收工作
     this.coworkers = COWORKERS.map((c) => {
       const tr = TRAITS[c.trait];
@@ -645,7 +651,10 @@ export class Game {
     this.removeTask(t);
     this.doneCount++;
     const prevMult = this.comboMult;
-    this.combo++;
+    // 連擊只在「換種類」時 +1；連續做同一種不加、但也不會斷
+    const same = this.lastType === t.type;
+    if (!same) this.combo++;
+    this.lastType = t.type;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     const mult = this.comboMult;
     if (mult > prevMult) this.emit('comboTier', { mult, combo: this.combo });
@@ -653,7 +662,7 @@ export class Game {
     const kpi = Math.round((TUNE.kpiDone[t.type] + kpiBonus) * u.kpi * mult * this.mod.kpi);
     this.addKpi(kpi);
     this.stress -= TUNE.stressDone[t.type] * u.stress * mult * this.mod.relief;
-    this.emit('taskDone', { task: t, kpi, combo: this.combo, mult });
+    this.emit('taskDone', { task: t, kpi, combo: this.combo, mult, same });
   }
 
   addKpi(v) {
@@ -852,6 +861,7 @@ export class Game {
   breakCombo(reason) {
     if (this.combo >= 2) this.emit('comboBreak', { combo: this.combo, reason });
     this.combo = 0;
+    this.lastType = null;
   }
 
   // ---------- 主迴圈 ----------
@@ -1044,24 +1054,44 @@ export class Game {
 
     if (b.state === 'inside') {
       b.timer -= dt;
-      if (b.timer <= (this.mod.warn ?? TUNE.bossWarn) && !b.warned) {
+      const warnAt = this.mod.warn ?? TUNE.bossWarn;
+      // 預告前：在辦公室裡閒晃；預告開始 → 走到門後準備出來
+      const toDoor = b.timer <= warnAt + Math.hypot(BOSS_IN.x - b.x, BOSS_IN.y - b.y) / 170;
+      b.moving = false;
+      if (toDoor) {
+        b.moving = !walk(BOSS_IN, 170);
+        b.facing = 1;
+      } else {
+        if (b.pause > 0) b.pause -= dt;
+        else if (!b.goal) b.goal = pick(BOSS_SPOTS.filter((s) => Math.hypot(s.x - b.x, s.y - b.y) > 30));
+        else if (walk(b.goal, 60)) { b.goal = null; b.pause = 1 + Math.random() * 2.5; }
+        else b.moving = true;
+      }
+      if (b.timer <= warnAt && !b.warned) {
         b.warned = true;
         this.emit('bossWarn');
         this.tip('boss');
       }
-      if (b.timer <= 0) {
+      if (b.timer <= 0 && toDoor && Math.hypot(BOSS_IN.x - b.x, BOSS_IN.y - b.y) < 4) {
         b.state = 'out';
+        b.goal = null;
         b.caughtThisTrip = false;
         this.emit('bossOut');
       }
     } else if (b.state === 'out') {
-      if (walk(BOSS_DROP, 260)) {
+      if (b.y < BOSS_DOOR.y - 2) { walk(BOSS_DOOR, 280); }
+      else if (walk(BOSS_DROP, 260)) {
         this.wave++;
         const refill = this.refillPending;
-        const n = this.diff.wave + (refill ? TUNE.refillExtra : 0);
+        const want = this.diff.wave + (refill ? TUNE.refillExtra : 0);
+        const n = Math.max(0, Math.min(want, TUNE.taskCap - this.tasks.length));
         if (refill) { this.refillPending = false; this.refills++; }
         const pool = this.availableTasks.filter((type) => type !== 'client');
         for (let i = 0; i < n; i++) this.addTask(pick(pool), { wave: this.wave });
+        if (want > n) {
+          this.addStress((want - n) * TUNE.stressOverflow);
+          this.emit('overflow', { count: want - n });
+        }
         const lines = refill ? LINES_REFILL : this.tooMuch ? LINES_TOO_MUCH : LINES_NORMAL;
         this.emit('bossSay', { text: pick(lines), count: n, wave: this.wave, refill });
         b.state = 'drop';
@@ -1071,8 +1101,12 @@ export class Game {
       b.wait -= dt;
       if (b.wait <= 0) b.state = 'back';
     } else if (b.state === 'back') {
-      if (walk(BOSS_DOOR, 280)) {
+      if (!b.atDoor) { if (walk(BOSS_DOOR, 280)) b.atDoor = true; }
+      else if (walk(BOSS_IN, 200)) {
+        b.atDoor = false;
         b.state = 'inside';
+        b.goal = null;
+        b.pause = 1;
         b.warned = false;
         b.timer = this.diff.interval * (0.9 + Math.random() * 0.2);
       }
@@ -1082,6 +1116,12 @@ export class Game {
   updatePhone(dt) {
     this.phoneTimer -= dt;
     if (this.phoneTimer <= 0) {
+      if (this.tasks.length >= TUNE.taskCap) {
+        this.addStress(TUNE.stressOverflow);
+        this.emit('overflow', { count: 1, phone: true });
+        this.phoneTimer = this.diff.phone * (0.8 + Math.random() * 0.4);
+        return;
+      }
       this.addTask('client');
       this.emit('phoneRing');
       this.tip('phone');

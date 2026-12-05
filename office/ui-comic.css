@@ -1,0 +1,77 @@
+/* TOO MUCH / American cartoon v1. Shared tokens: design/UI風格指南.md. */
+:root { --comic-ink:#28171c; --comic-cream:#fff0cf; --comic-gold:#ffc52f; --comic-red:#ff6054; --comic-mint:#55e6a2; --comic-cyan:#35d9ea; --comic-panel:rgba(39,25,30,.78); }
+#queueRail { background:linear-gradient(#20151cf2, #20151c99 85px, transparent 215px),linear-gradient(0deg,#20151cf0,transparent 120px); }
+#hud { height:76px; padding:10px 22px; gap:24px; color:var(--comic-cream); border-bottom:2px solid #ffdfab55; text-shadow:0 2px 0 var(--comic-ink); }
+#clock { width:182px; box-sizing:border-box; padding:10px 12px; border-radius:23px; background:linear-gradient(#62302f,#291d24); border:2px solid var(--comic-red); box-shadow:inset 0 2px #ffc0a8,0 4px 0 var(--comic-ink); font-size:24px; text-align:center; }
+#hud .hm { width:234px; height:50px; padding-left:42px; box-sizing:border-box; font-size:19px; color:var(--comic-cream); }
+#hud .hm::before { content:''; position:absolute; left:0; top:7px; width:34px; height:34px; background:center/contain no-repeat; }
+#hud .hm:has(#m-stamina)::before { background-image:url(assets/ui/comic/icon-stamina.svg); }
+#hud .hm:has(#m-stress)::before { background-image:url(assets/ui/comic/icon-stress.svg); }
+#hud .hm .num { margin-left:auto; color:var(--comic-cream); font-size:17px; order:1; }
+#hud .hm .bar { width:100%; height:16px; order:2; }
+#hud .bar { border:2px solid #f6dcac!important; background:#241a20; box-shadow:0 2px 0 #100e13,inset 0 2px 3px #0008; border-radius:12px; }
+#hud .bar .fill { border-radius:9px; box-shadow:inset 0 2px 0 #ffffff80; }
+#m-stamina .fill { background:url(assets/ui/comic/fill-stamina.svg) center/100% 100%!important; }
+#m-stress .fill { background:url(assets/ui/comic/fill-stress.svg) center/100% 100%!important; }
+#m-kpi .fill { background:url(assets/ui/comic/fill-performance.svg) center/100% 100%!important; }
+#loadBox .fill { background:url(assets/ui/comic/fill-load.svg) center/100% 100%; }
+#kpiBox { min-width:230px; gap:12px; }
+#rankName { font-size:18px; color:var(--comic-cream); }
+#kpiText { color:var(--comic-cream)!important; }
+#loadBox { width:150px; color:var(--comic-cream); }
+#loadBox small { color:var(--comic-gold); }
+#loadBox.danger { color:var(--comic-red); }
+#queueHeading { top:82px; color:var(--comic-cream); font-size:13px; }
+#tickets { top:105px; height:108px; }
+.ticket,.ticket.u1,.ticket.u2 { height:90px; width:234px; box-sizing:border-box; border:0!important; border-radius:16px; background:transparent url(assets/ui/comic/task-normal.svg) center/100% 100% no-repeat; color:var(--comic-cream); text-shadow:0 2px 0 var(--comic-ink); box-shadow:none; }
+.ticket.focus { background-image:url(assets/ui/comic/task-selected.svg); box-shadow:none; }
+.ticket.u1,.ticket.u2,.ticket.mess,.ticket.mess.blink,.ticket.blink { background-color:transparent; background-image:url(assets/ui/comic/task-warning.svg); }
+.ticket .t-main,.ticket.focus .t-main { top:13px; left:10px; width:43px; height:43px; background:transparent; box-shadow:none; }
+.ticket .t-main img { width:43px; height:43px; filter:drop-shadow(0 2px 0 #20141a); }
+.ticket .t-title { left:60px; top:9px; font-size:17px; right:35px; }
+.ticket .t-place { left:60px; top:33px; font-size:12px; color:#e2cab3; }
+.ticket .t-steps { left:60px; top:53px; }
+.ticket .t-countdown { top:50px; right:12px; font-size:22px; color:var(--comic-cream); }
+.ticket.focus .t-countdown { color:var(--comic-gold); }
+.ticket .t-pause { top:51px; right:66px; }
+.ticket .t-prog { top:76px; left:12px; max-width:208px; background:var(--comic-gold); }
+.ticket .t-time { top:81px; left:12px; right:12px; }
+.ticket .t-mess { left:60px; top:52px; max-width:156px; font-size:12px; }
+#gameActions { bottom:20px; gap:14px; }
+#gameActions button,.daily-start { border:0; color:var(--comic-ink); border-radius:16px; background:transparent url(assets/ui/comic/button-cream.svg) center/100% 100% no-repeat; min-height:58px; padding:13px 20px 17px; text-shadow:0 1px #fff8; font-size:20px; filter:drop-shadow(0 3px 0 #160f17); }
+#gameActions button:first-child,.daily-start { background-image:url(assets/ui/comic/button-gold.svg); }
+#gameActions button:last-child { background-image:url(assets/ui/comic/button-dark.svg); color:var(--comic-cream); text-shadow:0 2px #20141a; }
+#gameActions img { width:27px; height:27px; filter:none; }
+#gameActions button:hover,.daily-start:hover { background-color:transparent; filter:brightness(1.12) drop-shadow(0 3px 0 #160f17); }
+#gameActions button:active,#gameActions button.held,.daily-start:active { background-color:transparent; transform:translateY(3px); filter:brightness(.95); }
+#gameActions button:disabled { background-color:transparent; opacity:.45; filter:grayscale(.6); }
+#gameActions button:focus-visible,.daily-start:focus-visible { outline:3px solid var(--comic-gold); outline-offset:4px; }
+#buffs { bottom:22px; max-width:calc(100% - 650px); gap:5px; font-size:13px; }
+#buff { border:1px solid #f6dcac; border-radius:20px; background:var(--comic-panel); padding:4px 12px; color:var(--comic-cream)!important; }
+#drain { width:100%; color:#dfcbb9!important; }
+/* Quiet playfield. Names are contextual; remote identities and tutorial previews remain available. */
+#stage.playing-layout .slabel { padding:2px; border-color:transparent; background:transparent; box-shadow:none; }
+#stage.playing-layout .slabel .station-name { display:none; }
+#stage.playing-layout .slabel.near-player .station-name { display:block; font-size:15px; }
+#stage.playing-layout .slabel.near-player { background:var(--comic-panel); border-color:var(--comic-cream); padding-right:8px; }
+#stage.playing-layout .slabel:not(.near-player):not(.has-work):not(.target) { opacity:.55; }
+#stage.playing-layout .slabel b { color:var(--comic-gold); font-size:16px; }
+#stage.playing-layout .cwname:not(.near-player):not(.remote) { visibility:hidden; }
+.slabel .station-icon,.slabel .station-icon > img:first-child { width:40px; height:40px; }
+.slabel .station-target { left:8px; }
+#overlay.daily-slot #overTitle { color:var(--comic-cream); text-shadow:0 3px 0 #7d2924,0 5px 0 var(--comic-ink); }
+#overlay.daily-slot .slot { border:3px solid var(--comic-gold); background:var(--comic-panel); box-shadow:0 5px 0 var(--comic-ink),inset 0 2px #fff0cf80; }
+.daily-effect { background:var(--comic-panel); border:2px solid #ebc99d; box-shadow:0 4px 0 var(--comic-ink); color:var(--comic-cream); }
+.daily-effect strong { color:var(--comic-gold); }
+.daily-start { font-family:inherit; font-weight:900; min-width:340px; font-size:24px; }
+html.touch body #touch .btn { border:2px solid var(--comic-cream); background:var(--comic-panel); box-shadow:0 3px 0 var(--comic-ink); color:var(--comic-cream); }
+html.touch body #touch .btn.on { background:#805a1e; border-color:var(--comic-gold); }
+
+/* 工作序列：同類疊牌（往右下偏移）、疊數徽章、連擊提示 */
+#tickets { height:136px; top:91px; }
+#tickets .ticket { margin-top:14px; }
+.ticket .t-stack { display:none; position:absolute; right:-6px; top:-12px; min-width:30px; padding:1px 7px; border-radius:12px; background:var(--comic-gold,#ffd54f); color:#20141a; font-size:15px; font-weight:bold; text-align:center; text-shadow:none; box-shadow:0 2px 0 #20141a; z-index:3; }
+.ticket .t-chip { display:none; position:absolute; left:10px; top:-13px; padding:1px 8px; border-radius:10px; font-size:12px; font-weight:bold; text-shadow:none; box-shadow:0 2px 0 #20141a; z-index:3; white-space:nowrap; }
+.ticket .t-chip.swap { background:#9ccc65; color:#17240c; }
+.ticket .t-chip.same { background:#90a4ae; color:#1c262b; }
+#comboHint { font-size:14px; color:var(--comic-cream,#fff); paint-order:stroke fill; -webkit-text-stroke:4px #111; margin-top:4px; }
