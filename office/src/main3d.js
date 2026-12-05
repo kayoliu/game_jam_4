@@ -127,8 +127,11 @@ if (net) {
 }
 
 const keys = new Set();
-let workPressed = false;
-const WORK_KEYS = ['Space', 'KeyE', 'KeyJ'];
+let workPressCount = 0;
+let workReleased = false;
+let touchWorkHeld = false;
+const WORK_KEYS = ['Enter', 'NumpadEnter', 'Space', 'KeyE', 'KeyJ'];
+const keyboardWorkHeld = () => WORK_KEYS.some((k) => keys.has(k));
 
 // 非上班畫面的空白鍵：地圖 → 拉霸（轉動中再按 = 直接停）→ 上班；商店 → 下班回家；
 // 週五升級拉霸轉動中 → 直接停；輸了 → 重來
@@ -162,13 +165,15 @@ view.onReroll = () => { unlockAudio(); game.reroll(); };
 
 window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('.lil-gui')) return; // 在調參面板裡打字，不要動到遊戲
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'F1', 'F3', 'F4'].includes(e.code)) e.preventDefault();
+  if ((game.mode === 'play' && WORK_KEYS.includes(e.code))
+      || ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'F1', 'F3', 'F4'].includes(e.code)) e.preventDefault();
   unlockAudio();
   if (e.repeat) return;
   if (menu.isOpen) { // 開頭視窗：只有房間裡的 B / N 加減 AI
     if (menu.screen === 'room' && (e.code === 'KeyB' || e.code === 'KeyN')) net.send(e.code === 'KeyB' ? 'addBot' : 'removeBot');
     return;
   }
+  const workWasHeld = keyboardWorkHeld() || touchWorkHeld || skin.held;
   keys.add(e.code);
   if (e.code === 'KeyC') view.toggleCamera();
   if (e.code === 'KeyP') view.togglePixel();
@@ -188,13 +193,22 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'F2') view.debug = !view.debug;
   if (e.code === 'KeyQ' || e.code === 'Tab') game.cycleFocus();
-  if (WORK_KEYS.includes(e.code)) workPressed = true;
+  if (WORK_KEYS.includes(e.code) && !workWasHeld) workPressCount++;
 });
-window.addEventListener('keyup', (e) => keys.delete(e.code));
-window.addEventListener('blur', () => keys.clear());
+window.addEventListener('keyup', (e) => {
+  if (keys.delete(e.code) && WORK_KEYS.includes(e.code) && !keyboardWorkHeld() && !touchWorkHeld && !skin.held) {
+    workReleased = true;
+  }
+});
+window.addEventListener('blur', () => {
+  keys.clear();
+  workPressCount = 0;
+  workReleased = false;
+});
 
 // 手機觸控（kayo）：左半邊虛擬搖桿，右下按鈕；非上班畫面點一下 = 空白鍵（商店 / 升級要點卡片）
-const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換一份' }, { key: 'cam', label: '鏡頭' }];
+// 順序 = 位置：工作（大）、換一份（左）、跑（工作正上方，大拇指往上就按得到）、鏡頭
+const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換一份' }, { key: 'run', label: '🏃跑' }, { key: 'cam', label: '鏡頭' }];
 const touch = createTouchControls({
   buttons: crewPreview ? BUTTONS.filter(b => b.key === 'cam') : BUTTONS,
   isPlaying: () => game.mode === 'play',
@@ -203,9 +217,13 @@ const touch = createTouchControls({
 });
 function readTouch() {
   const tc = touch.poll();
+  touchWorkHeld = tc.held.has('work');
   if (tc.pressed.size) unlockAudio();
   if (game.mode === 'play') {
-    if (tc.pressed.has('work')) workPressed = true;
+    if (!keyboardWorkHeld() && !skin.held) {
+      workPressCount += tc.pressCount.get('work') ?? 0;
+      workReleased ||= tc.released.has('work') && !touchWorkHeld;
+    }
     if (tc.pressed.has('cycle')) game.cycleFocus();
   }
   if (tc.pressed.has('cam')) view.toggleCamera();
@@ -213,7 +231,11 @@ function readTouch() {
 }
 
 const skin = createGameSkin(game, view, document.getElementById('stage'), {
-  work: () => { unlockAudio(); workPressed = true; },
+  work: () => {
+    unlockAudio();
+    if (!keyboardWorkHeld() && !touchWorkHeld) workPressCount++;
+  },
+  releaseWork: () => { if (!keyboardWorkHeld() && !touchWorkHeld) workReleased = true; },
   cycle: () => game.cycleFocus(),
   camera: () => view.toggleCamera(),
 });
@@ -225,14 +247,16 @@ function frame(now) {
   const clamp1 = (v) => Math.max(-1, Math.min(1, v));
   const dx = clamp1((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + tc.dx);
   const dy = clamp1((keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + tc.dy);
-  const work = WORK_KEYS.some((k) => keys.has(k)) || tc.held.has('work') || skin.held;
+  const work = keyboardWorkHeld() || tc.held.has('work') || skin.held;
   if (view.hitstop > 0) view.hitstop -= dt;
   else {
-    // 跑步：按住 Shift；手機把搖桿推到底
-    const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(tc.dx, tc.dy) >= 0.95;
-    game.update(dt, { dx, dy, work: !crewPreview && work, workPressed, run, exploreOnly: crewPreview });
+    // 跑步：按住 Shift；手機按住右邊的「跑」按鈕（搖桿推到底不再自動跑，免得不小心耗體力）
+    const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || tc.held.has('run');
+    game.update(dt, { dx, dy, work: !crewPreview && work, workPressed: workPressCount > 0,
+      workPressCount, workReleased, run, exploreOnly: crewPreview });
     if (crewPreview) updateCrewPatrol(dt);
-    workPressed = false;
+    workPressCount = 0;
+    workReleased = false;
   }
   const events = game.drainEvents();
   if (net) {

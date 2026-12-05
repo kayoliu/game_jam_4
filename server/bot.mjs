@@ -1,23 +1,27 @@
-// AI 玩家（簡單）：在伺服器上跑一份自己的 Game，跟真人一樣收發甩鍋、準備、出局。
+// AI 玩家（簡單）：在伺服器上跑一份自己的 3D 版規則（game3d.js），跟真人一樣收發甩鍋、準備、出局。
 // 不畫畫面，所以走路不算碰撞，直接朝目標點移動（速度打折當作繞路）。
-// 「簡單」= 反應慢、按計時條手很歪、常挑錯工作、很少甩鍋給真人。
+// 小遊戲不模擬手指操作：站上工作站開始做，過一段「手慢」的時間後，用機率決定 MISS / GOOD / PERFECT，
+// 結算一樣走 game3d 的 finishMinigame（KPI、連擊、壓力、業績目標、開除都照正式規則）。
+// 「簡單」= 反應慢、常失手、常挑錯工作、很少甩鍋給真人、商店亂買。
 
-import { Game, COWORKERS, STATIONS, TASK_TYPES, METERS, TUNE } from '../office/src/game.js';
+import { Game, COWORKERS, STATIONS, TASK_TYPES, TUNE } from '../office/src/game3d.js';
+import { WORK_MINIGAMES } from '../office/src/work-minigames.js';
 
 const EASY = {
-  think: [0.6, 1.2],     // 每隔幾秒重新決定要做什麼
-  walkMul: 0.65,         // 走路速度（繞路 + 慢吞吞）
-  aimSigma: 0.18,        // 按計時條的誤差（計時條全長 = 1）
-  pressGap: 0.35,        // 按完一下至少等幾秒
+  think: [0.8, 1.6],     // 每隔幾秒重新決定要做什麼
+  walkMul: 0.55,         // 走路速度（繞路 + 慢吞吞）
+  workTime: [0.6, 0.95], // 小遊戲花掉全長的幾成時間才出手
+  grade: { miss: 0.5, perfect: 0.06 }, // 其餘是 GOOD
   wrongPick: 0.35,       // 不挑最急的、隨便做一份的機率
   passMess: 0.5,         // 有爛攤子時去甩掉的機率
   passToPlayer: 0.3,     // 甩鍋時選真人 / 其他 AI 的機率（其餘甩給 NPC 同事）
   dumpAt: 6,             // 手上幾份以上會想甩普通工作
   dumpChance: 0.25,
+  shopBuys: 1,           // 下班最多買幾樣（買得起才買）
 };
 
 const rand = (a, b) => a + Math.random() * (b - a);
-const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 0.5;
+const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 export class Bot {
   // send(type, data)：AI 要送給伺服器的訊息（ready / out / pass / status）
@@ -28,9 +32,8 @@ export class Bot {
     this.cfg = EASY;
     this.target = null;      // { x, y, kind: 'station' | 'coworker', id, hold }
     this.thinkT = 0;
-    this.pressT = 0;
-    this.aim = gauss() * this.cfg.aimSigma;
-    this.flowT = 0;          // 上班前 / 下班後的等待
+    this.workT = 0;          // 小遊戲還要多久出手
+    this.flowT = rand(1, 2); // 上班前 / 下班後的等待
     this.readySent = false;
     this.outSent = false;
     this.statusT = 0;
@@ -39,8 +42,8 @@ export class Bot {
   // ---------- 伺服器轉來的訊息 ----------
   onMsg(m) {
     const g = this.game;
-    if (m.t === 'go' && g.mode === 'slot') g.started = true;
-    if (m.t === 'pass') g.receiveTask(m.task, m.fromName);
+    if (m.t === 'go' && g.mode === 'daySlot' && g.slot) g.continueSlot();
+    if (m.t === 'pass' && m.task) g.receiveTask(m.task, m.fromName); // game3d 會把舊名稱 / 沒解鎖的工作換成可做的
     if (m.t === 'reset') { g.newRun(); this.readySent = false; this.outSent = false; this.target = null; this.flowT = rand(1, 2); }
   }
 
@@ -48,17 +51,17 @@ export class Bot {
   setOthers(others) {
     const map = {};
     others.sort((a, b) => a.seat - b.seat).slice(0, COWORKERS.length)
-      .forEach((p, i) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out }; });
+      .forEach((p, i) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out, bot: p.bot }; });
     this.game.setRemoteSeats(map);
   }
 
+  // 跟前端 main3d.js 的 netStatus 同一組欄位
   status() {
     const g = this.game;
     return {
       stress: Math.round(g.stress), stressMax: g.stressMax, stamina: Math.round(g.stamina), staminaMax: g.staminaMax,
-      perf: Math.round(g.perf), tasks: g.tasks.length, mode: g.mode, day: g.dayName, week: g.week,
-      money: g.over === 'win' ? g.totalMoney : g.totalMoney + g.money,
-      kpi: this.kpi ?? 0,
+      kpi: g.kpi, wallet: g.wallet, kpiDay: g.kpiDay, quota: g.quota, strikes: g.strikes, rank: g.rankName,
+      tasks: g.tasks.length, mode: g.mode, day: g.dayName, week: g.week,
     };
   }
 
@@ -69,21 +72,21 @@ export class Bot {
     if (this.statusT <= 0) { this.statusT = 1; this.send('status', { s: this.status() }); }
 
     switch (g.mode) {
-      case 'intro': // 上班前：等一下再拉霸
+      case 'map': // 行事曆：等一下再拉霸
         this.flowT -= dt;
-        if (this.flowT <= 0) { g.spinSlot(); this.readySent = false; this.flowT = rand(1.5, 3); }
+        if (this.flowT <= 0) { g.toDaySlot(); g.spinSlot(); this.readySent = false; this.flowT = rand(1.5, 3); }
         break;
-      case 'slot': // 拉完霸：看一下結果再按準備
+      case 'daySlot': // 拉完霸：看一下結果再按準備，等伺服器說大家一起上班（go）
         this.flowT -= dt;
         if (this.flowT <= 0 && !this.readySent) { this.readySent = true; this.send('ready'); }
         break;
-      case 'shop': // 下班：週五隨便挑一個升級，其他天直接回家
+      case 'shop': // 下班商店：隨便買買得起的，然後回家
         this.flowT -= dt;
-        if (this.flowT <= 0) {
-          if (g.offer.length) g.chooseUpgrade(Math.floor(Math.random() * 3)); else g.nextDay();
-          this.target = null;
-          this.flowT = rand(1, 2);
-        }
+        if (this.flowT <= 0) { this.shop(); this.flowT = rand(1, 2); }
+        break;
+      case 'reward': // 週五升級拉霸：隨便挑一個
+        this.flowT -= dt;
+        if (this.flowT <= 0) { g.chooseUpgrade(Math.floor(Math.random() * 3)); this.flowT = rand(1, 2); }
         break;
       case 'lose':
         if (!this.outSent) { this.outSent = true; this.send('out'); this.send('status', { s: this.status() }); }
@@ -94,58 +97,79 @@ export class Bot {
     }
   }
 
+  shop() {
+    const g = this.game;
+    for (let n = 0; n < this.cfg.shopBuys; n++) {
+      const ok = g.offer.map((o, i) => ({ o, i })).filter(({ o }) => !o.sold && g.wallet >= g.priceOf(o));
+      if (!ok.length) break;
+      g.buy(pickOne(ok).i);
+    }
+    g.drainEvents();
+    this.target = null;
+    g.leaveShop();
+  }
+
   play(dt) {
     const g = this.game;
     this.thinkT -= dt;
-    if (this.thinkT <= 0) { this.thinkT = rand(...this.cfg.think); this.decide(); }
+    if (this.thinkT <= 0 && !g.minigame) { this.thinkT = rand(...this.cfg.think); this.decide(); }
 
-    const input = { dx: 0, dy: 0, work: false, workPressed: false, refusePressed: false };
+    const input = { dx: 0, dy: 0, work: false, workPressed: false, workPressCount: 0, workReleased: false, run: false };
     const t = this.target;
-    if (t) {
+    if (g.minigame) {
+      // 做小遊戲中：手慢，時間到才出手（不按 = 讓 game3d 自己倒數）
+      this.workT -= dt;
+      if (this.workT <= 0) this.resolveMinigame();
+    } else if (t) {
       const p = g.player;
       const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy);
       if (d > 4) { // 走過去（不算碰撞）
-        const speed = (g.stamina < 25 ? 210 : 300) * g.mod.speed * (1 + g.buff.speed) * this.cfg.walkMul;
+        const speed = TUNE.walkSpeed * g.mod.speed * (1 + g.buff.speed) * this.cfg.walkMul;
         const step = Math.min(d, speed * dt);
         p.x += (dx / d) * step; p.y += (dy / d) * step;
         p.facing = dx >= 0 ? 1 : -1;
-        g.stamina -= TUNE.drainWalk * dt + TUNE.regenIdle * dt; // 抵掉 update 裡站著不動的回體力
       } else if (t.hold) {
         input.work = true; // 摸魚：按住
       } else if (t.kind === 'coworker') {
-        input.workPressed = true; // 甩鍋：按一下就走
+        input.workPressed = true; input.workPressCount = 1; // 甩鍋：按一下就走
         this.target = null;
         this.thinkT = Math.min(this.thinkT, 0.3);
-      } else if (g.meter) {
-        input.workPressed = this.timing(dt);
+      } else if (g.focusTask()) {
+        input.workPressed = true; input.workPressCount = 1; // 開始做小遊戲
+      } else {
+        this.target = null; // 這站沒事了
+        this.thinkT = 0;
       }
     }
-    if (this.pressT > 0) this.pressT -= dt;
 
     g.update(dt, input);
+    if (g.minigame && this.workT <= 0) {
+      const cfg = WORK_MINIGAMES[g.minigame.task.type];
+      const total = cfg.mash ? 6 : cfg.duration ?? WORK_MINIGAMES.duration;
+      this.workT = total * rand(...this.cfg.workTime);
+    }
     for (const e of g.drainEvents()) {
       if (e.type === 'passRemote') this.send('pass', { to: e.to, task: e.job });
-      if (e.type === 'taskDone') this.kpi = (this.kpi ?? 0) + 10; // 3D 版排名用 KPI；AI 跑的是 game.js，用完成份數換算
+      if (e.type === 'gameOver' && e.result !== 'win') this.send('status', { s: this.status() });
     }
   }
 
-  // 計時條：瞄準綠區中間 + 誤差，指針經過瞄準點就按
-  timing(dt) {
-    const g = this.game, m = g.meter;
-    if (this.pressT > 0 || m.lock > 0) return false;
-    const { z0, z1 } = g.meterZones(m);
-    const aimAt = (z0 + z1) / 2 + this.aim;
-    if (Math.abs(m.pos - aimAt) > METERS[m.station].speed * dt) return false;
-    this.pressT = this.cfg.pressGap;
-    this.aim = gauss() * this.cfg.aimSigma;
-    return true;
+  // 小遊戲出手：用機率決定結果，結算交給 game3d
+  resolveMinigame() {
+    const g = this.game, m = g.minigame;
+    if (!m) return;
+    const r = Math.random(), { miss, perfect } = this.cfg.grade;
+    const grade = r < miss ? 'miss' : r < miss + perfect ? 'perfect' : 'good';
+    g.finishMinigame(m, grade);
+    this.workT = 0;
+    if (grade !== 'miss') { this.target = null; this.thinkT = Math.min(this.thinkT, 0.2); }
   }
 
   // 決定下一步去哪裡
   decide() {
     const g = this.game, c = this.cfg;
     const boss = g.boss;
-    const bossAway = boss.state === 'inside' && (g.phase === 'lunch' || boss.timer > TUNE.bossWarn + 1);
+    const bossAway = boss.state === 'inside' && boss.timer > TUNE.bossWarn + 1;
 
     // 正在摸魚：老闆要出來了 / 休息夠了就走
     if (this.target?.hold) {
@@ -175,10 +199,8 @@ export class Bot {
     }
 
     if (!todo.length) { this.target = null; return; }
-    // 繼續做手上這份（已經在計時條上就別換）
-    if (g.meter && this.target?.id === g.meter.station) return;
     todo.sort((a, b) => b.urgency - a.urgency || a.timeLeft - b.timeLeft);
-    const t = Math.random() < c.wrongPick ? todo[Math.floor(Math.random() * todo.length)] : todo[0];
+    const t = Math.random() < c.wrongPick ? pickOne(todo) : todo[0];
     const id = TASK_TYPES[t.type].steps[t.step];
     const s = STATIONS[id];
     this.target = { x: s.x, y: s.y, kind: 'station', id };
@@ -188,10 +210,10 @@ export class Bot {
   // 甩給誰：大多甩給 NPC 同事，偶爾甩給玩家
   pickCoworker() {
     const g = this.game;
-    const ok = g.coworkers.filter((cw) => cw.out <= 0 && !(cw.remote && cw.remote.out));
+    const ok = g.coworkers.filter((cw) => !(cw.out > 0) && !(cw.remote && cw.remote.out));
     const players = ok.filter((cw) => cw.remote && g.passCool <= 0);
     const npcs = ok.filter((cw) => !cw.remote);
     const pool = players.length && (Math.random() < this.cfg.passToPlayer || !npcs.length) ? players : npcs;
-    return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+    return pool.length ? pickOne(pool) : null;
   }
 }
