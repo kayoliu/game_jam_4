@@ -1,6 +1,7 @@
 // PixiJS 畫面：讀 Game 的狀態來畫，並把 events 播成演出。
 import { Application, Assets, Container, Graphics, Sprite, Text } from 'https://cdn.jsdelivr.net/npm/pixi.js@8/dist/pixi.min.mjs';
-import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY } from './game.js';
+import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR } from './game.js';
+import { sfx } from './sfx.js';
 
 const FONT = '"Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif';
 const txt = (text, size, fill = 0xffffff, extra = {}) =>
@@ -145,7 +146,12 @@ export class View {
     this.fxLayer = new Container();
     this.qHint = txt('Q 換一份', 16, 0xffffff, { stroke: { color: 0x111111, width: 4 } });
     this.qHint.anchor.set(0.5, 0);
-    this.world.addChild(this.workBar, this.qHint, this.fxLayer);
+    this.particleLayer = new Graphics();
+    this.particles = [];
+    this.doorWarn = txt('❗', 64, 0xff1744, { stroke: { color: 0xffffff, width: 6 } });
+    this.doorWarn.anchor.set(0.5);
+    this.doorWarn.visible = false;
+    this.world.addChild(this.workBar, this.qHint, this.particleLayer, this.doorWarn, this.fxLayer);
 
     this.buildHud();
     this.buildOverlay();
@@ -207,6 +213,25 @@ export class View {
     this.ticketLayer = new Container();
     this.ticketLayer.position.set(8, 66);
     this.app.stage.addChild(this.ticketLayer);
+
+    // 連擊（右側）
+    this.comboBox = new Container();
+    this.comboBox.position.set(W - 20, 250);
+    this.comboText = txt('', 46, 0xffeb3b, { stroke: { color: 0x3e1b00, width: 8 }, fontStyle: 'italic' });
+    this.comboText.anchor.set(1, 0.5);
+    this.comboSub = txt('', 20, 0xffffff, { stroke: { color: 0x111111, width: 5 } });
+    this.comboSub.anchor.set(1, 0);
+    this.comboSub.y = 30;
+    this.comboBar = new Graphics();
+    this.comboBox.addChild(this.comboText, this.comboSub, this.comboBar);
+    this.app.stage.addChild(this.comboBox);
+
+    // 時段橫幅（午休 / 下午衝刺 / 波次）
+    this.banner = txt('', 52, 0xffffff, { stroke: { color: 0x111111, width: 9 } });
+    this.banner.anchor.set(0.5);
+    this.banner.position.set(W / 2, 250);
+    this.banner.alpha = 0;
+    this.app.stage.addChild(this.banner);
   }
 
   drawMeter(m, value, opts = {}) {
@@ -295,7 +320,7 @@ export class View {
       });
       const ratio = Math.max(0, t.timeLeft / t.deadline);
       const col = ratio > 0.5 ? 0x66bb6a : ratio > 0.25 ? 0xffca28 : 0xef5350;
-      const prog = def.work[t.step] ? t.progress / def.work[t.step] : 0;
+      const prog = def.hits[t.step] ? t.progress / def.hits[t.step] : 0;
       c.bar.clear()
         .rect(0, 0, 156, 9).fill(0x3b3326)
         .rect(1, 1, 154 * ratio, 7).fill(col)
@@ -327,13 +352,13 @@ export class View {
     this.overlay.visible = true;
     this.overTitle.text = 'Too Much：社畜的一天';
     this.overBody.text = [
-      '方向鍵 / WASD 移動　　按住 空白鍵 在工作站上工作　　Q 換一份做（進度會保留）',
-      '工作有 普通 / ⚡急 / 🔥超急：越急截止越短，但薪水越高、越能降壓力，逾期也罰越重',
+      '方向鍵 / WASD 移動　　在工作站上看準時機按 空白鍵：綠區 = 1 下，金區 PERFECT = 2 下',
+      'Q 換一份做（進度保留）　　工作有 普通 / ⚡急 / 🔥超急，越急薪水越高、逾期罰越重',
       '💻 寫程式　📄 報告 = 電腦 › 印表機 › 交給老闆　📞 接電話',
-      '工作堆著壓力會漲，完成工作壓力會降。壓力 100 → 精神崩潰',
-      '工作會消耗體力，💧 摸魚可以回體力。體力 0 → 送醫院；體力太高 = 太閒，做完沒薪水',
-      '☕ 咖啡：速度 ×2，但更耗體力　　做得越快，老闆丟得越多。摸魚被老闆看到扣考績',
-      '撐到 18:00 下班！',
+      '老闆門上出現 ❗ = 下一波要來了。兩波之間是摸魚時機（按住 💧），被看到扣考績',
+      '連續完成 = COMBO：薪水 ×1.5 / ×2 / ×3，但老闆期待也一起漲',
+      '壓力 100 → 崩潰　體力 0 → 送醫院　體力太高 = 太閒沒薪水　☕ 咖啡：每下算兩下',
+      '12:00 午休喘口氣，15:00 下午衝刺。撐到 18:00 下班！',
       '',
       '按 空白鍵 開始上班',
     ].join('\n');
@@ -346,6 +371,7 @@ export class View {
     this.overTitle.text = titles[result];
     this.overBody.text = [
       `完成工作：${g.doneCount} 份（太閒沒薪水 ${g.unpaidCount} 份）　　薪水：$${g.money}　　最多同時 ${g.peakTasks} 份工作`,
+      `最高連擊：${g.maxCombo}　　PERFECT：${g.perfects} 次　　撐過 ${g.wave} 波`,
       `考績：${Math.round(g.perf)}　　體力：${Math.round(g.stamina)}　　壓力：${Math.round(g.stress)}　　老闆期待：${Math.round(g.expect)}%`,
       result === 'win' ? (g.expect > 60 ? '老闆很滿意，明天會給你更多工作。' : '低調做事，明天應該還活得下去。') : '',
       '',
@@ -378,38 +404,125 @@ export class View {
     const g = this.game, p = g.player;
     for (const e of events) {
       switch (e.type) {
-        case 'taskDone':
-          if (e.pay > 0) this.floatText(p.x, p.y - 110, `+$${e.pay}  壓力↓`, 0x9ccc65);
-          else this.floatText(p.x, p.y - 110, '😴 太閒了，沒有獎勵', 0x90caf9);
+        case 'hit': {
+          const s = STATIONS[e.station];
+          if (e.grade === 'perfect') {
+            sfx.perfect();
+            this.floatText(p.x, p.y - 160, 'PERFECT!', 0xffd54f);
+            this.burst(p.x, p.y - 130, 0xffd54f, 8, 200);
+            this.hitstop = 0.05;
+          } else if (e.grade === 'good') {
+            sfx.good();
+            this.burst(p.x, p.y - 130, s.color, 4, 140);
+          } else {
+            sfx.miss();
+            this.floatText(p.x, p.y - 160, 'MISS', 0xef5350);
+            this.shake = Math.max(this.shake ?? 0, 0.1);
+          }
           break;
-        case 'stepDone': this.floatText(p.x, p.y - 110, '✔', 0x4fc3f7); break;
+        }
+        case 'taskDone':
+          sfx.done(e.mult);
+          this.burst(p.x, p.y - 60, 0xffffff, 16, 320);
+          this.hitstop = 0.08;
+          if (e.pay > 0) this.floatText(p.x, p.y - 190, `+$${e.pay}${e.mult > 1 ? ` (×${e.mult})` : ''}  壓力↓`, 0x9ccc65);
+          else this.floatText(p.x, p.y - 190, '😴 太閒了，沒有獎勵', 0x90caf9);
+          if (e.combo >= 2) this.comboPop = 0.25;
+          break;
+        case 'stepDone': sfx.step(); this.floatText(p.x, p.y - 160, '✔ 下一步', 0x4fc3f7); break;
         case 'taskFailed':
-          this.floatText(W / 2, 200, `${TASK_TYPES[e.task.type].icon} 逾期！考績 -15`, 0xef5350);
+          sfx.fail();
+          this.floatText(W / 2, 200, `${TASK_TYPES[e.task.type].icon} 逾期！考績 -${Math.round(TUNE.failPerf * URGENCY[e.task.urgency].fail)}`, 0xef5350);
           this.shake = 0.3;
           break;
+        case 'comboTier':
+          sfx.combo();
+          this.showBanner(e.mult >= 2 ? `🔥 HOT STREAK ×${e.mult}` : `COMBO ×${e.mult}`, 0xffa726, 1.4);
+          break;
+        case 'comboBreak':
+          sfx.comboBreak();
+          this.floatText(W - 140, 320, `${e.combo} COMBO 中斷`, 0x90a4ae);
+          break;
+        case 'bossWarn': sfx.warn(); break;
+        case 'phase':
+          sfx.phase();
+          if (e.phase === 'lunch') this.showBanner('🍱 12:00 午休：老闆出去吃飯了', 0x81c784, 2.2);
+          if (e.phase === 'afternoon') this.showBanner('😤 13:00 老闆回來了', 0xffffff, 1.8);
+          if (e.phase === 'rush') this.showBanner('😈 15:00 下午衝刺！每波更多', 0xff5252, 2.2);
+          break;
         case 'bossSay':
+          sfx.bossDrop();
           this.say('boss', e.text, 0xffffff, 0x111111);
-          this.floatText(g.boss.x, g.boss.y - 140, `+${e.count} 份工作`, 0xffa726);
-          this.shake = Math.max(this.shake ?? 0, 0.12);
+          this.floatText(g.boss.x, g.boss.y - 140, `第 ${e.wave} 波 +${e.count} 份`, 0xffa726);
+          this.burst(g.boss.x, g.boss.y - 80, 0xf5ecd2, 6 + e.count * 3, 300);
+          this.shake = Math.max(this.shake ?? 0, 0.18);
           break;
         case 'focus': {
           const t = g.focusTask();
           if (t) this.say('player', `先做 ${URGENCY[t.urgency].icon}${TASK_TYPES[t.type].name}`, 0xe3f2fd, 0x0d47a1);
           break;
         }
-        case 'tooMuch': this.tooMuchPop = 0.6; this.shake = 0.35; break;
+        case 'tooMuch': sfx.tooMuch(); this.tooMuchPop = 0.6; this.shake = 0.35; break;
         case 'bossOut': this.say('boss', '喂！', 0xffffff, 0x111111); break;
         case 'caught':
+          sfx.caught();
           this.say('boss', '又在摸魚？', 0xffcdd2, 0x8b0000);
           this.floatText(p.x, p.y - 110, '考績 -8', 0xef5350);
           break;
-        case 'coffee': this.floatText(p.x, p.y - 110, '☕ 速度 ×2', 0xffcc80); break;
-        case 'phoneRing': this.floatText(STATIONS.phone.x, STATIONS.phone.y - 70, '📞 鈴鈴鈴！', 0x81c784); break;
+        case 'coffee': sfx.coffee(); this.floatText(p.x, p.y - 110, '☕ 每下算兩下！', 0xffcc80); break;
+        case 'phoneRing': sfx.phone(); this.floatText(STATIONS.phone.x, STATIONS.phone.y - 70, '📞 鈴鈴鈴！', 0x81c784); break;
+        case 'gameOver': (e.result === 'win' ? sfx.win : sfx.lose)(); break;
         case 'hint':
           if (!this.hintCool || this.hintCool <= 0) { this.say('player', e.text, 0xffffff, 0x333333); this.hintCool = 1.2; }
           break;
       }
     }
+  }
+
+  showBanner(text, color = 0xffffff, life = 1.6) {
+    this.banner.text = text;
+    this.banner.style.fill = color;
+    this.bannerLife = life;
+  }
+
+  burst(x, y, color, n = 12, speed = 260) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = speed * (0.4 + Math.random() * 0.8);
+      this.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 160, life: 0.6 + Math.random() * 0.4, color, size: 6 + Math.random() * 6 });
+    }
+  }
+
+  updateParticles(dt) {
+    const g = this.particleLayer;
+    g.clear();
+    for (const q of [...this.particles]) {
+      q.life -= dt;
+      if (q.life <= 0) { this.particles.splice(this.particles.indexOf(q), 1); continue; }
+      q.vy += 700 * dt;
+      q.x += q.vx * dt; q.y += q.vy * dt;
+      g.rect(q.x, q.y, q.size, q.size * 1.3).fill({ color: q.color, alpha: Math.min(1, q.life * 2) });
+    }
+    // 橫幅
+    if (this.bannerLife > 0) {
+      this.bannerLife -= dt;
+      this.banner.alpha = Math.min(1, this.bannerLife * 2);
+      this.banner.scale.set(1 + Math.max(0, this.bannerLife - 1.3) * 1.5);
+    } else this.banner.alpha = 0;
+  }
+
+  updateCombo(dt) {
+    const g = this.game;
+    const show = g.combo >= 2;
+    this.comboBox.visible = show;
+    if (!show) return;
+    const mult = g.comboMult;
+    this.comboText.text = `${g.combo} COMBO`;
+    this.comboText.style.fill = mult >= 3 ? 0xff5252 : mult >= 2 ? 0xffa726 : mult > 1 ? 0xffeb3b : 0xffffff;
+    this.comboSub.text = mult > 1 ? `${mult >= 2 ? '🔥 HOT STREAK ' : ''}薪水 ×${mult}　老闆期待 ×${mult}` : '再 1 份 → 薪水 ×1.5';
+    this.comboPop = Math.max(0, (this.comboPop ?? 0) - dt);
+    this.comboText.scale.set(1 + this.comboPop * 1.5);
+    const ratio = Math.max(0, g.comboTimer / TUNE.comboKeep);
+    this.comboBar.clear().rect(-220, 58, 220, 8).fill(0x111111).rect(-220, 58, 220 * ratio, 8).fill(ratio < 0.3 ? 0xef5350 : 0xffeb3b);
   }
 
   updatePressure(dt) {
@@ -469,26 +582,50 @@ export class View {
       }
     }
 
-    // 工作進度條
+    // 頭上：計時條（工作站）或進度條（咖啡 / 摸魚）
     this.workBar.clear();
-    let prog = null;
-    if (p.working === 'coffee') prog = g.coffeeProgress;
-    else if (p.working && p.working !== 'cooler') {
-      const t = g.tasks.find((x) => x.id === p.workTask);
-      if (t) prog = t.progress / TASK_TYPES[t.type].work[t.step];
-    }
-    if (prog !== null) {
+    const m = g.meter;
+    if (m) {
+      const t = g.tasks.find((x) => x.id === m.taskId);
+      const bw = 150, bh = 20, bx = p.x - bw / 2, by = p.y - 132;
+      const { z0, z1, p0, p1 } = g.meterZones(m);
+      const locked = m.lock > 0;
+      this.workBar
+        .rect(bx - 3, by - 3, bw + 6, bh + 6).fill(0x111111)
+        .rect(bx, by, bw, bh).fill(locked ? 0x5d1f1f : 0x2b2f3a)
+        .rect(bx + z0 * bw, by, (z1 - z0) * bw, bh).fill(0x43a047)
+        .rect(bx + p0 * bw, by, (p1 - p0) * bw, bh).fill(0xffd54f)
+        .rect(bx + m.pos * bw - 2, by - 6, 4, bh + 12).fill(0xffffff);
+      // 這一步還要幾下
+      if (t) {
+        const need = TASK_TYPES[t.type].hits[t.step];
+        for (let i = 0; i < need; i++) {
+          this.workBar.circle(p.x - (need - 1) * 9 + i * 18, by + bh + 14, 6)
+            .fill(i < t.progress ? 0x4fc3f7 : 0x111111).stroke({ width: 2, color: 0xffffff });
+        }
+      }
+    } else if (p.working === 'coffee' || p.working === 'cooler') {
+      const prog = p.working === 'coffee' ? g.coffeeProgress / 0.8 : 1;
       this.workBar.rect(p.x - 40, p.y - 112, 80, 12).fill(0x111111)
-        .rect(p.x - 38, p.y - 110, 76 * Math.min(1, prog), 8).fill(g.coffeeBuff > 0 ? 0xffcc80 : 0x4fc3f7);
+        .rect(p.x - 38, p.y - 110, 76 * Math.min(1, prog), 8).fill(p.working === 'coffee' ? 0xffcc80 : 0x90caf9);
     }
-    if (p.working === 'cooler') {
-      this.workBar.rect(p.x - 40, p.y - 112, 80, 12).fill(0x111111).rect(p.x - 38, p.y - 110, 76, 8).fill(0x90caf9);
+    this.qHint.position.set(p.x, p.y - (m ? 160 : 138));
+
+    // 老闆門預告
+    const warn = b.state === 'inside' && b.warned;
+    this.doorWarn.visible = warn;
+    if (warn) {
+      const k = performance.now() / 1000;
+      this.doorWarn.position.set(BOSS_DOOR.x + Math.sin(k * 60) * 4, 120 + Math.sin(k * 8) * 6);
+      this.doorWarn.scale.set(1 + 0.15 * Math.sin(k * 16));
     }
+
+    this.updateCombo(dt);
+    this.updateParticles(dt);
 
     // 工作站
     const here = g.stationAt(p.x, p.y);
     this.qHint.visible = !!here && g.candidatesAt(here).length > 1;
-    this.qHint.position.set(p.x, p.y - 138);
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 250);
     for (const [id, s] of Object.entries(STATIONS)) {
       const v = this.stationViews[id];

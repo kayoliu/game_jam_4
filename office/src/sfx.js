@@ -1,0 +1,65 @@
+// 用 WebAudio 即時合成的佔位音效，不需要音檔。之後可換成真的音效。
+let ctx = null;
+let master = null;
+
+export function unlockAudio() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain();
+    master.gain.value = 0.35;
+    master.connect(ctx.destination);
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+}
+
+function tone(freq, dur, { type = 'square', vol = 0.5, slide = 0, delay = 0 } = {}) {
+  if (!ctx) return;
+  const t0 = ctx.currentTime + delay;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t0);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t0 + dur);
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  o.connect(g).connect(master);
+  o.start(t0);
+  o.stop(t0 + dur + 0.02);
+}
+
+function noise(dur, vol = 0.3, delay = 0) {
+  if (!ctx) return;
+  const t0 = ctx.currentTime + delay;
+  const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  const s = ctx.createBufferSource();
+  const g = ctx.createGain();
+  g.gain.value = vol;
+  s.buffer = buf;
+  s.connect(g).connect(master);
+  s.start(t0);
+}
+
+export const sfx = {
+  good: () => tone(660, 0.07, { vol: 0.25 }),
+  perfect: () => { tone(880, 0.06, { vol: 0.3 }); tone(1320, 0.12, { vol: 0.25, delay: 0.05 }); },
+  miss: () => tone(160, 0.15, { type: 'sawtooth', vol: 0.3, slide: -60 }),
+  step: () => tone(520, 0.08, { type: 'triangle', vol: 0.4, slide: 200 }),
+  done: (mult = 1) => {
+    const base = 520 * (1 + (mult - 1) * 0.25);
+    [0, 4, 7, 12].forEach((s, i) => tone(base * 2 ** (s / 12), 0.1, { type: 'triangle', vol: 0.35, delay: i * 0.05 }));
+  },
+  fail: () => { tone(300, 0.25, { type: 'sawtooth', vol: 0.35, slide: -200 }); noise(0.2, 0.15); },
+  warn: () => { tone(740, 0.12, { vol: 0.3 }); tone(740, 0.12, { vol: 0.3, delay: 0.2 }); },
+  bossDrop: () => { noise(0.25, 0.35); tone(110, 0.25, { type: 'square', vol: 0.4, slide: -40 }); },
+  phone: () => { for (let i = 0; i < 4; i++) tone(i % 2 ? 1100 : 1300, 0.06, { vol: 0.2, delay: i * 0.07 }); },
+  coffee: () => tone(300, 0.3, { type: 'sine', vol: 0.4, slide: 500 }),
+  combo: () => [0, 7, 12, 19].forEach((s, i) => tone(660 * 2 ** (s / 12), 0.09, { vol: 0.3, delay: i * 0.06 })),
+  comboBreak: () => tone(400, 0.3, { type: 'triangle', vol: 0.3, slide: -300 }),
+  tooMuch: () => { tone(90, 0.5, { type: 'sawtooth', vol: 0.5, slide: 40 }); noise(0.4, 0.25); },
+  caught: () => { tone(500, 0.1, { vol: 0.4 }); tone(350, 0.25, { vol: 0.4, delay: 0.1 }); },
+  phase: () => [0, 4, 7].forEach((s, i) => tone(440 * 2 ** (s / 12), 0.15, { type: 'triangle', vol: 0.3, delay: i * 0.1 })),
+  win: () => [0, 4, 7, 12, 16].forEach((s, i) => tone(523 * 2 ** (s / 12), 0.18, { type: 'triangle', vol: 0.35, delay: i * 0.09 })),
+  lose: () => [0, -3, -7, -12].forEach((s, i) => tone(330 * 2 ** (s / 12), 0.25, { type: 'sawtooth', vol: 0.3, delay: i * 0.15 })),
+};
