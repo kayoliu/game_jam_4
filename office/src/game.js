@@ -48,7 +48,26 @@ export const TUNE = {
   // 連擊
   comboKeep: 9,             // 這麼多秒內沒推進任何工作，連擊就斷
   comboTiers: [[10, 3], [6, 2], [3, 1.5]],
+  // 拒絕：老闆剛丟下來、人還在外面時，可以當面推掉這一波的工作
+  refusePerf: 3,            // 第 n 次推掉扣 n × 這個值的考績（越推越難看）
+  refuseExpect: 6,          // 推掉一份，老闆期待降這麼多
+  refuseStress: 2,          // 當面拒絕有點尷尬
+  // 甩鍋：站到同事旁邊把工作丟給他
+  grudgeMax: 3,             // 同事怨氣滿了就把工作丟回來
+  grudgeCool: 22,           // 每過這麼多秒，怨氣消 1
+  grudgeReturn: 2,          // 怨氣爆發時丟回幾份（都是 ⚡急）
+  passCaughtPerf: 6,        // 甩鍋被老闆看到扣考績
+  passCaughtExpect: 5,
 };
+
+// 同事：可以甩鍋的對象。x, y = 站的位置（腳底）
+export const COWORKERS = [
+  { id: 'aming', name: '阿明', x: 200, y: 322, r: 55, shirt: 0x6d8b74, hair: 0x2a1d14 },
+  { id: 'mei',   name: '小美', x: 600, y: 322, r: 55, shirt: 0xc77d9b, hair: 0x6b3b22 },
+];
+const LINES_PASS = ['蛤…好啦', '我也很忙欸', '又是我？', '這次就算了', '你欠我一次'];
+const LINES_RETURN = ['這些還你！', '我不是你的垃圾桶', '自己的工作自己做！', '老闆，這是他的'];
+const LINES_REFUSE = ['蛤？你說什麼？', '…好吧，我找別人', '年輕人不要挑工作', '你很有個性嘛'];
 
 export const STATIONS = {
   pc:      { name: '你的電腦', icon: '💻', x: 385,  y: 312, r: 50, color: 0x4fc3f7 },
@@ -194,6 +213,9 @@ export class Game {
     this.wave = 0;
     this.phoneTimer = TUNE.phoneFirst;
     this.boss = { state: 'inside', x: BOSS_DOOR.x, y: BOSS_DOOR.y, timer: TUNE.bossFirst, wait: 0, warned: false, caughtThisTrip: false, facing: -1 };
+    this.refused = 0;           // 今天推掉幾份
+    this.passed = 0;            // 今天甩鍋幾份
+    this.coworkers = COWORKERS.map((c) => ({ ...c, grudge: 0, cool: 0 }));
     this.events = [];
   }
 
@@ -265,6 +287,10 @@ export class Game {
     return null;
   }
 
+  coworkerAt(x, y) {
+    return this.coworkers.find((c) => Math.hypot(x - c.x, y - c.y) <= c.r) ?? null;
+  }
+
   pendingAt(stationId) {
     return this.tasks.filter((t) => TASK_TYPES[t.type].steps[t.step] === stationId).length;
   }
@@ -279,19 +305,25 @@ export class Game {
   // 工作站上的候選工作：先比緊急層級，再比剩餘時間
   candidatesAt(stationId) {
     return this.tasks
-      .filter((t) => TASK_TYPES[t.type].steps[t.step] === stationId)
+      .filter((t) => stationId === 'coworker' || TASK_TYPES[t.type].steps[t.step] === stationId)
       .sort((a, b) => b.urgency - a.urgency || a.timeLeft - b.timeLeft);
   }
 
+  // 現在站的地方：工作站 id，或站在同事旁邊時是 'coworker'
+  here() {
+    const p = this.player;
+    return this.stationAt(p.x, p.y) ?? (this.coworkerAt(p.x, p.y) ? 'coworker' : null);
+  }
+
   focusTask() {
-    const here = this.stationAt(this.player.x, this.player.y);
+    const here = this.here();
     if (!here) return null;
     const c = this.candidatesAt(here);
     return c.find((t) => t.id === this.focusId) ?? c[0] ?? null;
   }
 
   cycleFocus() {
-    const here = this.stationAt(this.player.x, this.player.y);
+    const here = this.here();
     const c = here ? this.candidatesAt(here) : [];
     if (c.length < 2) return;
     const cur = this.focusTask();
@@ -299,11 +331,11 @@ export class Game {
     this.emit('focus');
   }
 
-  addTask(type) {
+  addTask(type, opts = {}) {
     const def = TASK_TYPES[type];
-    const urgency = this.rollUrgency();
+    const urgency = opts.urgency ?? this.rollUrgency();
     const deadline = def.deadline * URGENCY[urgency].deadline * lerp(TUNE.deadlineMul[0], TUNE.deadlineMul[1], this.expect / 100) * this.diff.deadline * this.mod.deadline;
-    const t = { id: this.nextId++, type, urgency, step: 0, progress: 0, deadline, timeLeft: deadline };
+    const t = { id: this.nextId++, type, urgency, step: 0, progress: 0, deadline, timeLeft: deadline, wave: opts.wave ?? 0, from: opts.from ?? null };
     this.tasks.push(t);
     this.peakTasks = Math.max(this.peakTasks, this.tasks.length);
     this.emit('taskAdded', { task: t });
@@ -403,6 +435,77 @@ export class Game {
     this.emit('taskDone', { task: t, pay, combo: this.combo, mult });
   }
 
+  // ---------- 拒絕 / 甩鍋 ----------
+  // 這一波還能當面推掉的工作：老闆剛丟下、人還沒回辦公室
+  get refusable() {
+    const b = this.boss;
+    if (b.state !== 'drop' && b.state !== 'back') return [];
+    return this.tasks.filter((t) => t.wave === this.wave && t.step === 0 && t.progress === 0);
+  }
+
+  refuse() {
+    const list = this.refusable;
+    if (!list.length) {
+      this.emit('hint', { text: this.boss.state === 'inside' ? '老闆不在，推不掉' : '這波沒得推了' });
+      return;
+    }
+    // 先推掉最麻煩的：報告 > 程式，越急越先
+    const order = { report: 2, code: 1, call: 0 };
+    const t = list.sort((a, b) => order[b.type] - order[a.type] || b.urgency - a.urgency)[0];
+    this.tasks.splice(this.tasks.indexOf(t), 1);
+    this.refused++;
+    const perf = TUNE.refusePerf * this.refused;
+    this.perf -= perf;
+    this.expect -= TUNE.refuseExpect;
+    this.addStress(TUNE.refuseStress);
+    if (this.focusId === t.id) this.focusId = null;
+    this.emit('refused', { task: t, perf, count: this.refused, text: pick(LINES_REFUSE) });
+  }
+
+  passTask() {
+    const c = this.coworkerAt(this.player.x, this.player.y);
+    const t = this.focusTask();
+    if (!c || !t) { this.emit('hint', { text: '手上沒工作可以丟' }); return; }
+    this.tasks.splice(this.tasks.indexOf(t), 1);
+    if (this.focusId === t.id) this.focusId = null;
+    if (this.meter && this.meter.taskId === t.id) this.meter = null;
+    this.passed++;
+
+    // 老闆在外面看到：當場抓包，工作還給你
+    if (this.boss.state !== 'inside') {
+      this.tasks.push(t);
+      this.perf -= TUNE.passCaughtPerf;
+      this.expect += TUNE.passCaughtExpect;
+      this.addStress(TUNE.stressCaught);
+      this.breakCombo('caught');
+      this.emit('passCaught', { coworker: c, task: t });
+      return;
+    }
+
+    c.grudge++;
+    c.cool = TUNE.grudgeCool;
+    if (c.grudge < TUNE.grudgeMax) {
+      this.emit('passed', { coworker: c, task: t, text: pick(LINES_PASS) });
+      return;
+    }
+    // 怨氣爆了：連本帶利丟回來
+    c.grudge = 0;
+    this.emit('passed', { coworker: c, task: t, text: '' });
+    for (let i = 0; i < TUNE.grudgeReturn; i++) {
+      this.addTask(i === 0 ? t.type : (Math.random() < 0.5 ? 'code' : 'report'), { urgency: 1, from: c.id });
+    }
+    this.addStress(TUNE.stressCaught);
+    this.emit('grudgeBurst', { coworker: c, count: TUNE.grudgeReturn, text: pick(LINES_RETURN) });
+  }
+
+  updateCoworkers(dt) {
+    for (const c of this.coworkers) {
+      if (c.grudge <= 0) continue;
+      c.cool -= dt;
+      if (c.cool <= 0) { c.grudge--; c.cool = TUNE.grudgeCool; }
+    }
+  }
+
   breakCombo(reason) {
     if (this.combo >= 2) this.emit('comboBreak', { combo: this.combo, reason });
     this.combo = 0;
@@ -429,7 +532,7 @@ export class Game {
       this.stamina -= TUNE.drainWalk * dt;
     }
 
-    const here = this.stationAt(p.x, p.y);
+    const here = this.here();
     this.updateMeter(dt, here);
     p.working = null;
 
@@ -437,6 +540,7 @@ export class Game {
     if (input.work && (here === 'cooler' || here === 'coffee')) this.doHold(here, dt);
     else if (input.workPressed) {
       if (this.meter) this.hit();
+      else if (here === 'coworker') this.passTask();
       else if (!here) this.emit('hint', { text: '要站到工作站上' });
       else if (here !== 'cooler' && here !== 'coffee') this.emit('hint', { text: '這裡沒事做' });
     }
@@ -468,8 +572,10 @@ export class Game {
       }
     }
 
+    if (input.refusePressed) this.refuse();
     this.updateBoss(dt);
     this.updatePhone(dt);
+    this.updateCoworkers(dt);
 
     this.stamina = clamp(this.stamina, 0, 100);
     this.stress = clamp(this.stress, 0, 100);
@@ -550,11 +656,11 @@ export class Game {
       if (walk(BOSS_DROP, 260)) {
         this.wave++;
         const n = TUNE.waveBase + Math.floor(this.expect / TUNE.wavePerExpect) + (this.phase === 'rush' ? 1 : 0) + this.diff.waveExtra;
-        for (let i = 0; i < n; i++) this.addTask(Math.random() < 0.5 ? 'code' : 'report');
+        for (let i = 0; i < n; i++) this.addTask(Math.random() < 0.5 ? 'code' : 'report', { wave: this.wave });
         const lines = this.phase === 'rush' ? LINES_RUSH : this.tooMuch ? LINES_TOO_MUCH : this.expect > 40 ? LINES_HIGH : LINES_NORMAL;
         this.emit('bossSay', { text: pick(lines), count: n, wave: this.wave });
         b.state = 'drop';
-        b.wait = 0.8;
+        b.wait = 1.4;               // 停一下：這段時間可以當面推掉
       }
     } else if (b.state === 'drop') {
       b.wait -= dt;

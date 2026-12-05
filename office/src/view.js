@@ -1,6 +1,6 @@
 // PixiJS 畫面：讀 Game 的狀態來畫，並把 events 播成演出。
 import { Application, Assets, Container, Graphics, Sprite, Text } from 'https://cdn.jsdelivr.net/npm/pixi.js@8/dist/pixi.min.mjs';
-import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES } from './game.js';
+import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES, COWORKERS } from './game.js';
 import { sfx } from './sfx.js';
 
 const FONT = '"Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif';
@@ -141,6 +141,28 @@ export class View {
     this.bossView = makeCharacter(BOSS_ROWS, BOSS_PAL, 6);
     this.chars.addChild(this.playerView, this.bossView);
 
+    // 同事：可以甩鍋的對象，頭上顯示怨氣
+    this.coworkerViews = {};
+    for (const c of COWORKERS) {
+      const pal = { ...PLAYER_PAL, h: c.hair, w: c.shirt, t: c.shirt };
+      const v = makeCharacter(PLAYER_ROWS, pal, 5);
+      v.position.set(c.x, c.y);
+      v.zIndex = c.y;
+      const ring = new Graphics().ellipse(0, 0, c.r, c.r * 0.45).stroke({ width: 3, color: 0xce93d8, alpha: 0.6 });
+      v.addChildAt(ring, 0);
+      const name = txt(`🙋 ${c.name}`, 16, 0xffffff, { stroke: { color: 0x111111, width: 4 } });
+      name.anchor.set(0.5, 0);
+      name.y = 8;
+      const grudge = txt('', 20, 0xffffff, { stroke: { color: 0x111111, width: 4 } });
+      grudge.anchor.set(0.5, 0);
+      grudge.y = 30;              // 名字下面：頭上會被對話泡泡擋住
+      v.addChild(name, grudge);
+      v.grudge = grudge;
+      v.ring = ring;
+      this.chars.addChild(v);
+      this.coworkerViews[c.id] = v;
+    }
+
     // 工作進度條（頭上）
     this.workBar = new Graphics();
     this.fxLayer = new Container();
@@ -151,7 +173,10 @@ export class View {
     this.doorWarn = txt('❗', 64, 0xff1744, { stroke: { color: 0xffffff, width: 6 } });
     this.doorWarn.anchor.set(0.5);
     this.doorWarn.visible = false;
-    this.world.addChild(this.workBar, this.qHint, this.particleLayer, this.doorWarn, this.fxLayer);
+    this.passHint = txt('', 17, 0xf3e5f5, { stroke: { color: 0x4a148c, width: 5 } });
+    this.passHint.anchor.set(0.5, 1);
+    this.passHint.visible = false;
+    this.world.addChild(this.workBar, this.qHint, this.passHint, this.particleLayer, this.doorWarn, this.fxLayer);
 
     this.buildHud();
     this.buildOverlay();
@@ -265,6 +290,16 @@ export class View {
     pause.anchor.set(1, 0);
     pause.position.set(166, 32);
     pause.visible = false;
+    const refuse = txt('X 推掉', 15, 0xffffff, { stroke: { color: 0x8e24aa, width: 5 } });
+    refuse.anchor.set(1, 0);
+    refuse.position.set(166, 32);
+    refuse.visible = false;
+    c.refuse = refuse;
+    if (task.from) {
+      const back = txt('😠 被丟回', 14, 0x8e24aa);
+      back.position.set(96, 34);
+      c.addChild(back);
+    }
     c.focus = focus;
     c.pause = pause;
     const steps = new Container();
@@ -283,7 +318,7 @@ export class View {
     const bar = new Graphics();
     bar.position.set(8, 62);
     c.addChildAt(bg, 0);
-    c.addChild(title, steps, bar, pause, focus);
+    c.addChild(title, steps, bar, pause, refuse, focus);
     c.stepTexts = stepTexts;
     c.bar = bar;
     c.bg = bg;
@@ -304,6 +339,7 @@ export class View {
     }
     let i = 0;
     const focus = g.focusTask();
+    const refusable = new Set(g.refusable.map((t) => t.id));
     const ordered = [...g.tasks].sort((a, b) => b.urgency - a.urgency || a.timeLeft - b.timeLeft);
     for (const t of ordered) {
       let c = this.tickets.get(t.id);
@@ -328,6 +364,8 @@ export class View {
       const isFocus = focus && focus.id === t.id;
       c.focus.visible = !!isFocus;
       c.pause.visible = !isFocus && (t.progress > 0 || t.step > 0);
+      c.refuse.visible = refusable.has(t.id);
+      if (c.refuse.visible) c.refuse.scale.set(1 + 0.08 * Math.sin(performance.now() / 70));
       c.bg.tint = ratio < 0.25 && Math.floor(performance.now() / 200) % 2 ? 0xffb0b0 : 0xffffff;
     }
   }
@@ -375,6 +413,8 @@ export class View {
     const lines = first ? [
       '方向鍵 / WASD 移動　　在工作站上看準時機按 空白鍵：綠區 = 1 下，金區 PERFECT = 2 下',
       'Q 換一份做（進度保留）　　工作有 普通 / ⚡急 / 🔥超急，越急薪水越高、逾期罰越重',
+      '🙅 老闆剛丟完、還沒回辦公室時按 X 當面推掉（越推扣越多考績，但老闆期待會降）',
+      '🙋 站到同事旁邊按 空白鍵 甩鍋（Q 選哪份）：怨氣 3 格滿了他會丟回 ⚡急件，老闆在外面看到會被抓',
       '💻 寫程式　📄 報告 = 電腦 › 印表機 › 交給老闆　📞 接電話',
       '老闆門上出現 ❗ = 下一波要來了。兩波之間是摸魚時機（按住 💧），被看到扣考績',
       '連續完成 = COMBO：薪水 ×1.5 / ×2 / ×3，但老闆期待也一起漲',
@@ -471,7 +511,7 @@ export class View {
   }
 
   say(who, text, color, textColor) {
-    const view = who === 'boss' ? this.bossView : this.playerView;
+    const view = who === 'boss' ? this.bossView : who === 'player' ? this.playerView : this.coworkerViews[who];
     if (view.bubble) { view.bubble.destroy({ children: true }); }
     const b = makeBubble(text, color, textColor);
     b.y = -view.artH - 8;
@@ -544,6 +584,35 @@ export class View {
         }
         case 'tooMuch': sfx.tooMuch(); this.tooMuchPop = 0.6; this.shake = 0.35; break;
         case 'bossOut': this.say('boss', '喂！', 0xffffff, 0x111111); break;
+        case 'refused':
+          sfx.comboBreak();
+          this.say('player', '這個我做不了', 0xf3e5f5, 0x4a148c);
+          this.say('boss', e.text, 0xffffff, 0x111111);
+          this.floatText(g.boss.x, g.boss.y - 170, `推掉 ${TASK_TYPES[e.task.type].icon}  考績 -${e.perf}  期待↓`, 0xce93d8);
+          break;
+        case 'passed': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.step();
+          this.burst(cv.x, cv.y - 60, 0xf5ecd2, 8, 220);
+          if (e.text) this.say(e.coworker.id, e.text, 0xffffff, 0x333333);
+          this.floatText(cv.x, cv.y - 150, `甩鍋 ${TASK_TYPES[e.task.type].icon} → ${e.coworker.name}`, 0xce93d8);
+          break;
+        }
+        case 'grudgeBurst': {
+          const cv = this.coworkerViews[e.coworker.id];
+          sfx.tooMuch();
+          this.say(e.coworker.id, e.text, 0xffcdd2, 0x8b0000);
+          this.burst(cv.x, cv.y - 60, 0xf5ecd2, 20, 380);
+          this.showBanner(`😠 ${e.coworker.name} 丟回 ${e.count} 份 ⚡急件！`, 0xce93d8, 1.8);
+          this.shake = 0.35;
+          break;
+        }
+        case 'passCaught':
+          sfx.caught();
+          this.say('boss', '自己的工作自己做！', 0xffcdd2, 0x8b0000);
+          this.floatText(p.x, p.y - 150, `甩鍋被抓 考績 -${TUNE.passCaughtPerf}`, 0xef5350);
+          this.shake = 0.25;
+          break;
         case 'caught':
           sfx.caught();
           this.say('boss', '又在摸魚？', 0xffcdd2, 0x8b0000);
@@ -655,7 +724,18 @@ export class View {
     bv.body.scale.x = b.facing;
     bv.body.y = b.state === 'out' || b.state === 'back' ? -Math.abs(Math.sin(performance.now() / 90)) * 5 : 0;
 
-    for (const v of [pv, bv]) {
+    // 同事：怨氣、甩鍋提示
+    const near = g.coworkerAt(p.x, p.y);
+    for (const c of g.coworkers) {
+      const v = this.coworkerViews[c.id];
+      const full = c.grudge >= TUNE.grudgeMax - 1;
+      v.grudge.text = c.grudge > 0 ? '😠'.repeat(c.grudge) + '·'.repeat(TUNE.grudgeMax - c.grudge) : '';
+      v.grudge.scale.set(full ? 1 + 0.12 * Math.sin(performance.now() / 60) : 1);
+      v.body.x = full ? (Math.random() - 0.5) * 2 : 0;
+      v.ring.alpha = near && near.id === c.id ? 1 : 0.35;
+    }
+
+    for (const v of [pv, bv, ...Object.values(this.coworkerViews)]) {
       if (v.bubble) {
         v.bubbleLife -= dt;
         if (v.bubbleLife <= 0) { v.bubble.destroy({ children: true }); v.bubble = null; }
@@ -690,6 +770,13 @@ export class View {
         .rect(p.x - 38, p.y - 110, 76 * Math.min(1, prog), 8).fill(p.working === 'coffee' ? 0xffcc80 : 0x90caf9);
     }
     this.qHint.position.set(p.x, p.y - (m ? 160 : 138));
+    this.passHint.visible = false;
+    if (near && g.started && !g.over) {
+      const ft = g.focusTask();
+      this.passHint.visible = true;
+      this.passHint.text = !ft ? '手上沒工作' : g.boss.state !== 'inside' ? '⚠ 老闆在看！' : `空白鍵 甩鍋 ${URGENCY[ft.urgency].icon}${TASK_TYPES[ft.type].name}`;
+      this.passHint.position.set(p.x, p.y - 142);
+    }
 
     // 老闆門預告
     const warn = b.state === 'inside' && b.warned;
@@ -704,7 +791,7 @@ export class View {
     this.updateParticles(dt);
 
     // 工作站
-    const here = g.stationAt(p.x, p.y);
+    const here = g.here();
     this.qHint.visible = !!here && g.candidatesAt(here).length > 1;
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 250);
     for (const [id, s] of Object.entries(STATIONS)) {

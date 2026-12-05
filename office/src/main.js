@@ -8,6 +8,7 @@ await view.init(document.getElementById('app'));
 
 const keys = new Set();
 let workPressed = false;
+let refusePressed = false;
 const WORK_KEYS = ['Space', 'KeyE', 'KeyJ'];
 
 // 上班前 → 開始；輸了 → 從週一重來；下班 → 要先選升級
@@ -37,6 +38,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'F2') view.debug = !view.debug;
   if ((e.code === 'KeyQ' || e.code === 'Tab') && game.started && !game.over) { e.preventDefault(); game.cycleFocus(); }
   if (WORK_KEYS.includes(e.code)) workPressed = true;
+  if (e.code === 'KeyX') refusePressed = true;
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
@@ -49,8 +51,9 @@ view.app.ticker.add((t) => {
   // 頓幀：PERFECT / 完成時讓遊戲停一下下，畫面照常更新
   if (view.hitstop > 0) view.hitstop -= dt;
   else {
-    game.update(dt, { dx, dy, work, workPressed });
+    game.update(dt, { dx, dy, work, workPressed, refusePressed });
     workPressed = false;
+    refusePressed = false;
   }
   const events = game.drainEvents();
   view.play(events);
