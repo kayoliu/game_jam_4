@@ -203,6 +203,7 @@
     #menu .mrow { display: flex; justify-content: center; gap: 14px; margin-top: 20px; }
     #menu .mrow > * { flex: 1 1 0; max-width: 240px; }
     #menu button { font: inherit; color: #fff; cursor: pointer; border-radius: 14px; border: 3px solid #111; touch-action: manipulation; }
+    #menu .mpractice { display: inline-block; margin-top: 14px; color: #ffdf7d; text-underline-offset: 4px; }
     #menu button:disabled { opacity: .35; cursor: default; }
     #menu button:active:not(:disabled) { transform: translateY(3px); }
     #menu .mback:active { transform: translateY(calc(-50% + 3px)); }
@@ -299,6 +300,16 @@
       <div id="mapScreen"></div>
     </div>
   </div>
-  <script type="module" src="./src/main3d.js"></script>
+  <script type="module">
+    const practiceRequested = () => new URLSearchParams(location.hash.slice(1)).has('practice');
+    if (practiceRequested()) {
+      const { mountPracticePage } = await import('./src/practice-page.js');
+      mountPracticePage();
+      await import('./src/practice-main3d.js');
+    } else {
+      window.addEventListener('hashchange', () => { if (practiceRequested()) location.reload(); });
+      await import('./src/main3d.js');
+    }
+  </script>
 </body>
 </html>

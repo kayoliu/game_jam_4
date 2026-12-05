@@ -10,6 +10,8 @@ python -m http.server 5174 --directory office
 
 打開 http://localhost:5174 （要從專案根目錄 `C:\GameJam` 執行）。
 
+3D 主遊戲使用 `/3d.html`。要獨立測試試用期、正式員工與資深員工的小遊戲，可從主選單選「職位切換試玩」，或直接開 `/3d.html#practice=ranks`。個別小遊戲原有的 `#practice=…` 連結也可繼續使用。
+
 ## 玩法
 
 - 方向鍵 / WASD 移動。在工作站上會出現**計時條**：指針來回掃，看準時機按**空白鍵**（或 E / J）。
