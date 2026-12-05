@@ -17,9 +17,44 @@ document.addEventListener('touchend', (e) => {
 }, { passive: false });
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
+// 手機第一次點畫面就切全螢幕、鎖橫向（Android Chrome 支援；iPhone 不支援，要用「加入主畫面」）
+if (matchMedia('(pointer: coarse)').matches && document.documentElement.requestFullscreen) {
+  addEventListener('pointerup', function goFull() {
+    removeEventListener('pointerup', goFull);
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => screen.orientation?.lock?.('landscape'))
+      .catch(() => {});
+  });
+}
+
 const game = new Game();
+const params = new URLSearchParams(location.search);
+const crewPreview = params.get('preview') === 'crew' && !params.has('room') && !params.has('multi');
+if (crewPreview) {
+  game.coworkers = [
+    ['admin', '行政', 575], ['it', 'IT', 710],
+    ['project', '專案', 845], ['rookie', '菜鳥', 980],
+  ].map(([id, name, x]) => ({
+    id, name, x, y: 385, r: 45, grudge: 0, cool: 0, shirt: 0x728396, hair: 0x33261e,
+    restHeading: 0, modelSpec: { file: `coworkers/${id}.glb` },
+  }));
+  Object.assign(game.player, { x: 775, y: 495 });
+  Object.assign(game.boss, { x: 975, y: 285, state: 'drop' });
+  game.stage = 'play';
+  document.documentElement.classList.add('crew-preview');
+}
 const view = new View3D(game);
+if (crewPreview) view.pixel = false;
 view.init(document.getElementById('stage'));
+if (crewPreview) {
+  const hint = document.getElementById('camHint');
+  hint.textContent = '角色載入中…';
+  view.modelsReady.then(() => {
+    const missing = game.coworkers.filter(c => !view.coworkerViews[c.id].model).map(c => c.name);
+    if (!view.player.model) missing.push('主角');
+    hint.textContent = missing.length ? `模型載入失敗：${missing.join('、')}` : 'WASD 或方向鍵移動　・　按住 Shift 跑步　・　C 切換遠近　・　P 切換像素效果';
+  });
+}
 // 調參面板從 CDN 載入 lil-gui；載不到也不影響遊戲
 import('./tunepanel3d.js').then((m) => m.initTunePanel(game)).catch((err) => console.warn('調參面板載入失敗', err));
 
@@ -35,7 +70,8 @@ const menu = createMenu({
   onSolo: () => { view.shownMode = null; },
   onEnter: () => { view.shownMode = null; },
 });
-menu.open(net ? 'room' : new URLSearchParams(location.search).has('multi') ? 'join' : 'main');
+if (crewPreview) menu.close();
+else menu.open(net ? 'room' : params.has('multi') ? 'join' : 'main');
 
 function syncSeats() {
   const map = {};
@@ -46,8 +82,8 @@ function syncSeats() {
 
 function netStatus() {
   return {
-    stress: Math.round(game.stress), stressMax: 100, stamina: Math.round(game.stamina), staminaMax: game.mod.staminaMax,
-    kpi: game.kpi, rank: game.rankName, tasks: game.tasks.length, mode: game.mode, day: game.dayName, week: game.week,
+    stress: Math.round(game.stress), stressMax: game.stressMax, stamina: Math.round(game.stamina), staminaMax: game.staminaMax,
+    kpi: game.kpi, wallet: game.wallet, kpiDay: game.kpiDay, quota: game.quota, strikes: game.strikes, rank: game.rankName, tasks: game.tasks.length, mode: game.mode, day: game.dayName, week: game.week,
   };
 }
 
@@ -73,25 +109,35 @@ let touchWorkHeld = false;
 const WORK_KEYS = ['Enter', 'NumpadEnter', 'Space', 'KeyE', 'KeyJ'];
 const keyboardWorkHeld = () => WORK_KEYS.some((k) => keys.has(k));
 
-// 非上班畫面的空白鍵：說明 → 地圖 → 拉霸 → 拉下去 → 看結果 → 上班；輸了 → 重來
+// 非上班畫面的空白鍵：地圖 → 拉霸（轉動中再按 = 直接停）→ 上班；商店 → 下班回家；
+// 週五升級拉霸轉動中 → 直接停；輸了 → 重來
 function onSpace() {
   switch (game.mode) {
-    case 'intro': game.toMap(); break;
-    case 'map': game.toDaySlot(); break;
+    case 'map': game.toDaySlot(); game.spinSlot(); break; // 畫面切到拉霸時會播動畫
+    case 'shop': game.leaveShop(); break;
     case 'daySlot':
-    case 'weekSlot':
-      if (!game.slot) { game.spinSlot(); view.spinSlot(); }
-      else if (view.slotSpinning) view.finishSlot();
-      else if (net && game.mode === 'daySlot') { // 多人：按準備，等大家一起上班
+      if (!view.slotDone) view.skipSlot();
+      else if (net) { // 多人：按準備，等大家一起上班
         if (!view.netWaiting && net.connected) { view.netWaiting = true; net.send('ready'); view.updateNet(); }
       }
       else game.continueSlot();
       break;
+    case 'reward': if (!view.rewardDone) view.skipReward(); break;
     case 'lose': if (!net) game.newRun(); break; // 多人：出局後觀戰
   }
 }
+
+// 商店 / 週五升級：拉霸還在轉就先停下來看結果，不直接選
+function choose(i) {
+  if (game.mode === 'shop') game.buy(i);
+  else if (game.mode === 'reward') {
+    if (!view.rewardDone) view.skipReward();
+    else game.chooseUpgrade(i);
+  }
+}
 view.onSpace = () => { unlockAudio(); onSpace(); };
-view.onChoose = (i) => { unlockAudio(); game.chooseCard(i); };
+view.onChoose = (i) => { unlockAudio(); choose(i); };
+view.onReroll = () => { unlockAudio(); game.reroll(); };
 
 window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('.lil-gui')) return; // 在調參面板裡打字，不要動到遊戲
@@ -107,6 +153,7 @@ window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyC') view.toggleCamera();
   if (e.code === 'KeyP') view.togglePixel();
+  if (crewPreview) return;
   if (e.code === 'KeyR' && !net) { game.newRun(); view.shownMode = null; return; } // R 一律從第 1 週週一重來；多人不能自己重來
   // 多人、還沒開始：B 加入 AI 玩家、N 移除
   if (net && !net.started && (e.code === 'KeyB' || e.code === 'KeyN')) net.send(e.code === 'KeyB' ? 'addBot' : 'removeBot');
@@ -116,7 +163,8 @@ window.addEventListener('keydown', (e) => {
   if (game.mode !== 'play') {
     if (e.code === 'Space') { onSpace(); keys.delete('Space'); }
     const n = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
-    if (n && game.mode === 'cards') game.chooseCard(+n[1] - 1);
+    if (n) choose(+n[1] - 1);
+    if (e.code === 'Digit0' && game.mode === 'shop') game.reroll();
     return;
   }
   if (e.code === 'F2') view.debug = !view.debug;
@@ -134,12 +182,12 @@ window.addEventListener('blur', () => {
   workReleased = false;
 });
 
-const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換一份' }, { key: 'cam', label: '鏡頭' }]; // 3D 規則沒有當面推掉
-// 手機觸控：左半邊虛擬搖桿，右下按鈕；說明 / 地圖 / 拉霸 / 送醫院 點一下畫面 = 空白鍵；抽卡直接點卡片
+// 手機觸控（kayo）：左半邊虛擬搖桿，右下按鈕；非上班畫面點一下 = 空白鍵（商店 / 升級要點卡片）
+const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換一份' }, { key: 'cam', label: '鏡頭' }];
 const touch = createTouchControls({
-  buttons: BUTTONS,
+  buttons: crewPreview ? BUTTONS.filter(b => b.key === 'cam') : BUTTONS,
   isPlaying: () => game.mode === 'play',
-  canTap: () => !menu.isOpen && ['intro', 'map', 'daySlot', 'weekSlot', 'lose'].includes(game.mode),
+  canTap: () => !menu.isOpen && (['map', 'daySlot', 'lose'].includes(game.mode) || (game.mode === 'reward' && !view.rewardDone)),
   onTap: () => { unlockAudio(); onSpace(); },
 });
 function readTouch() {
@@ -168,7 +216,10 @@ function frame(now) {
   const work = keyboardWorkHeld() || tc.held.has('work');
   if (view.hitstop > 0) view.hitstop -= dt;
   else {
-    game.update(dt, { dx, dy, work, workPressed: workPressCount > 0, workPressCount, workReleased });
+    // 跑步：按住 Shift；手機把搖桿推到底
+    const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(tc.dx, tc.dy) >= 0.95;
+    game.update(dt, { dx, dy, work: !crewPreview && work, workPressed: workPressCount > 0,
+      workPressCount, workReleased, run, exploreOnly: crewPreview });
     workPressCount = 0;
     workReleased = false;
   }
@@ -180,7 +231,7 @@ function frame(now) {
     }
   }
   view.play(events);
-  // 畫面跟著遊戲階段切換（地圖 / 拉霸 / 上班 / 抽卡 / 送醫院）
+  // 畫面跟著遊戲階段切換（地圖 / 拉霸 / 上班 / 商店 / 週五升級 / 送醫院・開除）
   if (game.mode !== view.shownMode) view.showStage();
   view.update(dt);
   requestAnimationFrame(frame);

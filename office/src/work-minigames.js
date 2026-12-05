@@ -94,7 +94,7 @@ export class WorkMinigames {
   constructor(game) { this.game = game; }
 
   startMinigame(task, station, work = true) {
-    const difficulty = clamp(this.game.stress / 100, 0, 1);
+    const difficulty = clamp(this.game.stress / (this.game.stressMax ?? 100), 0, 1);
     this.game.focusId = task.id;
     this.game.minigame = { task, station, difficulty, elapsed: 0, pos: 0 };
     const cfg = WORK_MINIGAMES[task.type];

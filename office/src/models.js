@@ -3,10 +3,78 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 
 const BASE = './assets/models/';
 const loader = new GLTFLoader();
 const cache = new Map();
+const fbxLoader = new FBXLoader();
+const fbxCache = new Map();
+
+// 單獨的動畫檔（Mixamo FBX）：只拿動畫，模型本身不用
+function loadFbx(file) {
+  const url = /^(https?:)?\/\//.test(file) ? file : BASE + file;
+  if (!fbxCache.has(url)) {
+    fbxCache.set(url, fbxLoader.loadAsync(url).catch((e) => {
+      console.warn(`[models] 動畫載入失敗：${url}`, e);
+      return null;
+    }));
+  }
+  return fbxCache.get(url);
+}
+
+// 把 FBX 動畫套到角色的骨架上（同一套 Mixamo 骨頭名稱）：
+// - 只留角色身上有的骨頭，縮放軌道不要
+// - 兩邊 Hips 上層的座標系可能不同（有的檔案多一層旋轉 / 縮放的 Armature），
+//   Hips 的旋轉和位移先換到角色那邊的座標系
+// - Hips 位移只留垂直方向（坐下、走路起伏），水平固定在原地（移動交給遊戲）
+function relMatrix(obj, root) {
+  root.updateMatrixWorld(true);
+  return new THREE.Matrix4().copy(root.matrixWorld).invert().multiply(obj.matrixWorld);
+}
+function fitClip(fbx, model, name) {
+  const src = fbx.animations[0];
+  if (!src) return null;
+  const hipsName = src.tracks.find((t) => /Hips\.(position|quaternion)$/.test(t.name))?.name.split('.')[0];
+  const mH = hipsName && model.getObjectByName(hipsName);
+  const fH = hipsName && fbx.getObjectByName(hipsName);
+  let conv = null;
+  if (mH && fH) {
+    const mP = relMatrix(mH.parent, model), fP = relMatrix(fH.parent, fbx);
+    const mq = new THREE.Quaternion(), fq = new THREE.Quaternion(), tmp = new THREE.Vector3();
+    mP.decompose(tmp, mq, new THREE.Vector3());
+    fP.decompose(tmp, fq, new THREE.Vector3());
+    const mRest = new THREE.Vector3().setFromMatrixPosition(relMatrix(mH, model));
+    const fRest = new THREE.Vector3().setFromMatrixPosition(relMatrix(fH, fbx));
+    conv = {
+      q: mq.clone().invert().multiply(fq), // Hips 父層：FBX → 角色
+      fP, mPInv: mP.clone().invert(), mRest, fRest,
+      k: fRest.y ? mRest.y / fRest.y : 1,    // 身高比例（以 Hips 離地高度換算）
+    };
+  }
+  const tracks = [];
+  const v = new THREE.Vector3(), q = new THREE.Quaternion();
+  for (const t of src.tracks) {
+    const [node, prop] = t.name.split('.');
+    if (!model.getObjectByName(node) || prop === 'scale') continue;
+    if (node !== hipsName || !conv) { if (prop !== 'position') tracks.push(t.clone()); continue; }
+    const tr = t.clone();
+    if (prop === 'quaternion') {
+      for (let i = 0; i < tr.values.length; i += 4) {
+        q.fromArray(tr.values, i).premultiply(conv.q).toArray(tr.values, i);
+      }
+    } else if (prop === 'position') {
+      for (let i = 0; i < tr.values.length; i += 3) {
+        v.fromArray(tr.values, i).applyMatrix4(conv.fP); // FBX 根座標
+        const dy = (v.y - conv.fRest.y) * conv.k;
+        v.set(conv.mRest.x, conv.mRest.y + dy, conv.mRest.z).applyMatrix4(conv.mPInv);
+        v.toArray(tr.values, i);
+      }
+    } else continue;
+    tracks.push(tr);
+  }
+  return new THREE.AnimationClip(name, src.duration, tracks);
+}
 
 export async function loadManifest() {
   try {
@@ -73,8 +141,10 @@ function hideBoxes(group) {
 // 動畫名稱對照：用名字裡的關鍵字找（不分大小寫），也可以在 models.json 用 anims 指定
 const ANIM_KEYS = {
   idle: ['idle', 'stand'],
-  walk: ['walk', 'run'],
-  work: ['type', 'typing', 'work', 'punch'],
+  walk: ['walk'],
+  run: ['run', 'sprint'],
+  work: ['type', 'typing', 'work', 'punch', 'piano'],
+  phone: ['phone', 'call', 'talk'],
   drink: ['drink', 'yes', 'wave'],
   down: ['death', 'die', 'sad', 'sit'],
 };
@@ -99,16 +169,25 @@ export async function attachCharacter(c, spec) {
     for (const m of [].concat(o.material)) if (m.emissive) mats.push(m);
   });
   c.mats = mats;
-  if (inst.animations.length) {
+  // animFiles：另外的動畫檔（FBX），{ 狀態: 檔名 }，優先於模型內建的同名狀態
+  const extra = {};
+  for (const [st, file] of Object.entries(spec.animFiles ?? {})) {
+    const fbx = await loadFbx(file);
+    // 對照用的是模型本身（holder → inner → 模型），不含朝向修正和縮放
+    const clip = fbx && fitClip(fbx, inst.object.children[0].children[0], st);
+    if (clip) extra[st] = clip;
+  }
+  if (inst.animations.length || Object.keys(extra).length) {
     c.mixer = new THREE.AnimationMixer(inst.object);
     c.actions = {};
     for (const st of Object.keys(ANIM_KEYS)) {
-      const clip = pickClip(inst.animations, st, spec.anims);
+      const clip = extra[st] ?? pickClip(inst.animations, st, spec.anims);
       if (clip) c.actions[st] = c.mixer.clipAction(clip);
     }
     if (c.actions.down) { c.actions.down.setLoop(THREE.LoopOnce); c.actions.down.clampWhenFinished = true; }
     c.animState = null;
-    // 移動速度（單位/秒）達到這個值時，走路/跑步動畫用原速播放
+    // 移動速度（單位/秒）達到這個值時，走路 / 跑步動畫用原速播放
+    c.walkSpeed = spec.walkSpeed ?? 3.5;
     c.runSpeed = spec.runSpeed ?? 5.5;
     setCharAnim(c, 'idle');
   }
@@ -118,7 +197,9 @@ export async function attachCharacter(c, spec) {
 // 換動畫狀態（交叉淡入）；模型沒有那個動畫就退回 idle
 export function setCharAnim(c, state) {
   if (!c.mixer) return;
-  const next = c.actions[state] ? state : 'idle';
+  // 沒有這個動畫就找相近的：走 ↔ 跑、講電話 → 做事
+  const near = { walk: 'run', run: 'walk', phone: 'work' }[state];
+  const next = c.actions[state] ? state : c.actions[near] ? near : 'idle';
   if (next === c.animState) return;
   const from = c.actions[c.animState];
   const to = c.actions[next];
