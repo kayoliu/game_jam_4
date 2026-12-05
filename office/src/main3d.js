@@ -184,6 +184,11 @@ window.addEventListener('keydown', (e) => {
   // 測試工具：F3 直接下班，F4 完成手上所有任務（多人時關掉）
   if (e.code === 'F3' && !net) { e.preventDefault(); game.debugFinishDay(); return; }
   if (e.code === 'F4' && !net) { e.preventDefault(); game.debugCompleteAll(); return; }
+  // 教學提示顯示中（遊戲暫停）：空白鍵 / Enter / 工作鍵關掉提示，其他按鍵不動到遊戲
+  if (view.tutorOpen && game.mode === 'play') {
+    if (WORK_KEYS.includes(e.code)) view.dismissTutor();
+    return;
+  }
   if (game.mode !== 'play') {
     if (e.code === 'Space') { onSpace(); keys.delete('Space'); }
     const n = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
@@ -224,8 +229,9 @@ function readTouch() {
       workPressCount += tc.pressCount.get('work') ?? 0;
       workReleased ||= tc.released.has('work') && !touchWorkHeld;
     }
-    if (tc.pressed.has('cycle')) game.cycleFocus();
+    if (tc.pressed.has('cycle') && !view.tutorOpen) game.cycleFocus();
   }
+  if (view.tutorOpen && tc.pressed.has('work')) view.dismissTutor(); // 點畫面其他地方：壓黑那層自己會關
   if (tc.pressed.has('cam')) view.toggleCamera();
   return tc;
 }
@@ -248,7 +254,11 @@ function frame(now) {
   const dx = clamp1((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + tc.dx);
   const dy = clamp1((keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + tc.dy);
   const work = keyboardWorkHeld() || tc.held.has('work') || skin.held;
-  if (view.hitstop > 0) view.hitstop -= dt;
+  if (view.tutorOpen && game.mode === 'play') {
+    // 教學提示顯示中：遊戲暫停，這段時間按的工作鍵不算
+    workPressCount = 0;
+    workReleased = false;
+  } else if (view.hitstop > 0) view.hitstop -= dt;
   else {
     // 跑步：按住 Shift；手機按住右邊的「跑」按鈕（搖桿推到底不再自動跑，免得不小心耗體力）
     const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || tc.held.has('run');
