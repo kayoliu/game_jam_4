@@ -13,6 +13,21 @@ const SFX_FILES = {
   good: 'good.mp3',
   perfect: 'perfect.mp3',
   bossDrop: 'bossDrop.mp3',
+  miss: 'miss.mp3',
+  step: 'step.mp3',
+  stamp: 'stamp.mp3',
+  done: 'done.mp3',
+  fail: 'fail.mp3',
+  warn: 'warn.mp3',
+  phone: 'phone.mp3',
+  coffee: 'coffee.mp3',
+  combo: 'combo.mp3',
+  comboBreak: 'comboBreak.mp3',
+  tooMuch: 'tooMuch.mp3',
+  caught: 'caught.mp3',
+  phase: 'phase.mp3',
+  win: 'win.mp3',
+  lose: 'lose.mp3',
 };
 const MUSIC_FILE = 'bgm_work.mp3';
 
@@ -49,13 +64,14 @@ export function unlockAudio() {
 }
 
 // 播音檔；沒有這個音檔就回傳 false，讓呼叫的地方改用合成音
-function playFile(name, vol = 1) {
+function playFile(name, vol = 1, rate = 1) {
   const buf = buffers[name];
   if (!ctx || !buf) return false;
   const s = ctx.createBufferSource();
   const g = ctx.createGain();
   g.gain.value = vol;
   s.buffer = buf;
+  s.playbackRate.value = rate;
   s.connect(g).connect(sfxBus);
   s.start();
   return true;
@@ -134,25 +150,27 @@ function noise(dur, vol = 0.3, delay = 0) {
 export const sfx = {
   good: () => playFile('good') || tone(660, 0.07, { vol: 0.25 }),
   perfect: () => playFile('perfect') || (tone(880, 0.06, { vol: 0.3 }), tone(1320, 0.12, { vol: 0.25, delay: 0.05 })),
-  miss: () => tone(160, 0.15, { type: 'sawtooth', vol: 0.3, slide: -60 }),
-  step: () => tone(520, 0.08, { type: 'triangle', vol: 0.4, slide: 200 }),
-  stamp: () => { noise(0.035, 0.15); tone(145, 0.05, { type: 'triangle', vol: 0.22, slide: -65 }); },
+  miss: () => playFile('miss') || tone(160, 0.15, { type: 'sawtooth', vol: 0.3, slide: -60 }),
+  step: () => playFile('step') || tone(520, 0.08, { type: 'triangle', vol: 0.4, slide: 200 }),
+  stamp: () => playFile('stamp') || (noise(0.035, 0.15), tone(145, 0.05, { type: 'triangle', vol: 0.22, slide: -65 })),
   done: (mult = 1) => {
+    // 倍率越高音調越高（跟原本合成音一樣的算法）
+    if (playFile('done', 1, 1 + (mult - 1) * 0.25)) return;
     const base = 520 * (1 + (mult - 1) * 0.25);
     [0, 4, 7, 12].forEach((s, i) => tone(base * 2 ** (s / 12), 0.1, { type: 'triangle', vol: 0.35, delay: i * 0.05 }));
   },
-  fail: () => { tone(300, 0.25, { type: 'sawtooth', vol: 0.35, slide: -200 }); noise(0.2, 0.15); },
-  warn: () => { tone(740, 0.12, { vol: 0.3 }); tone(740, 0.12, { vol: 0.3, delay: 0.2 }); },
+  fail: () => { if (playFile('fail')) return; tone(300, 0.25, { type: 'sawtooth', vol: 0.35, slide: -200 }); noise(0.2, 0.15); },
+  warn: () => { if (playFile('warn')) return; tone(740, 0.12, { vol: 0.3 }); tone(740, 0.12, { vol: 0.3, delay: 0.2 }); },
   bossDrop: () => playFile('bossDrop') || (noise(0.25, 0.35), tone(110, 0.25, { type: 'square', vol: 0.4, slide: -40 })),
-  phone: () => { for (let i = 0; i < 4; i++) tone(i % 2 ? 1100 : 1300, 0.06, { vol: 0.2, delay: i * 0.07 }); },
-  coffee: () => tone(300, 0.3, { type: 'sine', vol: 0.4, slide: 500 }),
-  combo: () => [0, 7, 12, 19].forEach((s, i) => tone(660 * 2 ** (s / 12), 0.09, { vol: 0.3, delay: i * 0.06 })),
-  comboBreak: () => tone(400, 0.3, { type: 'triangle', vol: 0.3, slide: -300 }),
-  tooMuch: () => { tone(90, 0.5, { type: 'sawtooth', vol: 0.5, slide: 40 }); noise(0.4, 0.25); },
-  caught: () => { tone(500, 0.1, { vol: 0.4 }); tone(350, 0.25, { vol: 0.4, delay: 0.1 }); },
-  phase: () => [0, 4, 7].forEach((s, i) => tone(440 * 2 ** (s / 12), 0.15, { type: 'triangle', vol: 0.3, delay: i * 0.1 })),
-  win: () => [0, 4, 7, 12, 16].forEach((s, i) => tone(523 * 2 ** (s / 12), 0.18, { type: 'triangle', vol: 0.35, delay: i * 0.09 })),
-  lose: () => [0, -3, -7, -12].forEach((s, i) => tone(330 * 2 ** (s / 12), 0.25, { type: 'sawtooth', vol: 0.3, delay: i * 0.15 })),
+  phone: () => { if (playFile('phone')) return; for (let i = 0; i < 4; i++) tone(i % 2 ? 1100 : 1300, 0.06, { vol: 0.2, delay: i * 0.07 }); },
+  coffee: () => playFile('coffee') || tone(300, 0.3, { type: 'sine', vol: 0.4, slide: 500 }),
+  combo: () => { if (playFile('combo')) return; [0, 7, 12, 19].forEach((s, i) => tone(660 * 2 ** (s / 12), 0.09, { vol: 0.3, delay: i * 0.06 })); },
+  comboBreak: () => playFile('comboBreak') || tone(400, 0.3, { type: 'triangle', vol: 0.3, slide: -300 }),
+  tooMuch: () => { if (playFile('tooMuch')) return; tone(90, 0.5, { type: 'sawtooth', vol: 0.5, slide: 40 }); noise(0.4, 0.25); },
+  caught: () => { if (playFile('caught')) return; tone(500, 0.1, { vol: 0.4 }); tone(350, 0.25, { vol: 0.4, delay: 0.1 }); },
+  phase: () => { if (playFile('phase')) return; [0, 4, 7].forEach((s, i) => tone(440 * 2 ** (s / 12), 0.15, { type: 'triangle', vol: 0.3, delay: i * 0.1 })); },
+  win: () => { if (playFile('win')) return; [0, 4, 7, 12, 16].forEach((s, i) => tone(523 * 2 ** (s / 12), 0.18, { type: 'triangle', vol: 0.35, delay: i * 0.09 })); },
+  lose: () => { if (playFile('lose')) return; [0, -3, -7, -12].forEach((s, i) => tone(330 * 2 ** (s / 12), 0.25, { type: 'sawtooth', vol: 0.3, delay: i * 0.15 })); },
 };
 
 // 除錯：在 Console 打 __audio.setMusicVolume(0.5)
