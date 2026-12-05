@@ -18,6 +18,23 @@ const EASY = {
   dumpAt: 6,             // 手上幾份以上會想甩普通工作
   dumpChance: 0.25,
   shopBuys: 1,           // 下班最多買幾樣（買得起才買）
+  bounceTry: 0.3,        // 別人甩鍋過來時，試著彈回去的機率
+  bounceSigma: 0.14,     // 彈回去按的時機誤差（飛行進度的比例）
+};
+
+// 甩鍋測試房：一拿到工作就甩，優先甩給真人，也很會彈回去
+const PASS_TEST = {
+  ...EASY,
+  think: [0.3, 0.6],
+  walkMul: 1,
+  passMess: 1,
+  passToPlayer: 1,
+  dumpAt: 1,
+  dumpChance: 1,
+  bounceTry: 0.6,
+  bounceSigma: 0.08,
+  preferHuman: true,
+  feedEvery: 2.5,          // 每幾秒自己多一份工作（手上少於 4 份時），確保一直有鍋可甩
 };
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -25,11 +42,11 @@ const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 export class Bot {
   // send(type, data)：AI 要送給伺服器的訊息（ready / out / pass / status）
-  constructor(name, send) {
+  constructor(name, send, opts = {}) {
     this.name = name;
     this.send = send;
     this.game = new Game();
-    this.cfg = EASY;
+    this.cfg = opts.passTest ? PASS_TEST : EASY;
     this.target = null;      // { x, y, kind: 'station' | 'coworker', id, hold }
     this.thinkT = 0;
     this.workT = 0;          // 小遊戲還要多久出手
@@ -43,7 +60,7 @@ export class Bot {
   onMsg(m) {
     const g = this.game;
     if (m.t === 'go' && g.mode === 'daySlot' && g.slot) g.continueSlot();
-    if (m.t === 'pass' && m.task) g.receiveTask(m.task, m.fromName); // game3d 會把舊名稱 / 沒解鎖的工作換成可做的
+    if (m.t === 'pass' && m.task) g.receiveTask(m.task, m.fromName, m.from); // 先飛過來（可以彈回去）；舊名稱 / 沒解鎖的工作會換成可做的
     if (m.t === 'reset') { g.newRun(); this.readySent = false; this.outSent = false; this.target = null; this.flowT = rand(1, 2); }
   }
 
@@ -60,7 +77,7 @@ export class Bot {
     const g = this.game;
     return {
       stress: Math.round(g.stress), stressMax: g.stressMax, stamina: Math.round(g.stamina), staminaMax: g.staminaMax,
-      kpi: g.kpi, wallet: g.wallet, kpiDay: g.kpiDay, quota: g.quota, strikes: g.strikes, rank: g.rankName,
+      kpi: g.kpi, passTotal: g.passTotal, bounceTotal: g.bounceTotal, wallet: g.wallet, kpiDay: g.kpiDay, quota: g.quota, strikes: g.strikes, rank: g.rankName,
       tasks: g.tasks.length, mode: g.mode, day: g.dayName, week: g.week,
     };
   }
@@ -111,10 +128,21 @@ export class Bot {
 
   play(dt) {
     const g = this.game;
+    if (this.cfg.feedEvery) {
+      this.feedT = (this.feedT ?? 0) - dt;
+      if (this.feedT <= 0) {
+        this.feedT = this.cfg.feedEvery;
+        if (g.tasks.length < 4 && g.availableTasks?.length) g.addTask(pickOne(g.availableTasks));
+      }
+    }
     this.thinkT -= dt;
     if (this.thinkT <= 0 && !g.minigame) { this.thinkT = rand(...this.cfg.think); this.decide(); }
 
     const input = { dx: 0, dy: 0, work: false, workPressed: false, workPressCount: 0, workReleased: false, run: false };
+    // 別人甩鍋飛過來：偶爾試著彈回去（時機很歪）
+    const inc = g.incoming[0];
+    if (inc && !inc.plan) inc.plan = Math.random() < this.cfg.bounceTry ? TUNE.bounceAt + (Math.random() + Math.random() + Math.random() - 1.5) / 0.5 * this.cfg.bounceSigma : Infinity;
+    if (inc && inc.t / TUNE.bounceWindow >= inc.plan) { input.workPressed = true; input.workPressCount = 1; }
     const t = this.target;
     if (g.minigame) {
       // 做小遊戲中：手慢，時間到才出手（不按 = 讓 game3d 自己倒數）
@@ -149,7 +177,7 @@ export class Bot {
       this.workT = total * rand(...this.cfg.workTime);
     }
     for (const e of g.drainEvents()) {
-      if (e.type === 'passRemote') this.send('pass', { to: e.to, task: e.job });
+      if (e.type === 'passRemote' || e.type === 'bounced') this.send('pass', { to: e.to, task: e.job });
       if (e.type === 'gameOver' && e.result !== 'win') this.send('status', { s: this.status() });
     }
   }
@@ -213,6 +241,8 @@ export class Bot {
     const ok = g.coworkers.filter((cw) => !(cw.out > 0) && !(cw.remote && cw.remote.out));
     const players = ok.filter((cw) => cw.remote && g.passCool <= 0);
     const npcs = ok.filter((cw) => !cw.remote);
+    const humans = players.filter((cw) => !cw.remote.bot);
+    if (this.cfg.preferHuman && humans.length && Math.random() < 0.75) return pickOne(humans);
     const pool = players.length && (Math.random() < this.cfg.passToPlayer || !npcs.length) ? players : npcs;
     return pool.length ? pickOne(pool) : null;
   }

@@ -103,12 +103,14 @@ const freeSeat = (room) => {
 };
 
 // ---------- AI 玩家 ----------
+// 房名「甩鍋測試」開頭 = 測試房：AI 狂甩鍋給真人、也很會彈回去；第一個人進來自動補 2 個 AI
+const isPassTest = (key) => String(key).startsWith('甩鍋測試');
 function addBot(room, key) {
   if (room.started || room.players.size >= MAX_PLAYERS) return;
   const used = new Set([...room.players.values()].map((p) => p.name));
   const name = BOT_NAMES.find((n) => !used.has(n)) ?? `AI ${nextId}`;
   const p = { id: nextId++, name, seat: freeSeat(room), ready: false, out: false, sock: null };
-  p.bot = new Bot(name, (t, data = {}) => handle(room, p, { t, ...data }));
+  p.bot = new Bot(name, (t, data = {}) => handle(room, p, { t, ...data }), { passTest: isPassTest(key) });
   room.players.set(p.id, p);
   sendRoster(room);
   console.log(`[${key}] ${name} 加入（AI，${room.players.size}/${MAX_PLAYERS}）`);
@@ -180,6 +182,7 @@ function onMessage(conn, msg) {
     wsSend(conn.sock, { t: 'welcome', id: p.id, seat, lan: lanIps()[0] });
     sendRoster(room);
     console.log(`[${key}] ${p.name} 加入（${room.players.size}/${MAX_PLAYERS}）`);
+    if (isPassTest(key) && room.players.size === 1) { addBot(room, key); addBot(room, key); }
     return;
   }
   if (conn.room) handle(conn.room, conn.player, msg, conn.key);

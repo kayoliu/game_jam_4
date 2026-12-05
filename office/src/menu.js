@@ -22,6 +22,7 @@ export function createMenu({ net, onSolo, onEnter }) {
           <button class="mbig" data-act="solo">👤<span>單人</span><small>自己撐過一週</small></button>
           <button class="mbig" data-act="multi">👥<span>多人</span><small>最多 4 人，可加 AI</small></button>
         </div>
+        <div class="mrow"><button class="mbtn" data-act="passTest">🔁 甩鍋測試（AI 狂甩給你，練彈回去）</button></div>
         <a class="mpractice" href="./3d.html#practice=ranks">職位切換試玩</a>
       </div>`;
     } else if (screen === 'join') {
@@ -56,12 +57,13 @@ export function createMenu({ net, onSolo, onEnter }) {
 
   function roomHtml() {
     const n = net;
+    const test = String(n.room).startsWith('甩鍋測試');
     const rows = [];
     for (let seat = 0; seat < 4; seat++) {
       const p = n.players.find((x) => x.seat === seat);
       if (!p) { rows.push('<div class="mslot empty">（空位）</div>'); continue; }
       const me = p.id === n.id;
-      rows.push(`<div class="mslot${me ? ' me' : ''}">${me ? '⭐' : p.bot ? '🤖' : '🎮'} ${esc(p.name)}${p.bot ? '<small>簡單</small>' : ''}</div>`);
+      rows.push(`<div class="mslot${me ? ' me' : ''}">${me ? '⭐' : p.bot ? '🤖' : '🎮'} ${esc(p.name)}${p.bot ? `<small>${test ? '狂甩鍋' : '簡單'}</small>` : ''}</div>`);
     }
     const full = n.players.length >= 4, hasBot = n.players.some((p) => p.bot);
     const lan = n.lan ? `${location.protocol}//${n.lan}:${location.port}` : location.origin;
@@ -73,6 +75,7 @@ export function createMenu({ net, onSolo, onEnter }) {
           <button class="mbtn" data-act="addBot"${full ? ' disabled' : ''}>＋ AI 玩家</button>
           <button class="mbtn" data-act="removeBot"${hasBot ? '' : ' disabled'}>－ AI 玩家</button>
         </div>
+        ${test ? '<div class="mhint">🔁 甩鍋測試房：AI 一拿到工作就甩給你，也會把你甩的彈回來。工作飛過來、圈圈對齊時按工作鍵 = 已讀不回</div>' : ''}
         <div class="mhint">朋友用同一個網路開：${esc(lan)}/3d.html?room=${esc(n.room)}（或開 3d.html → 多人 → 點房間）</div>`;
     return `<div class="mbox">
       <div class="mtitle">🌐 房間「${esc(n.room)}」</div>
@@ -139,6 +142,12 @@ export function createMenu({ net, onSolo, onEnter }) {
     const act = b.dataset.act;
     if (act === 'solo') { close(); onSolo(); }
     if (act === 'multi') open('join');
+    if (act === 'passTest') {
+      const q = new URLSearchParams({ room: `甩鍋測試-${Math.floor(Math.random() * 900 + 100)}` });
+      const name = localStorage.getItem(NAME_KEY);
+      if (name) q.set('name', name);
+      location.search = q.toString();
+    }
     if (act === 'back') open('main');
     if (act === 'join') join();
     if (act === 'pick') join(b.dataset.room);
