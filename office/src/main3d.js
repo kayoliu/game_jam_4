@@ -17,6 +17,16 @@ document.addEventListener('touchend', (e) => {
 }, { passive: false });
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
+// 手機第一次點畫面就切全螢幕、鎖橫向（Android Chrome 支援；iPhone 不支援，要用「加入主畫面」）
+if (matchMedia('(pointer: coarse)').matches && document.documentElement.requestFullscreen) {
+  addEventListener('pointerup', function goFull() {
+    removeEventListener('pointerup', goFull);
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => screen.orientation?.lock?.('landscape'))
+      .catch(() => {});
+  });
+}
+
 const game = new Game();
 const view = new View3D(game);
 view.init(document.getElementById('stage'));
@@ -151,7 +161,9 @@ function frame(now) {
   const work = WORK_KEYS.some((k) => keys.has(k)) || tc.held.has('work');
   if (view.hitstop > 0) view.hitstop -= dt;
   else {
-    game.update(dt, { dx, dy, work, workPressed });
+    // 跑步：按住 Shift；手機把搖桿推到底
+    const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(tc.dx, tc.dy) >= 0.95;
+    game.update(dt, { dx, dy, work, workPressed, run });
     workPressed = false;
   }
   const events = game.drainEvents();

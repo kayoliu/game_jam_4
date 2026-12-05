@@ -299,12 +299,33 @@ export class View3D {
 
   init(stage) {
     this.stage = stage;
+    // iPhone 瀏海 / 動態島 / 底部橫條：用 safe-area 量出被遮住的寬度，畫面只放在安全範圍內
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;'
+      + 'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    document.body.appendChild(probe);
     const fit = () => {
-      const s = Math.min(innerWidth / W, innerHeight / H);
-      stage.style.transform = `translate(${-W * s / 2}px, ${-H * s / 2}px) scale(${s})`;
+      const cs = getComputedStyle(probe);
+      const t = parseFloat(cs.paddingTop) || 0, r = parseFloat(cs.paddingRight) || 0;
+      const b = parseFloat(cs.paddingBottom) || 0, l = parseFloat(cs.paddingLeft) || 0;
+      // 底部橫條那一條只是地板，畫面可以延伸過去（觸控按鈕自己會避開）
+      const aw = innerWidth - l - r, ah = innerHeight - t;
+      // 螢幕比 16:9 寬（手機橫拿）→ 畫面跟著變寬，左右不留黑邊；高度固定 768，鏡頭看得更寬
+      const SW = Math.round(Math.min(H * 2.3, Math.max(W, H * aw / ah)));
+      const s = Math.min(aw / SW, ah / H);
+      if (SW !== this.SW) {
+        this.SW = SW;
+        stage.style.width = `${SW}px`;
+        if (this.renderer) this.applyPixel();
+        if (this.camera) { this.camera.aspect = SW / H; this.camera.updateProjectionMatrix(); }
+      }
+      stage.style.left = `${l + aw / 2}px`;
+      stage.style.top = `${t + ah / 2}px`;
+      stage.style.transform = `translate(${-SW * s / 2}px, ${-H * s / 2}px) scale(${s})`;
     };
     fit();
     addEventListener('resize', fit);
+    addEventListener('orientationchange', () => setTimeout(fit, 300)); // iOS 轉向後 safe-area 晚一點才更新
 
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: false });
     r.shadowMap.enabled = true;
@@ -314,7 +335,7 @@ export class View3D {
 
     const scene = this.scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0b0c12);
-    this.camera = new THREE.PerspectiveCamera(36, W / H, 0.5, 200);
+    this.camera = new THREE.PerspectiveCamera(36, this.SW / H, 0.5, 200);
     this.camPos = new THREE.Vector3(0, 26, 19);
     this.camTarget = new THREE.Vector3(0, 0, 0.6);
 
@@ -378,7 +399,7 @@ export class View3D {
   applyPixel() {
     const q = this.pixel ? 0.5 : Math.min(devicePixelRatio, 2);
     this.renderer.setPixelRatio(1);
-    this.renderer.setSize(Math.round(W * q), Math.round(H * q), false);
+    this.renderer.setSize(Math.round((this.SW ?? W) * q), Math.round(H * q), false);
     this.renderer.domElement.classList.toggle('pixel', this.pixel);
   }
   togglePixel() { this.pixel = !this.pixel; this.applyPixel(); }
@@ -694,7 +715,8 @@ export class View3D {
     this.desk(68, 372, 202, 112, { binders: [0xc0392b, 0x2e8b57, 0x1e5aa8], papers: 3 });
     this.desk(276, 372, 202, 112, { papers: 6 });
     this.chair(170, 258);
-    this.chair(448, 270, Math.PI + 0.7); // 你的椅子被推開了
+    this.myChair = this.chair(448, 270, Math.PI + 0.7); // 你的椅子被推開了（坐下寫程式時會滑過來）
+    this.myChair.userData.home = { pos: this.myChair.position.clone(), rot: this.myChair.rotation.y };
     this.chair(585, 258);
     this.chair(170, 520);
     this.chair(375, 522);
@@ -909,10 +931,10 @@ export class View3D {
     this.passHint.id = 'passHint';
   }
 
-  // 世界座標 → 畫面座標（設計解析度 1376x768）
+  // 世界座標 → 畫面座標（高 768，寬 = this.SW，跟著螢幕比例）
   project(v) {
     const p = v.clone().project(this.camera);
-    return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H];
+    return [(p.x + 1) / 2 * this.SW, (1 - p.y) / 2 * H];
   }
   place(el, v, ax = -50, ay = -100, dy = 0) {
     const [x, y] = this.project(v);
@@ -1315,7 +1337,7 @@ export class View3D {
         case 'stepDone': sfx.step(); this.floatAt(this.pHead(P, 0.9), '✔ 下一步', 0x4fc3f7); break;
         case 'taskFailed':
           sfx.fail();
-          this.floatScreen(W / 2, 200, `${TASK_TYPES[e.task.type].icon} 搞砸了！壓力 +${e.stress}`, 0xef5350);
+          this.floatScreen(this.SW / 2, 200, `${TASK_TYPES[e.task.type].icon} 搞砸了！壓力 +${e.stress}`, 0xef5350);
           this.shake = 0.3;
           break;
         case 'comboTier':
@@ -1324,7 +1346,7 @@ export class View3D {
           break;
         case 'comboBreak':
           sfx.comboBreak();
-          this.floatScreen(W - 140, 320, `${e.combo} COMBO 中斷${e.reason === 'late' ? '（逾期）' : e.reason === 'caught' ? '（被抓）' : ''}`, 0x90a4ae);
+          this.floatScreen(this.SW - 140, 320, `${e.combo} COMBO 中斷${e.reason === 'late' ? '（逾期）' : e.reason === 'caught' ? '（被抓）' : ''}`, 0x90a4ae);
           break;
         case 'bossWarn': sfx.warn(); break;
         case 'refill':
@@ -1556,16 +1578,18 @@ export class View3D {
   }
 
   // ---------- 角色動作 ----------
-  animChar(c, x, y, dt, { moving, working, face, down, heavy }) {
+  animChar(c, x, y, dt, { moving, running, working, face, down, heavy }) {
     // 有 .glb 模型且帶動畫：播模型自己的動畫（下面的方塊四肢擺動照算，但方塊已隱藏）
     const pos = new THREE.Vector3(wx(x), 0, wz(y));
     const d = pos.clone().sub(c.root.position);
     if (c.mixer) {
-      setCharAnim(c, down ? 'down' : moving ? 'walk' : working === 'drink' ? 'drink' : working ? 'work' : 'idle');
-      // 跑步動畫速度跟著實際移速（累了變慢、加速升級變快），腳才不會在地上滑
-      if (moving && c.actions.walk && dt > 0) {
+      setCharAnim(c, down ? 'down' : moving ? (running ? 'run' : 'walk')
+        : working === 'drink' ? 'drink' : working === 'phone' ? 'phone' : working === 'typing' ? 'work' : 'idle');
+      // 走路 / 跑步動畫速度跟著實際移速（累了變慢、加速升級變快），腳才不會在地上滑
+      const act = moving && c.actions[c.animState];
+      if (act && dt > 0 && (c.animState === 'walk' || c.animState === 'run')) {
         const sp = d.length() / dt;
-        c.actions.walk.timeScale = THREE.MathUtils.clamp(sp / c.runSpeed, 0.5, 2.2);
+        act.timeScale = THREE.MathUtils.clamp(sp / (c.animState === 'run' ? c.runSpeed : c.walkSpeed), 0.5, 2.2);
       }
       c.mixer.update(dt);
     }
@@ -1588,10 +1612,12 @@ export class View3D {
     } else {
       c.legL.rotation.x *= 0.7; c.legR.rotation.x *= 0.7;
       c.body.position.y = 0;
-      if (working === 'typing') {
+      if (working === 'typing' || working === 'stand') {
         c.armL.rotation.x = -1.1 + Math.sin(now * 30) * 0.15;
         c.armR.rotation.x = -1.1 - Math.sin(now * 30) * 0.15;
         c.body.position.y = Math.abs(Math.sin(now * 20)) * 0.03;
+      } else if (working === 'phone') { // 方塊版：右手拿話筒貼耳朵
+        c.armR.rotation.x = -2.5; c.armL.rotation.x *= 0.7;
       } else if (working === 'drink') {
         c.armR.rotation.x = -1.9; c.armL.rotation.x *= 0.7;
         c.head.rotation.x = -0.25;
@@ -1641,9 +1667,30 @@ export class View3D {
     const working = p.working;
     this.animChar(P, p.x, p.y, dt, {
       moving: p.moving,
-      working: working === 'cooler' || working === 'coffee' ? 'drink' : working ? 'typing' : null,
+      running: p.running,
+      // 電腦 = 坐下打字（彈鋼琴）；印表機、交給老闆 = 站著（模型版不坐，方塊版照樣擺手）
+      working: working === 'cooler' || working === 'coffee' ? 'drink' : working === 'phone' ? 'phone' : working === 'pc' ? 'typing' : working ? 'stand' : null,
       face: working ? FACE[working] : null,
     });
+    // 寫程式坐下（彈鋼琴動畫是坐姿）：椅子滑到身體下面，椅面壓低一點配合坐姿；離開就滑回去
+    const ch = this.myChair;
+    if (ch) {
+      const sit = working === 'pc' && P.animState === 'work';
+      const home = ch.userData.home;
+      const k = Math.min(1, dt * 10);
+      const to = sit ? P.root.position.clone().add(new THREE.Vector3(0, 0, 0.15)) : home.pos;
+      ch.position.lerp(to, k);
+      ch.rotation.y += ((sit ? Math.PI : home.rot) - ch.rotation.y) * k;
+      ch.scale.y += ((sit ? 0.75 : 1) - ch.scale.y) * k;
+    }
+    // 跑步：腳邊揚起灰塵
+    this.runDustT = (this.runDustT ?? 0) - dt;
+    if (p.running && this.runDustT <= 0) {
+      this.runDustT = 0.07;
+      const v = P.root.position.clone();
+      v.y = 0.1;
+      this.puff(v, 0xd8c8b0, 0.6, 0.14);
+    }
     const flash = Math.floor(performance.now() / 250) % 2;
     this.drainFlash = Math.max(0, (this.drainFlash ?? 0) - dt);
     const tint = this.drainFlash > 0 ? 0x601818 : g.staminaRatio < 0.25 && flash ? 0x303050 : g.stress > 75 && flash ? 0x602020 : 0x000000;
@@ -1859,7 +1906,10 @@ export class View3D {
     this.hud.stressNum.textContent = Math.round(g.stress);
     const db = g.dayBuff;
     this.hud.buff.textContent = db ? `今日 ${db.icon}${db.name}` : '';
-    this.hud.drain.textContent = low ? '🚑 體力快沒了！去茶水間' : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}`;
+    this.hud.drain.textContent = low ? '🚑 體力快沒了！去茶水間'
+      : g.player.running ? `🏃 跑步中 體力 -${TUNE.runStamina}/秒`
+      : g.player.winded ? '😮‍💨 喘不過氣，跑不動'
+      : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}　Shift 跑步`;
     this.hud.drain.style.color = g.drainPerTick >= TUNE.stressDrainMax * 0.6 || low ? '#ff8a80' : '#c9cbd6';
     const next = g.nextRank, cur = RANKS[g.rank];
     this.hud.rank.textContent = `👔 ${g.rankName}`;
