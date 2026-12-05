@@ -3,8 +3,8 @@
 // - 想要中文名稱或滑桿範圍：在下面的 LABELS 加一行 '路徑': ['名稱', 最小, 最大, 間隔]
 // - 調過的數值存在瀏覽器（localStorage），重新整理還在；「匯出」會複製成 JSON
 import GUI from 'https://cdn.jsdelivr.net/npm/lil-gui@0.20/+esm';
-import { TUNE, METERS, TASK_TYPES, URGENCY } from './game3d.js';
-import { RANKS, DAY_BUFFS, WEEK_BUFFS, CARDS, CARD_TIERS } from './progress3d.js';
+import { TUNE, METERS, TASK_TYPES, URGENCY, TRAITS } from './game3d.js';
+import { RANKS, SLOT_SYMBOLS, CARDS, CARD_TIERS } from './progress3d.js';
 
 const STORE_KEY = 'toomuch3d.tune.v1';
 
@@ -15,9 +15,9 @@ const SECTIONS = [
   ['任務種類', 'TASK_TYPES', TASK_TYPES],
   ['緊急層級', 'URGENCY', URGENCY],
   ['職級 KPI 門檻', 'RANKS', RANKS],
-  ['每日拉霸', 'DAY_BUFFS', DAY_BUFFS],
-  ['週末拉霸', 'WEEK_BUFFS', WEEK_BUFFS],
-  ['下班抽卡', 'CARDS', CARDS],
+  ['同事個性', 'TRAITS', TRAITS],
+  ['上班前拉霸（每個 / 三同大獎）', 'SLOT_SYMBOLS', SLOT_SYMBOLS],
+  ['下班商店', 'CARDS', CARDS],
   ['卡片稀有度', 'CARD_TIERS', CARD_TIERS],
 ];
 
@@ -56,17 +56,25 @@ const LABELS = {
   'TUNE.phoneInterval': ['電話間隔 [第1天, 到頂]'],
   'TUNE.deadlineMul': ['時限倍率 [第1天, 到頂]'],
   'TUNE.urgentChance': ['⚡急 機率 [第1天, 到頂]'],
-  'TUNE.grudgeMax': ['同事怨氣上限', 1, 10, 1],
   'TUNE.grudgeCool': ['怨氣消退秒數', 1, 60, 1],
   'TUNE.grudgeReturn': ['怨氣爆發丟回份數', 0, 6, 1],
   'TUNE.messTime': ['爛攤子冒煙秒數', 0, 15, 0.5],
   'TUNE.messGrudge': ['甩爛攤子怨氣', 0, 5, 1],
   'TUNE.messCaughtMul': ['甩爛攤子被抓倍率', 1, 5, 0.5],
-  'TUNE.slotMatchMul': ['拉霸倍率 [1同, 2同, 3同]'],
-  'TUNE.cardBase': ['抽卡基本選項', 1, 6, 1],
-  'TUNE.cardMoreDone': ['完成幾份多一張'],
-  'TUNE.cardRareCombo': ['稀有卡需要連擊', 1, 30, 1],
-  'TUNE.cardEpicCombo': ['史詩卡需要連擊', 1, 40, 1],
+  'TUNE.snitchStress': ['被告狀 壓力', 0, 30, 1],
+  'TUNE.rewardJackpot': ['週五升級拉霸大獎機率', 0, 1, 0.01],
+  'TUNE.cardBase': ['商店基本上架數', 1, 6, 1],
+  'TUNE.cardMoreDone': ['完成幾份多上架一個'],
+  'TUNE.cardRareCombo': ['稀有貨需要連擊', 1, 30, 1],
+  'TUNE.cardEpicCombo': ['史詩貨需要連擊', 1, 40, 1],
+  'TUNE.shopPrice': ['永久加成基本價', 0, 300, 5],
+  'TUNE.shopPriceStep': ['每買一個漲價', 0, 100, 5],
+  'TUNE.shopTierPrice': ['價格倍率 [普通, 稀有, 史詩]'],
+  'TUNE.shopItemPrice': ['明天道具價格', 0, 200, 5],
+  'TUNE.shopReroll': ['重新進貨價格', 0, 200, 5],
+  'TUNE.quota': ['每日業績目標（依職級）'],
+  'TUNE.quotaWeekAdd': ['每週目標增加比例', 0, 1, 0.05],
+  'TUNE.strikesMax': ['幾次沒達標開除', 1, 10, 1],
 };
 
 const SKIP_KEYS = new Set(['color']); // 顏色不放進面板
@@ -76,7 +84,7 @@ function walk(obj, path, cb) {
   for (const [k, v] of Object.entries(obj)) {
     if (SKIP_KEYS.has(k)) continue;
     const p = `${path}.${k}`;
-    if (typeof v === 'number') cb(p, obj, k);
+    if (typeof v === 'number') { if (Number.isFinite(v)) cb(p, obj, k); }
     else if (v && typeof v === 'object') walk(v, p, cb);
   }
 }
@@ -126,6 +134,7 @@ export function initTunePanel(game) {
       if (SKIP_KEYS.has(k)) continue;
       const p = `${path}.${k}`;
       if (typeof v === 'number') {
+        if (!Number.isFinite(v)) continue; // 新人的怨氣上限是無限大，不放進面板
         const [name, min, max, step] = LABELS[p] ?? [k];
         const c = min != null ? folder.add(obj, k, min, max, step) : folder.add(obj, k);
         c.name(name).onChange(onChange);
