@@ -9,6 +9,7 @@ import { RANKS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, effectText } from './progres
 import { sfx } from './sfx.js';
 import { WorkGameView } from './work-game-view.js';
 import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance } from './models.js';
+import { quality } from './quality.js';
 
 const S = 40;
 const wx = (x) => (x - W / 2) / S;
@@ -130,6 +131,7 @@ const SKY_KEYS = [
   { m: 540, top: 0x121838, bot: 0x7a3458, sun: 0xff5a28, sunI: 0.9, hemi: 0x9a9ac8, hemiI: 1.0, bld: 0x1e1a30, bldFar: 0x352a48, cloud: 0x5a4060 },
 ];
 const _ca = new THREE.Color(), _cb = new THREE.Color();
+const _projV = new THREE.Vector3(), _heatRed = new THREE.Color(0xff5a4a);
 function skyAt(min) {
   const m = Math.max(0, Math.min(540, min));
   let i = 0;
@@ -342,6 +344,11 @@ export class View3D {
         if (this.renderer) this.applyPixel();
         if (this.camera) { this.camera.aspect = SW / H; this.camera.updateProjectionMatrix(); }
       }
+      // 低畫質檔：畫布解析度跟著畫面縮放比 s 換算，縮放變了就重算
+      if (this.stageScale !== s) {
+        this.stageScale = s;
+        if (this.renderer && quality.name === 'low') this.applyPixel();
+      }
       stage.style.left = `${l + aw / 2}px`;
       stage.style.top = `${t + ah / 2}px`;
       stage.style.transform = `translate(${-SW * s / 2}px, ${-H * s / 2}px) scale(${s})`;
@@ -367,7 +374,7 @@ export class View3D {
     const sun = this.sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
     sun.position.set(-9, 22, 12);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize); // 手機 1024（太陽每幀在動、角色也在動，不能停更新）
     Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 16, bottom: -16, near: 1, far: 60 });
     sun.shadow.bias = -0.0008;
     scene.add(sun, sun.target);
@@ -421,7 +428,11 @@ export class View3D {
   }
 
   applyPixel() {
-    const q = this.pixel ? 0.5 : Math.min(devicePixelRatio, 2);
+    // 高畫質：dpr 最高 2（原樣）。低畫質：畫布像素 = 螢幕實際像素（dpr 最高 1.5）；
+    // stage 會被 CSS 縮小 s 倍（手機約 0.5），原本畫布比螢幕多好幾倍像素
+    const q = this.pixel ? 0.5
+      : quality.name === 'low' ? Math.min(1.5, Math.max(0.4, (this.stageScale ?? 1) * Math.min(devicePixelRatio, quality.maxPixelRatio)))
+      : Math.min(devicePixelRatio, 2);
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(Math.round((this.SW ?? W) * q), Math.round(H * q), false);
     this.renderer.domElement.classList.toggle('pixel', this.pixel);
@@ -1036,7 +1047,7 @@ export class View3D {
       boss: '❗ 老闆要出來了！摸魚被看到會加壓力',
       phone: '📞 電話響了！走過去接，是很快就能做完的小任務',
       pass: `🙋 忙不過來？站到同事旁邊按 ${key} 甩鍋（甩出去的沒有 KPI）`,
-      mp_pass: `🎯 想甩鍋給其他玩家：按右邊的「🎯 甩鍋」${touch ? '' : '（或 E 鍵）'}，再點要甩給誰（老闆不在時才能甩，每 3 秒一次）。也可以走到藍色光圈的位子按 ${key}`,
+      mp_pass: `🎯 想甩鍋給其他玩家：按右邊的「🎯 甩鍋」${touch ? '' : '（或 E 鍵）'}，再點要甩給誰（老闆不在時才能甩，每 5 秒一次）。也可以走到藍色光圈的位子按 ${key}`,
       mp_bounce: `↩ 別人甩過來時，畫面中間會跳出「彈回」按鈕：等圈圈縮到對齊、按鈕變金色的瞬間按下去 = 彈回給他。按歪了會更慘`,
     }[id] ?? '';
   }
@@ -1159,12 +1170,13 @@ export class View3D {
 
   // 世界座標 → 畫面座標（高 768，寬 = this.SW，跟著螢幕比例）
   project(v) {
-    const p = v.clone().project(this.camera);
+    const p = _projV.copy(v).project(this.camera); // 共用暫存向量，不每次 clone
     return [(p.x + 1) / 2 * this.SW, (1 - p.y) / 2 * H];
   }
   place(el, v, ax = -50, ay = -100, dy = 0) {
     const [x, y] = this.project(v);
-    el.style.transform = `translate(${x}px, ${y + dy}px) translate(${ax}%, ${ay}%)`;
+    const tf = `translate(${x}px, ${y + dy}px) translate(${ax}%, ${ay}%)`;
+    if (el._tf !== tf) { el._tf = tf; el.style.transform = tf; } // 沒動就不寫 style，省瀏覽器 layout
   }
   gp(x, y, h = 0) { return new THREE.Vector3(wx(x), h, wz(y)); }
 
@@ -1191,6 +1203,7 @@ export class View3D {
     if (this.game.mode !== 'play') this.workGames.reset();
     const mode = this.game.mode;
     this.shownMode = mode;
+    this.spectating = false; // 多人被開除：結算收起來觀戰中（toggleLoseOverlay）
     if (mode === 'map') this.showMap();
     else if (mode === 'daySlot') this.showSlot();
     else if (mode === 'shop') { this.shopMsg = ''; this.showShop(); }
@@ -1202,6 +1215,7 @@ export class View3D {
   // 坐在同事位置上的玩家：手上幾份、壓力
   remoteStatus(r) {
     const st = this.net?.status[r.id];
+    if (r.hosp && !r.out) return '🏥 住院中，明天回來';
     if (r.out || !st) return '';
     return `📄 ${st.tasks} 份｜壓力 ${Math.round(st.stress / st.stressMax * 100)}%`;
   }
@@ -1406,7 +1420,7 @@ export class View3D {
     if (n.error) return [`⚠️ ${n.error}`];
     const names = n.players.map((p) => `${p.id === n.id ? '⭐' : ''}${p.bot ? '🤖' : ''}${p.name}${p.out ? '💀' : p.ready ? '✅' : ''}`).join('、');
     const lines = [`🌐 房間「${n.room}」${n.players.length}/4 人：${names || '連線中…'}　（甩鍋給坐在同事位置上的玩家）`];
-    if (!n.started) lines.push('🤖 按 B 加入 AI 玩家（簡單）、N 移除（右上角也有按鈕）');
+    if (!n.started) lines.push('🤖 按 B 加入 AI 玩家（簡單）、N 移除');
     return lines;
   }
 
@@ -1457,22 +1471,15 @@ export class View3D {
     if (!this.netPanel) {
       this.netPanel = document.createElement('div');
       this.netPanel.id = 'netPanel';
-      this.netBots = document.createElement('div');
-      this.netBots.className = 'npBots';
-      for (const [label, t] of [['＋ AI 玩家', 'addBot'], ['－ AI', 'removeBot']]) {
-        const b = document.createElement('button');
-        b.textContent = label;
-        // 用 pointerup 並擋住冒泡：不要被當成「點畫面 = 空白鍵」
-        b.addEventListener('pointerup', (e) => { e.stopPropagation(); this.net.send(t); });
-        this.netBots.appendChild(b);
-      }
+      // ＋AI / －AI 只在房間視窗（menu.js）裡按；鍵盤 B / N 仍由 main3d.js 處理（伺服器開始後會忽略）
       this.netRows = document.createElement('div');
-      this.netPanel.append(this.netBots, this.netRows);
+      this.netPanel.append(this.netRows);
       this.overlay.parentElement.insertBefore(this.netPanel, this.overlay);
     }
     const rows = n.others.map((p) => {
       const st = n.status[p.id];
       if (p.out) return `<div class="np out">💀 ${p.name}　出局</div>`;
+      if (st?.mode === 'hospital') return `<div class="np out">🏥 ${p.name}　住院中（明天回來）</div>`;
       const icon = p.bot ? '🤖' : '🎮';
       if (!st) return `<div class="np">${icon} ${p.name}　…</div>`;
       const pct = Math.round(st.stress / st.stressMax * 100);
@@ -1481,13 +1488,8 @@ export class View3D {
     if (n.error) rows.unshift(`<div class="np out">⚠️ ${n.error}</div>`);
     const html = rows.join('');
     if (html !== this.netPanelHtml) { this.netRows.innerHTML = html; this.netPanelHtml = html; }
-    // 還沒開始：可以加 / 移除 AI 玩家
-    const canBot = !n.started && !n.error && ['map', 'daySlot'].includes(this.game.mode);
-    this.netBots.style.display = canBot ? '' : 'none';
-    if (canBot) {
-      this.netBots.firstChild.disabled = n.players.length >= 4;
-      this.netBots.lastChild.disabled = !n.players.some((p) => p.bot);
-    }
+    // 玩家名單只在上班中顯示（週曆、結算畫面不蓋住日曆卡片）
+    this.netRows.style.display = this.game.mode === 'play' || this.game.mode === 'hospital' || this.spectating ? '' : 'none';
   }
 
   // 下班：結算 + 業績考核 + 商店（用 KPI 買）
@@ -1499,7 +1501,9 @@ export class View3D {
       : v.met ? `✅ 業績達標（${g.kpiDay} / ${v.quota}）`
       : `⚠️ 業績沒達標（${g.kpiDay} / ${v.quota}）　警告 ${v.strikes}/${TUNE.strikesMax}，再 ${TUNE.strikesMax - v.strikes} 次就開除`;
     const firstQuota = g.promotions.length && g.history.filter((h) => h.quota).length === 0;
-    this.setOverlay(g.friday ? '🎉 撐過一整週了！' : `🎉 ${g.dayName} 18:00 下班！`, [
+    const title = g.hospitalDay ? `🏥 ${g.dayName}在醫院躺了一天｜明天出院：體力 ${Math.round(TUNE.hospitalStamina * 100)}%、壓力降到 ${Math.round(TUNE.hospitalStress * 100)}% 以下`
+      : g.friday ? '🎉 撐過一整週了！' : `🎉 ${g.dayName} 18:00 下班！`;
+    this.setOverlay(title, [
       `完成 ${g.doneCount} 份　甩鍋 ${g.passed} 份　搞砸 ${g.failed} 份　最高連擊 ${g.maxCombo}　PERFECT ${g.perfects}`,
       `今天 KPI +${g.kpiDay}　${verdict}`,
       g.promotions.length ? `🎊 升職了！→ ${g.promotions.join(' → ')}${firstQuota ? '　從明天起每天有業績目標' : ''}` : this.rankLine(),
@@ -1609,8 +1613,67 @@ export class View3D {
       `永久加成：${this.permaIcons()}`,
       ...(this.net ? [this.netRankLine(), this.passKingLine()] : []),
       '',
-      this.net ? '你出局了，觀戰中（全員出局後整間房從週一重新開始）' : '按 空白鍵 或 R 從第 1 週週一重新開始',
+      this.net ? '你出局了：按 空白鍵 / 點畫面 收起結算、繼續觀戰（全員出局後整間房從週一重新開始）' : '按 空白鍵 或 R 從第 1 週週一重新開始',
     ]);
+  }
+
+  // 多人被開除：結算畫面可以收起來，繼續看大家上班（空白鍵 / 點畫面 / 點上方橫條 切換）
+  toggleLoseOverlay() {
+    if (!this.net || this.game.mode !== 'lose') return;
+    this.spectating = !this.spectating;
+    if (this.spectating) this.hideOverlay();
+    else this.showLose();
+  }
+
+  // 觀戰橫條：多人住院中（明天回來上班），或被開除後把結算收起來時，顯示在畫面上方
+  updateSpectate() {
+    const g = this.game;
+    const hosp = g.mode === 'hospital';
+    const show = hosp || (g.mode === 'lose' && this.spectating);
+    if (!this.spectateEl) {
+      if (!show) return;
+      const e = document.createElement('div');
+      e.id = 'spectate';
+      e.style.cssText = 'position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:6;padding:8px 22px;border-radius:12px;'
+        + 'background:rgba(20,24,40,.9);border:2px solid #4fc3f7;color:#fff;font-size:22px;text-align:center;white-space:nowrap;display:none';
+      // 被開除時點橫條 = 打開結算；擋住冒泡，不要再被當成「點畫面」多切一次
+      e.addEventListener('pointerup', (ev) => { if (this.game.mode !== 'lose') return; ev.stopPropagation(); this.toggleLoseOverlay(); });
+      document.getElementById('stage').appendChild(e);
+      this.spectateEl = e;
+    }
+    const e = this.spectateEl;
+    e.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    e.style.pointerEvents = hosp ? 'none' : 'auto';
+    e.style.cursor = hosp ? '' : 'pointer';
+    let text;
+    if (hosp) {
+      const left = Math.max(0, 540 - Math.floor(g.minutes)); // 遊戲裡離 18:00 還有幾分鐘
+      const sec = Math.max(0, Math.ceil(TUNE.daySeconds - g.time));
+      text = `🏥 住院中，明天回來上班｜觀戰中　${g.dayName} ${g.clock()}　離下班 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}（約 ${sec} 秒）`;
+    } else text = '📦 你被開除了｜觀戰中　（點這裡 / 空白鍵 看結算）';
+    if (e.textContent !== text) e.textContent = text;
+  }
+
+  // 工作站 → 角色動作（其他玩家用；跟自己角色的對照一樣）
+  workAnim(w) { return w === 'cooler' || w === 'coffee' ? 'drink' : w === 'phone' ? 'phone' : w === 'pc' ? 'typing' : w ? 'stand' : null; }
+
+  // 坐在這個位子的玩家正在上班：角色照他送來的位置走（往前推一點再平滑追上，太遠直接瞬移）
+  // 沒在上班 / 住院 / 出局 / 超過 1 秒沒收到位置 → 回座位（回傳 null）。座位本身（甩鍋目標、光圈、名牌）不動
+  remoteLive(c, dt) {
+    const v = this.coworkerViews[c.id], r = c.remote;
+    const s = r && !r.out && !r.hosp ? this.net?.pos?.[r.id] : null;
+    const age = s ? (performance.now() - s.at) / 1000 : Infinity;
+    if (!s || age > 1) { v.live = null; return null; }
+    const lead = s.m ? Math.min(age, 0.15) : 0;
+    const tx = s.x + s.vx * lead, ty = s.y + s.vy * lead;
+    if (!v.live || Math.hypot(tx - v.live.x, ty - v.live.y) > 250) v.live = { x: tx, y: ty };
+    else {
+      const k = 1 - Math.exp(-dt * 14);
+      v.live.x += (tx - v.live.x) * k;
+      v.live.y += (ty - v.live.y) * k;
+    }
+    return { x: v.live.x, y: v.live.y, m: s.m, w: s.w };
   }
 
   // ---------- 演出 ----------
@@ -1834,6 +1897,10 @@ export class View3D {
         case 'coffee': sfx.coffee(); this.floatAt(this.pHead(P, 0.4), `☕ 體力 +${e.heal}`, 0xffcc80); break;
         case 'phoneRing': sfx.phone(); this.floatAt(this.gp(STATIONS.phone.x + 100, STATIONS.phone.y - 50, 2), '📞 鈴鈴鈴！', 0x81c784); break;
         case 'gameOver': (e.result === 'win' ? sfx.win : sfx.lose)(); break;
+        case 'hospital': // 多人：送醫院，今天剩下的時間觀戰，明天回來
+          sfx.lose();
+          this.showBanner('🚑 體力耗盡，送醫院！明天回來上班', 0xff8a80, 2.6);
+          break;
         case 'hint':
           if (g.mode === 'shop') { this.shopMsg = `⚠️ ${e.text}`; this.showShop(); break; }
           if (!this.hintCool || this.hintCool <= 0) { this.say('player', e.text, 0xffffff, 0x333333); this.hintCool = 1.2; }
@@ -2064,6 +2131,7 @@ export class View3D {
       working: working === 'cooler' || working === 'coffee' ? 'drink' : working === 'phone' ? 'phone' : working === 'pc' ? 'typing' : working ? 'stand' : null,
       face: working ? FACE[working] : null,
     });
+    P.root.visible = g.mode !== 'hospital'; // 多人住院中：人在醫院，辦公室裡看不到自己
     // 寫程式坐下（彈鋼琴動畫是坐姿）：椅子滑到身體下面，椅面壓低一點配合坐姿；離開就滑回去
     const ch = this.myChair;
     if (ch) {
@@ -2121,31 +2189,52 @@ export class View3D {
       const rst = c.remote && !c.remote.out ? this.net?.status[c.remote.id] : null;
       const load = rst ? rst.tasks ?? 0 : pile.length;
       const face = isNear && !out ? Math.atan2(wx(p.x) - wx(c.x), wz(p.y) - wz(c.y)) : (c.restHeading ?? Math.PI);
-      // c.moving / c.working：有人在外面驅動同事（目前是 ?preview=crew 的巡走）時才會有
-      this.animChar(v, c.x, c.y, dt, {
-        moving: !!c.moving && !out,
-        running: !!c.running && !out,
-        working: c.working !== undefined ? c.working : isNear || out || !load ? null : 'typing',
-        face: c.moving ? null : face, down: out,
-      });
-      const full = !out && (rst ? load >= TUNE.tooMuchAt
+      const hosp = !!c.remote?.hosp && !c.remote.out; // 這位玩家住院中：在座位上躺平、不收甩鍋
+      const down = out || hosp;
+      const live = this.remoteLive(c, dt);
+      if (live) {
+        // 其他玩家上班中：角色跟著他真正的位置走、在工作站做事
+        this.animChar(v, live.x, live.y, dt, { moving: live.m > 0, running: live.m === 2, working: this.workAnim(live.w), face: live.w ? FACE[live.w] : null });
+      } else {
+        // c.moving / c.working：有人在外面驅動同事（目前是 ?preview=crew 的巡走）時才會有
+        this.animChar(v, c.x, c.y, dt, {
+          moving: !!c.moving && !down,
+          running: !!c.running && !down,
+          working: c.working !== undefined ? c.working : isNear || down || !load ? null : 'typing',
+          face: c.moving ? null : face, down,
+        });
+      }
+      // 離開座位走動中的玩家：頭上掛一個小名字（座位上的名牌和工作量照樣留在座位）
+      if (c.remote) {
+        const away = !!live && Math.hypot(live.x - c.x, live.y - c.y) > 70;
+        if (away && !v.tag) v.tag = this.el('cwname remote', '');
+        if (v.tag) {
+          v.tag.style.display = away ? 'block' : 'none';
+          if (away) {
+            const t = `${c.remote.bot ? '🤖' : '🎮'} ${c.remote.name}`;
+            if (v.tag.textContent !== t) v.tag.textContent = t;
+            this.place(v.tag, this.pHead(v, 0.35), -50, -100);
+          }
+        }
+      } else if (v.tag) v.tag.style.display = 'none';
+      const full = !down && (rst ? load >= TUNE.tooMuchAt
         : c.grudge >= (c.grudgeMax ?? TUNE.grudgeMax) - 1 || (c.tr?.breakAt && pile.length >= c.tr.breakAt - 1));
       v.body.position.x = full || out ? (Math.random() - 0.5) * (out ? 0.1 : 0.06) : 0;
-      // 崩潰中：整個人垮掉、低頭
-      v.body.rotation.x += ((out ? 0.35 : 0) - v.body.rotation.x) * Math.min(1, dt * 6);
-      if (out) v.head.rotation.x = 0.5;
-      v.mats.forEach((m) => m.emissive.setHex(out ? 0x202040 : 0x000000));
-      this.faceFor(v, dt, out ? 'dizzy' : full ? 'angry' : load >= (rst ? 3 : 2) ? 'sweat' : 'normal');
-      const seatLive = !!c.remote && !c.remote.out;
+      // 崩潰中 / 住院中：整個人垮掉、低頭
+      v.body.rotation.x += ((down ? 0.35 : 0) - v.body.rotation.x) * Math.min(1, dt * 6);
+      if (down) v.head.rotation.x = 0.5;
+      v.mats.forEach((m) => m.emissive.setHex(down ? 0x202040 : 0x000000));
+      this.faceFor(v, dt, down ? 'dizzy' : full ? 'angry' : load >= (rst ? 3 : 2) ? 'sweat' : 'normal');
+      const seatLive = !!c.remote && !c.remote.out && !hosp;
       v.ring.material.color.setHex(seatLive ? 0x4fc3f7 : 0xce93d8);
-      v.ring.material.opacity = out ? 0.1 : isNear ? 1 : seatLive ? 0.55 + 0.35 * Math.sin(now * 4) : 0.35;
+      v.ring.material.opacity = down ? 0.1 : isNear ? 1 : seatLive ? 0.55 + 0.35 * Math.sin(now * 4) : 0.35;
       v.ring.scale.setScalar(seatLive && !isNear ? 1 + 0.06 * Math.sin(now * 4) : 1);
       v.reams.forEach((r, i) => { r.visible = i < load; });
       v.stack.rotation.z = full ? Math.sin(now * 9) * 0.05 : 0;
       const lab = this.cwLabels[c.id];
       const gr = lab.lastElementChild;
       lab.dataset.base ??= lab.firstChild.textContent;
-      const nameText = c.remote ? `${c.remote.bot ? '🤖' : '🎮'} ${c.remote.name}${c.remote.out ? ' 💀出局' : ''}` : lab.dataset.base;
+      const nameText = c.remote ? `${c.remote.bot ? '🤖' : '🎮'} ${c.remote.name}${c.remote.out ? ' 💀出局' : hosp ? ' 🏥住院中' : ''}` : lab.dataset.base;
       if (lab.firstChild.textContent !== nameText) lab.firstChild.textContent = nameText;
       lab.classList.toggle('remote', !!c.remote);
       lab.classList.toggle('lmid', !!rst && load >= 3 && load < TUNE.tooMuchAt);
@@ -2218,7 +2307,7 @@ export class View3D {
     const tired = Math.max(0, (0.35 - g.staminaRatio) / 0.35);
     this.updateDaylight(g.minutes, dt);
     const sky = this.sky;
-    this.hemi.color.setHex(sky.hemi).lerp(new THREE.Color(0xff5a4a), heat * (0.45 + 0.15 * Math.sin(now * (4 + heat * 8))));
+    this.hemi.color.setHex(sky.hemi).lerp(_heatRed, heat * (0.45 + 0.15 * Math.sin(now * (4 + heat * 8))));
     this.sun.intensity = sky.sunI * 0.92 * (1 - tired * 0.55);
     this.hemi.intensity = sky.hemiI * 1.45 * (1 - tired * 0.5);
 
@@ -2268,7 +2357,7 @@ export class View3D {
       const r = near.remote;
       const who = r ? ` 給 ${r.bot ? '🤖' : '🎮'}${r.name}` : '';
       this.passHint.classList.toggle('remote', !!r);
-      this.passHint.textContent = near.out > 0 ? `💥 ${near.name}崩潰中，不收` : r?.out ? `💀 ${r.name} 已經出局了`
+      this.passHint.textContent = near.out > 0 ? `💥 ${near.name}崩潰中，不收` : r?.out ? `💀 ${r.name} 已經出局了` : r?.hosp ? `🏥 ${r.name} 住院中，今天不收`
         : !ft ? '手上沒工作可以甩' : g.boss.state !== 'inside' ? '⚠ 老闆在看！現在甩會被抓'
         : r && g.passCool > 0 ? `⏳ ${Math.ceil(g.passCool)} 秒後才能再甩${who}`
         : ft.locked ? '🔒 這份是甩鍋券丟來的，甩不掉'
@@ -2319,6 +2408,7 @@ export class View3D {
     }
 
     this.updateTutor(dt);
+    this.updateSpectate();
     this.updateFlyers(dt);
     this.drawIncoming();
     // HUD
@@ -2329,7 +2419,8 @@ export class View3D {
     this.drawHudMeter(this.hud.stress, g.stress / g.stressMax * 100, { danger: g.stress >= g.stressMax * 0.75, color: 0xef5350 });
     this.hud.stressNum.textContent = g.stressMax > 100 ? `${Math.round(g.stress)}/${g.stressMax}` : Math.round(g.stress);
     this.hud.buff.textContent = this.slotSummary();
-    this.hud.drain.textContent = low ? '🚑 體力快沒了！去茶水間'
+    this.hud.drain.textContent = g.mode === 'hospital' ? '🏥 住院休養中，明天回來上班'
+      : low ? '🚑 體力快沒了！去茶水間'
       : g.player.running ? `🏃 跑步中 體力 -${TUNE.runStamina}/秒`
       : g.player.winded ? '😮‍💨 喘不過氣，跑不動'
       : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}　Shift 跑步`;

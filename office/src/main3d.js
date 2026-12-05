@@ -7,6 +7,7 @@ import { netFromUrl } from './net.js';
 import { createMenu } from './menu.js';
 import { createGameSkin } from './ui-skin.js';
 import { createPassUi } from './pass-ui.js';
+import { quality } from './quality.js';
 
 // 手機：連點 / 雙指不要放大頁面（iOS Safari 不理 viewport 的 user-scalable=no，要自己擋）
 // 只擋瀏覽器預設的縮放；遊戲用的是 pointer 事件，不受影響
@@ -86,6 +87,7 @@ import('./tunepanel3d.js').then((m) => m.initTunePanel(game)).catch((err) => con
 // ---------- 多人（網址有 ?room= 才啟用） ----------
 // 其他玩家依座位順序坐進同事的位置（阿明 → 小美 → 小陳），站過去按工作鍵 = 甩鍋給他
 const net = netFromUrl();
+game.multi = !!net; // 多人：送醫院 = 住院觀戰一天，隔天回來上班（被開除才真的出局）
 view.net = net;
 view.netWaiting = false;
 
@@ -105,6 +107,12 @@ function syncSeats() {
   game.setRemoteSeats(map);
 }
 
+// 即時位置（上班中每 0.1 秒送一次）：x, y、m = 0 站 / 1 走 / 2 跑、w = 正在哪個工作站（沒有 = 0）
+function netPos() {
+  const p = game.player;
+  return { x: Math.round(p.x), y: Math.round(p.y), m: p.running ? 2 : p.moving ? 1 : 0, w: p.working || 0 };
+}
+
 function netStatus() {
   return {
     stress: Math.round(game.stress), stressMax: game.stressMax, stamina: Math.round(game.stamina), staminaMax: game.staminaMax,
@@ -120,11 +128,13 @@ if (net) {
     view.netWaiting = false;
     game.continueSlot();
   });
-  net.on('pass', (m) => game.receiveTask(m.task, m.fromName, m.from)); // 先飛過來，可以彈回去
+  net.on('pass', (m) => game.receiveTask(m.task, m.fromName, m.from)); // 先飛過來，可以彈回去；住院中不收
+  net.on('status', (m) => game.setRemoteStatus(m.from, m.s)); // 誰住院中 → 不能甩給他
   // 全員出局 → 整間房從週一重來
   // 回到房間視窗，可以重新調整 AI
   net.on('reset', () => { view.netWaiting = false; game.newRun(); view.shownMode = null; menu.open('room'); });
   setInterval(() => net.send('status', { s: netStatus() }), 1000);
+  setInterval(() => { if (game.mode === 'play') net.send('pos', { p: netPos() }); }, 100);
 }
 
 const keys = new Set();
@@ -148,7 +158,7 @@ function onSpace() {
       else game.continueSlot();
       break;
     case 'reward': if (!view.rewardDone) view.skipReward(); break;
-    case 'lose': if (!net) game.newRun(); break; // 多人：出局後觀戰
+    case 'lose': if (!net) game.newRun(); else view.toggleLoseOverlay(); break; // 多人：被開除後觀戰，空白鍵收起 / 打開結算
   }
 }
 
@@ -256,7 +266,17 @@ const skin = createGameSkin(game, view, document.getElementById('stage'), {
   camera: () => view.toggleCamera(),
 });
 let last = performance.now();
+// 手機降到 30 fps：沒到間隔的 rAF 整幀跳過（遊戲更新 + 繪製都不做），last 只在真的處理時才更新，
+// 所以 dt 仍是「距離上次處理」的真實時間（一樣上限 0.05），遊戲速度不變。
+// 按鈕按下次數由 touch.poll / 事件累計到下次處理時才讀，不會掉。
+const frameMs = quality.fps ? 1000 / quality.fps : 0;
+// 分頁切到背景 / 回前景：回來時重設計時，避免第一幀拿到很大的 dt
+document.addEventListener('visibilitychange', () => { last = performance.now(); });
 function frame(now) {
+  // 背景分頁：不更新、不繪製，只維持 rAF 排程（多數瀏覽器本來就會暫停 rAF）
+  if (document.hidden) { requestAnimationFrame(frame); return; }
+  // 提早 4ms 放行：60Hz 的 16.7ms 節拍才不會因為抖動剛好差一點而掉到 20 fps
+  if (frameMs && now - last < frameMs - 4) { requestAnimationFrame(frame); return; }
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   const tc = readTouch();
@@ -282,6 +302,7 @@ function frame(now) {
   if (net) {
     for (const e of events) {
       if (e.type === 'passRemote' || e.type === 'bounced') net.send('pass', { to: e.to, task: e.job });
+      if (e.type === 'hospital') net.send('status', { s: netStatus() }); // 住院：馬上讓大家知道（不送 out，明天照常上班）
       if (e.type === 'gameOver' && game.over !== 'win') { net.send('out'); net.send('status', { s: netStatus() }); }
     }
   }

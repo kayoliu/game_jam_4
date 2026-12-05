@@ -4,8 +4,10 @@
 //
 // 伺服器只轉送訊息：每個玩家的瀏覽器各自跑一份 Game。
 // 例外是 AI 玩家（bot.mjs）：在伺服器上跑自己的 Game，訊息走同一套流程。
-//   client → server：hello {room, name} / ready / out / pass {to, task} / status {s} / addBot / removeBot
-//   server → client：welcome {id} / roster {players, started} / go / pass {from, fromName, task} / status {from, s} / reset / error {msg}
+//   client → server：hello {room, name} / ready / out / pass {to, task} / status {s} / pos {p} / addBot / removeBot
+//   server → client：welcome {id} / roster {players, started} / go / pass {from, fromName, task} / status {from, s} / pos {from, p} / reset / error {msg}
+//   pos = 上班中每 0.1 秒的位置 {x, y, m（0 站 / 1 走 / 2 跑）, w（正在哪個工作站，沒有 = 0）}，只轉送給真人（AI 用不到）
+//   多人送醫院不送 out（住院一天，隔天照常 ready），只有被開除才 out
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -196,6 +198,11 @@ function handle(room, me, msg, key) {
     case 'ready': me.ready = true; sendRoster(room); checkGo(room); break;
     case 'out': me.out = true; me.ready = false; sendRoster(room); checkReset(room); checkGo(room); break;
     case 'status': broadcast(room, { t: 'status', from: me.id, s: msg.s }, me); break;
+    case 'pos': { // 位置訊息很頻繁：只送給真人
+      const out = { t: 'pos', from: me.id, p: msg.p };
+      for (const p of room.players.values()) if (p !== me && !p.bot) wsSend(p.sock, out);
+      break;
+    }
     case 'pass': {
       const to = room.players.get(msg.to);
       if (to && !to.out) deliver(to, { t: 'pass', from: me.id, fromName: me.name, task: msg.task });

@@ -67,7 +67,7 @@ export const TUNE = {
   messTime: 4,              // 逾期的工作冒煙幾秒才算搞砸，這段時間可以甩給同事
   messGrudge: 2,            // 甩爛攤子一次加幾格怨氣
   messCaughtMul: 2,         // 甩爛攤子被老闆抓到，懲罰倍率
-  remotePassCool: 3,        // 多人：甩給玩家後幾秒內不能再甩（避免狂丟）
+  remotePassCool: 5,        // 多人：甩給玩家後幾秒內不能再甩（避免狂丟）；甩鍋鈕上有倒數條與秒數，彈回不會觸發
   // 多人：別人甩來的工作會先飛過來，落地那一刻按工作鍵 = 彈回去（「已讀不回」）
   bounceWindow: 1.2,        // 飛過來要幾秒
   bounceAt: 0.82,           // 落點時機（飛行進度的比例）
@@ -91,6 +91,9 @@ export const TUNE = {
   quota: [0, 80, 120, 170, 230, 300], // 依職級（RANKS 的順序）
   quotaWeekAdd: 0.1,        // 每多一週，目標再 +10%
   strikesMax: 3,            // 沒達標的警告，一週累積到這個數字 → 開除（週一歸零）
+  // 多人：送醫院不算出局，當天剩下的時間住院觀戰，隔天回來上班
+  hospitalStamina: 0.7,     // 出院那天體力只回到上限的幾成
+  hospitalStress: 0.4,      // 出院那天壓力最多剩上限的幾成（住院有休息到）
 };
 
 // 同事個性（kayo）：每種都有規則上的差異，讓「甩給誰」變成要想的事
@@ -192,7 +195,9 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 export class Game {
   constructor() {
     this.workGames = new WorkMinigames(this);
-    this.remoteSeats = {};      // 多人：同事位置 id → { id, name, out }（其他玩家坐在這個位置）
+    this.remoteSeats = {};      // 多人：同事位置 id → { id, name, out, hosp }（其他玩家坐在這個位置）
+    this.remoteHosp = {};       // 多人：其他玩家 id → 是否住院中（從 status 來）
+    this.multi = false;         // 多人模式：送醫院改成「住院一天、隔天回來」（main3d.js / bot.mjs 設定）
     this.newRun();
   }
 
@@ -216,6 +221,7 @@ export class Game {
     this.freeUpgrades = [];     // 大獎拿到的（免代價）
     this.stress = 0;
     this.history = [];          // 每天下班的成績 { week, day, kpi, done, maxCombo, promotions }
+    this.discharged = false;    // 多人：今天是出院後第一天（體力沒回滿）
     this.stage = 'map';         // map | daySlot | play | shop | reward | lose（說明改成第一天邊玩邊教）
     this.resetDay();
   }
@@ -247,9 +253,11 @@ export class Game {
   get level() { return (this.week - 1) * 5 + (this.day - 1); } // 第幾天（0 起算）
   get friday() { return this.day === 5; }
   get dayName() { return DAY_NAMES[this.day - 1]; }
-  get mode() { return this.stage; }
+  // 多人住院中：stage 還是 play（時間照走、畫面照畫），但對外是 'hospital'，所有「上班中才能做」的判斷自動關掉
+  get mode() { return this.stage === 'play' && this.over === 'hospital' ? 'hospital' : this.stage; }
   get diffT() { return clamp((this.level + this.mod.extraDays) / TUNE.diffDays, 0, 1); }
   get staminaMax() { return this.mod.staminaMax + this.buff.stamina; }
+  get startStamina() { return Math.round(this.staminaMax * (this.discharged ? TUNE.hospitalStamina : 1)); }
   get stressMax() { return 100 + this.buff.stress; }
   get rankName() { return RANKS[this.rank].name; }
   get nextRank() { return RANKS[this.rank + 1] ?? null; }
@@ -267,8 +275,9 @@ export class Game {
     this.offerJackpot = null;   // 三個一樣：這個升級免代價
     this.quota = this.quotaToday; // 上班前就定好，今天中途升職不會加碼
     this.verdict = null;        // 下班結算：{ quota, met, strikes, fired }
+    this.hospitalDay = false;   // 多人：今天被送醫院（住院觀戰到下班）
     this.refreshMods();
-    this.stamina = this.staminaMax; // 體力每天回滿
+    this.stamina = this.startStamina; // 體力每天回滿（出院那天只回一部分）
     this.player = { x: 690, y: 420, facing: 1, moving: false, running: false, winded: false, working: null };
     this.kpiDay = 0;
     this.doneCount = 0;
@@ -327,7 +336,7 @@ export class Game {
     const { values, jackpot } = slotBuff(reels);
     this.slot = { reels, jackpot, values };
     this.buff = { speed: 0, stress: 0, stamina: 0, pass: 0, ...values };
-    this.stamina = this.staminaMax; // 體力上限變高也一起補滿
+    this.stamina = this.startStamina; // 體力上限變高也一起補滿
     this.emit('slotSpin', { slot: this.slot });
     return this.slot;
   }
@@ -421,6 +430,9 @@ export class Game {
 
   nextDay() {
     this.stress *= TUNE.stressCarry;
+    // 多人：昨天住院 → 今天出院，壓力降下來、體力只回一部分
+    this.discharged = this.hospitalDay;
+    if (this.discharged) this.stress = Math.min(this.stress, this.stressMax * TUNE.hospitalStress);
     this.day++;
     if (this.day > 5) { this.day = 1; this.week++; this.strikes = 0; } // 新的一週，警告歸零
     this.today = this.tomorrow;
@@ -668,7 +680,10 @@ export class Game {
   // 設定哪些同事位置坐的是其他玩家：{ aming: { id, name, out }, ... }
   setRemoteSeats(map) {
     this.remoteSeats = map;
-    for (const c of this.coworkers) c.remote = map[c.id] ?? null;
+    for (const c of this.coworkers) {
+      c.remote = map[c.id] ?? null;
+      if (c.remote) c.remote.hosp = !!this.remoteHosp[c.remote.id];
+    }
   }
 
   // 其他玩家甩過來的工作：先飛過來（可以彈回去），甩鍋券丟的、已經被彈過一次的直接落地
@@ -734,6 +749,7 @@ export class Game {
     if (c && c.out > 0) { this.emit('hint', { text: `${c.name}崩潰中，不收` }); return; }
     if (!c || !t) { this.emit('hint', { text: '手上沒工作可以丟' }); return; }
     if (c.remote && c.remote.out) { this.emit('hint', { text: `${c.remote.name} 已經出局了` }); return; }
+    if (c.remote && c.remote.hosp) { this.emit('hint', { text: `🏥 ${c.remote.name} 住院中，今天不收` }); return; }
     if (c.remote && this.passCool > 0) { this.emit('hint', { text: `甩太快了，${Math.ceil(this.passCool)} 秒後再甩` }); return; }
     if (t.locked) { this.emit('hint', { text: `這份是 ${t.fromName ?? '別人'} 用甩鍋券丟來的，甩不掉` }); return; }
     this.removeTask(t);
@@ -864,6 +880,7 @@ export class Game {
   }
 
   update(dt, input) {
+    if (this.stage === 'play' && this.over === 'hospital') { this.updateHospital(dt); return; }
     if (this.stage !== 'play' || this.over) return;
     if (!input.exploreOnly) this.time += dt;
     const p = this.player;
@@ -1105,7 +1122,42 @@ export class Game {
     return n;
   }
 
+  // 多人：送醫院 → 今天剩下的工作全部作廢，住院觀戰到下班（不能動、不能工作、不收甩鍋）
+  hospitalize() {
+    this.minigame = null;
+    this.meter = null;
+    this.tasks = [];
+    this.incoming = [];
+    this.focusId = null;
+    this.combo = 0;
+    this.refillPending = false;
+    Object.assign(this.player, { moving: false, running: false, winded: false, working: null });
+    this.hospitalDay = true;
+    this.over = 'hospital';
+    this.emit('hospital', {});
+  }
+
+  // 住院中：時鐘照走（跟大家同時下班），體力 / 壓力慢慢恢復；下班照常考核業績、進商店
+  updateHospital(dt) {
+    this.time += dt;
+    const k = Math.min(1, dt / 20), calm = this.stressMax * TUNE.hospitalStress;
+    this.stamina += (this.staminaMax * TUNE.hospitalStamina - this.stamina) * k;
+    if (this.stress > calm) this.stress += (calm - this.stress) * k;
+    if (this.time >= TUNE.daySeconds) {
+      this.over = null;
+      this.end('win'); // 業績照算住院前賺到的；沒達標記警告，一週滿 3 次一樣開除
+    }
+  }
+
+  // 多人：其他玩家的狀態（目前只看是不是住院中；住院的人不收甩鍋）
+  setRemoteStatus(id, s) {
+    const hosp = s?.mode === 'hospital';
+    this.remoteHosp[id] = hosp;
+    for (const c of this.coworkers) if (c.remote?.id === id) c.remote.hosp = hosp;
+  }
+
   end(result) {
+    if (result === 'hospital' && this.multi) { this.hospitalize(); return; }
     this.minigame = null;
     if (result === 'win') {
       // 業績考核：正職起要達標，沒達標記一次警告，一週累積 strikesMax 次 → 開除
@@ -1113,7 +1165,7 @@ export class Game {
       if (!met) this.strikes++;
       const fired = !met && this.strikes >= TUNE.strikesMax;
       this.verdict = { quota: this.quota, met, strikes: this.strikes, fired };
-      this.history.push({ week: this.week, day: this.day, kpi: this.kpiDay, quota: this.quota, met, done: this.doneCount, maxCombo: this.maxCombo, promotions: [...this.promotions] });
+      this.history.push({ week: this.week, day: this.day, kpi: this.kpiDay, quota: this.quota, met, done: this.doneCount, maxCombo: this.maxCombo, promotions: [...this.promotions], hospital: this.hospitalDay });
       if (fired) result = 'fired';
     }
     this.over = result;
