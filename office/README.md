@@ -33,12 +33,22 @@ python -m http.server 5174 --directory office
 - 手感：PERFECT / 完成時頓幀、紙張粒子、畫面震動，音效是 WebAudio 即時合成的佔位音（`src/sfx.js`）。
 - R 從第 1 週週一重來，F2 顯示碰撞框。所有平衡數值在 `game.js` 的 `TUNE`、`METERS`、`TASK_TYPES`。
 
+### 📱 手機觸控
+
+在觸控裝置上會自動出現觸控操作（2D `index.html` 和 3D `3d.html` 都有），請把手機橫過來玩。
+
+- 左半邊任一處按住拖曳 = 虛擬搖桿移動（手指按下的地方就是中心）。
+- 右下按鈕：**工作**（= 空白鍵，計時條、甩鍋、按住摸魚）、**換一份**（= Q）、**推掉**（= X）；3D 多一顆 **鏡頭**（= C）。
+- 上班前、輸了的畫面點一下就繼續；下班選升級直接點卡片。
+- 手機要和電腦在同一個網路，用 `http://<電腦的區網 IP>:5174/` 開（3D 加 `3d.html`）。
+
 ## 結構
 
 - `src/game.js`：純規則（工作站、計時條、工作、老闆波次、連擊、碰撞框），不依賴 PixiJS。
 - `src/view.js`：PixiJS 畫面、像素角色、工作單、HUD、演出。
 - `src/sfx.js`：合成音效。
-- `src/main.js`：鍵盤輸入、頓幀與主迴圈。
+- `src/main.js`：鍵盤 / 觸控輸入、頓幀與主迴圈（3D 版是 `src/main3d.js`）。
+- `src/touch.js`：手機虛擬搖桿與按鈕，2D 和 3D 共用。
 - `assets/office_bg_clean.png`：fal 生成的俯視辦公室（已用地板蓋掉原圖裡的主角）。
 
 角色目前是程式畫的像素佔位圖，之後換成生成的 Sprite 只要改 `view.js` 的 `makeCharacter`。
