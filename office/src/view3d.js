@@ -1016,6 +1016,7 @@ export class View3D {
       const t = this.tutorQueue.shift();
       this.tutorOpen = t;
       this.tutorT = 0;
+      this.tutorKey = null; // 新提示：重新挑位置
       const touch = matchMedia('(pointer: coarse)').matches;
       this.tutorEl.innerHTML = `<small>${t.label}・遊戲暫停</small>${t.text}<em>${touch ? '點一下畫面' : '按 空白鍵 / Enter'} 繼續</em>`;
       sfx.step();
@@ -1109,6 +1110,27 @@ export class View3D {
     }
   }
 
+  // 提示框放哪：不要蓋到主角和亮起來的地方。依序試：下方中間 → 工作序列下方 → 正中間，
+  // 每個高度再試置中 / 靠左 / 靠右；挑重疊最少的（一樣少就照順序，先下方中間）
+  placeTutor(avoid) {
+    const el = this.tutorEl;
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const SW = this.SW, M = 16;
+    const rows = [H - h - 96, 196, (H - h) / 2 + 40];
+    const cols = [SW / 2, M + w / 2, SW - M - w / 2];
+    const boxes = avoid.filter(Boolean).map((b) => ({ x: b.x - 12, y: b.y - 12, w: b.w + 24, h: b.h + 24 }));
+    const overlap = (x, y) => boxes.reduce((s, b) => {
+      const ox = Math.min(x + w, b.x + b.w) - Math.max(x, b.x), oy = Math.min(y + h, b.y + b.h) - Math.max(y, b.y);
+      return s + (ox > 0 && oy > 0 ? ox * oy : 0);
+    }, 0);
+    let best = null, i = 0;
+    for (const top of rows) for (const cx of cols) {
+      const score = overlap(cx - w / 2, top) + i++ * 40; // 同樣不擋時偏好前面的位置
+      if (!best || score < best.score) best = { score, top, cx };
+    }
+    el.style.left = `${best.cx}px`;
+    el.style.top = `${best.top}px`;
+  }
   // 挖洞 + 黃框
   drawSpotlight(boxes) {
     const pad = 10;
@@ -1119,6 +1141,7 @@ export class View3D {
     this.tutorDim.setAttribute('height', H);
     if (key === this.tutorKey) return;
     this.tutorKey = key;
+    this.placeTutor([...list, this.charBox(this.player)]);
     const rect = (b, extra) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="14" ${extra}/>`;
     this.tutorDim.querySelector('.holes').innerHTML = list.map((b) => rect(b, 'fill="#000"')).join('');
     this.tutorDim.querySelector('.rings').innerHTML = list.map((b) => rect(b, 'fill="none" stroke="#ffd54f" stroke-width="3" stroke-dasharray="10 6"')).join('');

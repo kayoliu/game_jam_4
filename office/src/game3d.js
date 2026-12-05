@@ -239,7 +239,7 @@ export class Game {
 
   // 同事個性的提示：不限第一天（甩鍋常常第二天後才用到），一樣一輪只出現一次
   tipOnce(id, extra = {}) {
-    if (this.tipsSeen.has(id)) return;
+    if (this.noTips || this.tipsSeen.has(id)) return; // 多人模式不出教學
     this.tipsSeen.add(id);
     this.emit('tip', { id, ...extra });
   }

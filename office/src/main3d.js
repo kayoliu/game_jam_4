@@ -88,6 +88,7 @@ import('./tunepanel3d.js').then((m) => m.initTunePanel(game)).catch((err) => con
 const net = netFromUrl();
 view.net = net;
 view.netWaiting = false;
+game.noTips = !!net; // 新手教學只在單人模式出現
 
 // 開頭視窗：沒有房號 → 單人 / 多人選單；有房號 → 房間視窗（＋AI / －AI）
 const menu = createMenu({
