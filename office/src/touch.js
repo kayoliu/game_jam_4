@@ -23,6 +23,8 @@ html.touch, html.touch body { overscroll-behavior: none; touch-action: manipulat
   background: rgba(30,34,48,.6); border: 3px solid rgba(255,255,255,.55); box-sizing: border-box; }
 #touch.playing .btn { display: flex; pointer-events: auto; }
 #touch .btn.big { font-size: 24px; background: rgba(67,160,71,.7); }
+#touch .btn.big[data-mode=pass] { background: rgba(142,36,170,.8); }
+#touch .btn.big[data-mode=bounce] { background: rgba(255,179,0,.85); color: #222; text-shadow: none; }
 #touch .btn.on { transform: scale(.92); background: rgba(255,235,59,.75); color: #222; text-shadow: none; }
 #touch .hint { position: absolute; left: 50%; top: calc(44px + env(safe-area-inset-top)); transform: translateX(-50%); padding: 8px 18px; border-radius: 20px;
   background: rgba(0,0,0,.6); color: #ffeb3b; font-size: 18px; white-space: nowrap; display: none; }
@@ -45,7 +47,7 @@ const SLOTS = [
 
 export function createTouchControls({ buttons, isPlaying, canTap = () => false, onTap = () => {} }) {
   const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-  if (!isTouch) return { enabled: false, poll: () => ({
+  if (!isTouch) return { enabled: false, setLabel: () => {}, poll: () => ({
     dx: 0, dy: 0, held: new Set(), pressed: new Set(), pressCount: new Map(), released: new Set(),
   }) };
 
@@ -174,5 +176,12 @@ export function createTouchControls({ buttons, isPlaying, canTap = () => false, 
     return out;
   }
 
-  return { enabled: true, poll };
+  // 換按鈕上的字（例如站在同事旁邊時「工作」→「甩鍋」）
+  const setLabel = (key, text, mode = '') => {
+    const el = btnEls[buttons.findIndex((b) => b.key === key)];
+    if (!el) return;
+    if (el.textContent !== text) el.textContent = text;
+    if (el.dataset.mode !== mode) el.dataset.mode = mode;
+  };
+  return { enabled: true, poll, setLabel };
 }

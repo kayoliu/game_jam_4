@@ -6,6 +6,7 @@ import { createTouchControls } from './touch.js';
 import { netFromUrl } from './net.js';
 import { createMenu } from './menu.js';
 import { createGameSkin } from './ui-skin.js';
+import { createPassUi } from './pass-ui.js';
 
 // 手機：連點 / 雙指不要放大頁面（iOS Safari 不理 viewport 的 user-scalable=no，要自己擋）
 // 只擋瀏覽器預設的縮放；遊戲用的是 pointer 事件，不受影響
@@ -38,12 +39,8 @@ if (crewPreview) {
   ].map(([id, name, x]) => ({
     id, name, x, y: 385, r: 45, grudge: 0, cool: 0, shirt: 0x728396, hair: 0x33261e,
     restHeading: 0,
-    // _rig.glb = 用 Blender 綁上主角 Mixamo 骨架的版本，主角的動畫檔可以直接共用
-    modelSpec: {
-      file: `coworkers/${id}_rig.glb`,
-      anims: { idle: 'Idle', run: 'Run' },
-      animFiles: { walk: 'anims/walking.fbx', work: 'anims/piano_playing.fbx', phone: 'anims/phone_call.fbx' },
-    },
+    pile: [], out: 0,
+    modelSpec: { file: `coworkers/${id}_mixamo.glb` },
   }));
   Object.assign(game.player, { x: 775, y: 495 });
   Object.assign(game.boss, { x: 975, y: 285, state: 'drop' });
@@ -56,12 +53,16 @@ function updateCrewPatrol(dt) {
     c.home ??= { x: c.x, y: c.y };
     c.patrolT = (c.patrolT ?? i * 2.2) + dt;
     const t = c.patrolT % 11;
-    const walkOut = t < 1, work = t < 4, walkBack = t >= 4 && t < 5, phone = t >= 6 && t < 9;
+    const walkOut = t < 1, work = t < 4, runBack = t >= 4 && t < 4.5, phone = t >= 6 && t < 9;
     // 必須跟主角走路速度一樣：動畫播放速度是依移速換算的，速度不同，
     // 腳步和（固定頻率的）身體彈跳就對不上，看起來會抖
     const sp = 230; // 像素 / 秒 = TUNE.walkSpeed
     if (walkOut) c.y = c.home.y + t * sp;
-    else if (walkBack) c.y = c.home.y + (1 - (t - 4)) * sp;    c.moving = walkOut || walkBack;
+    else if (work) c.y = c.home.y + sp;
+    else if (runBack) c.y = c.home.y + (1 - (t - 4) * 2) * sp;
+    else c.y = c.home.y;
+    c.running = runBack;
+    c.moving = walkOut || runBack;
     c.working = c.moving ? null : work ? 'typing' : phone ? 'phone' : null;
     c.restHeading = 0;
     if (!c.moving) c.y = Math.round(c.y);
@@ -107,7 +108,7 @@ function syncSeats() {
 function netStatus() {
   return {
     stress: Math.round(game.stress), stressMax: game.stressMax, stamina: Math.round(game.stamina), staminaMax: game.staminaMax,
-    kpi: game.kpi, wallet: game.wallet, kpiDay: game.kpiDay, quota: game.quota, strikes: game.strikes, rank: game.rankName, tasks: game.tasks.length, mode: game.mode, day: game.dayName, week: game.week,
+    kpi: game.kpi, passTotal: game.passTotal, bounceTotal: game.bounceTotal, wallet: game.wallet, kpiDay: game.kpiDay, quota: game.quota, strikes: game.strikes, rank: game.rankName, tasks: game.tasks.length, mode: game.mode, day: game.dayName, week: game.week,
   };
 }
 
@@ -119,7 +120,7 @@ if (net) {
     view.netWaiting = false;
     game.continueSlot();
   });
-  net.on('pass', (m) => game.receiveTask(m.task, m.fromName));
+  net.on('pass', (m) => game.receiveTask(m.task, m.fromName, m.from)); // 先飛過來，可以彈回去
   // 全員出局 → 整間房從週一重來
   // 回到房間視窗，可以重新調整 AI
   net.on('reset', () => { view.netWaiting = false; game.newRun(); view.shownMode = null; menu.open('room'); });
@@ -222,6 +223,14 @@ const touch = createTouchControls({
 });
 function readTouch() {
   const tc = touch.poll();
+  // 工作鈕的字跟著情境換：工作飛過來 = 彈回、站在同事 / 玩家旁邊 = 甩鍋
+  if (game.mode === 'play') {
+    const p = game.player;
+    const near = !game.minigame && !game.meter && game.coworkerAt(p.x, p.y) && !game.stationAt(p.x, p.y);
+    if (game.incoming?.length) touch.setLabel('work', '↩彈回', 'bounce');
+    else if (near) touch.setLabel('work', '甩鍋', 'pass');
+    else touch.setLabel('work', '工作');
+  }
   touchWorkHeld = tc.held.has('work');
   if (tc.pressed.size) unlockAudio();
   if (game.mode === 'play') {
@@ -236,6 +245,7 @@ function readTouch() {
   return tc;
 }
 
+const passUi = createPassUi(game, view);
 const skin = createGameSkin(game, view, document.getElementById('stage'), {
   work: () => {
     unlockAudio();
@@ -271,7 +281,7 @@ function frame(now) {
   const events = game.drainEvents();
   if (net) {
     for (const e of events) {
-      if (e.type === 'passRemote') net.send('pass', { to: e.to, task: e.job });
+      if (e.type === 'passRemote' || e.type === 'bounced') net.send('pass', { to: e.to, task: e.job });
       if (e.type === 'gameOver' && game.over !== 'win') { net.send('out'); net.send('status', { s: netStatus() }); }
     }
   }
@@ -280,6 +290,7 @@ function frame(now) {
   if (game.mode !== view.shownMode) view.showStage();
   view.update(dt);
   skin.update();
+  passUi.update();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

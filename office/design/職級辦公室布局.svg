@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1000" viewBox="0 0 960 1000" role="img" aria-labelledby="title desc">
+<title id="title">六種職級辦公室俯視布局草圖</title>
+<desc id="desc">由左到右、由上到下為試用期、正職員工、資深專員、組長、經理、資深主管。每間都有老闆、玩家電腦桌、三位同事、文件印表機區與電話茶水區；淺色空白保留主要走道。這是概念配置，不是精確座標。</desc>
+<style>
+text{font-family:'Microsoft JhengHei','Noto Sans CJK TC',sans-serif;fill:#263447}
+.title{font-size:28px;font-weight:700}.sub{font-size:16px;fill:#5b6b79}.rank{font-size:21px;font-weight:700}.label{font-size:15px;font-weight:700}.tiny{font-size:13px}.panel{fill:#f7f3eb;stroke:#8594a0;stroke-width:2}.desk{fill:#d6ac79}.player{fill:#61a8c9}.boss{fill:#e5a486}.service{fill:#c7d5bc}.mate{fill:#a98bc0}.route{fill:none;stroke:#637a86;stroke-width:8;stroke-linecap:round;stroke-dasharray:12 10;opacity:.42}
+</style>
+<rect width="960" height="1000" fill="#eef1f1"/>
+<text x="30" y="43" class="title">職級升遷後換辦公室</text>
+<text x="30" y="69" class="sub">同一職級的週一至週五使用同一布局；升職後下一個上班日換場景</text>
+
+<g transform="translate(30 96)">
+<rect width="440" height="270" rx="12" class="panel"/><text x="17" y="31" class="rank">1 試用期｜現有辦公室</text>
+<path d="M225 55V238M210 152H409" class="route"/>
+<rect x="295" y="48" width="126" height="69" rx="6" class="boss"/><text x="333" y="88" class="label">老闆</text>
+<rect x="30" y="61" width="72" height="46" rx="5" class="desk"/><rect x="120" y="61" width="72" height="46" rx="5" class="player"/><text x="128" y="89" class="label">電腦桌</text><rect x="206" y="61" width="72" height="46" rx="5" class="desk"/>
+<rect x="30" y="150" width="72" height="46" rx="5" class="desk"/><rect x="120" y="150" width="72" height="46" rx="5" class="desk"/>
+<circle cx="67" cy="128" r="17" class="mate"/><circle cx="255" cy="129" r="17" class="mate"/><circle cx="165" cy="221" r="17" class="mate"/>
+<rect x="24" y="218" width="92" height="31" rx="5" class="service"/><text x="34" y="240" class="tiny">印表／文件</text><rect x="326" y="195" width="94" height="52" rx="5" class="service"/><text x="336" y="225" class="tiny">電話／茶水</text>
+</g>
+
+<g transform="translate(490 96)">
+<rect width="440" height="270" rx="12" class="panel"/><text x="17" y="31" class="rank">2 正職員工｜開放辦公區</text>
+<path d="M222 56V244M32 139H417" class="route"/>
+<rect x="310" y="48" width="110" height="69" rx="6" class="boss"/><text x="343" y="88" class="label">老闆</text>
+<rect x="30" y="61" width="72" height="43" rx="5" class="desk"/><rect x="120" y="61" width="72" height="43" rx="5" class="desk"/>
+<rect x="30" y="161" width="91" height="49" rx="5" class="player"/><text x="42" y="190" class="label">電腦桌</text><rect x="132" y="161" width="62" height="49" rx="5" class="desk"/>
+<circle cx="54" cy="126" r="17" class="mate"/><circle cx="142" cy="126" r="17" class="mate"/><circle cx="172" cy="231" r="17" class="mate"/>
+<rect x="24" y="220" width="90" height="31" rx="5" class="service"/><text x="34" y="242" class="tiny">印表／文件</text><rect x="327" y="178" width="93" height="70" rx="5" class="service"/><text x="336" y="217" class="tiny">電話／茶水</text>
+</g>
+
+<g transform="translate(30 389)">
+<rect width="440" height="270" rx="12" class="panel"/><text x="17" y="31" class="rank">3 資深專員｜專案辦公區</text>
+<path d="M215 58V241M29 140H416" class="route"/>
+<rect x="310" y="48" width="110" height="69" rx="6" class="boss"/><text x="343" y="88" class="label">老闆</text>
+<rect x="25" y="52" width="112" height="61" rx="5" class="service"/><text x="45" y="87" class="label">文件區</text>
+<rect x="93" y="160" width="104" height="55" rx="5" class="player"/><text x="113" y="192" class="label">電腦桌</text>
+<circle cx="73" cy="131" r="17" class="mate"/><circle cx="274" cy="125" r="17" class="mate"/><circle cx="318" cy="200" r="17" class="mate"/>
+<rect x="25" y="222" width="98" height="29" rx="5" class="service"/><text x="52" y="243" class="tiny">印表機</text><rect x="346" y="207" width="74" height="43" rx="5" class="service"/><text x="366" y="234" class="tiny">電話</text>
+</g>
+
+<g transform="translate(490 389)">
+<rect width="440" height="270" rx="12" class="panel"/><text x="17" y="31" class="rank">4 組長｜小組工作區</text>
+<path d="M220 57V241M34 209H413" class="route"/>
+<rect x="327" y="48" width="93" height="68" rx="6" class="boss"/><text x="348" y="88" class="label">老闆</text>
+<rect x="88" y="57" width="79" height="43" rx="5" class="desk"/><rect x="180" y="57" width="79" height="43" rx="5" class="desk"/><rect x="272" y="120" width="72" height="43" rx="5" class="desk"/>
+<circle cx="127" cy="120" r="17" class="mate"/><circle cx="219" cy="120" r="17" class="mate"/><circle cx="305" cy="181" r="17" class="mate"/>
+<rect x="174" y="166" width="92" height="45" rx="5" class="player"/><text x="184" y="194" class="label">電腦桌</text>
+<rect x="25" y="169" width="99" height="78" rx="5" class="service"/><text x="43" y="203" class="tiny">文件／</text><text x="43" y="225" class="tiny">印表機</text><rect x="344" y="179" width="76" height="68" rx="5" class="service"/><text x="356" y="212" class="tiny">電話／</text><text x="356" y="232" class="tiny">茶水</text>
+</g>
+
+<g transform="translate(30 682)">
+<rect width="440" height="270" rx="12" class="panel"/><text x="17" y="31" class="rank">5 經理｜半獨立辦公室</text>
+<path d="M216 115V240M35 143H405" class="route"/>
+<rect x="20" y="48" width="156" height="75" rx="6" fill="#e3e0cf"/><rect x="38" y="64" width="113" height="43" rx="5" class="player"/><text x="59" y="91" class="label">電腦桌</text>
+<rect x="300" y="48" width="120" height="75" rx="6" class="boss"/><text x="338" y="92" class="label">老闆</text>
+<rect x="64" y="166" width="70" height="38" rx="5" class="desk"/><rect x="166" y="166" width="70" height="38" rx="5" class="desk"/><rect x="271" y="166" width="70" height="38" rx="5" class="desk"/>
+<circle cx="99" cy="223" r="17" class="mate"/><circle cx="201" cy="223" r="17" class="mate"/><circle cx="306" cy="223" r="17" class="mate"/>
+<rect x="19" y="215" width="57" height="35" rx="5" class="service"/><text x="24" y="238" class="tiny">文件</text><rect x="353" y="209" width="67" height="41" rx="5" class="service"/><text x="361" y="235" class="tiny">電話</text>
+</g>
+
+<g transform="translate(490 682)">
+<rect width="440" height="270" rx="12" class="panel"/><text x="17" y="31" class="rank">6 資深主管｜高階樓層</text>
+<path d="M223 57V243M29 140H415" class="route"/>
+<rect x="160" y="48" width="122" height="61" rx="6" class="boss"/><text x="201" y="84" class="label">老闆</text>
+<rect x="28" y="54" width="96" height="54" rx="5" class="service"/><text x="45" y="85" class="tiny">文件區</text>
+<rect x="28" y="167" width="65" height="46" rx="5" class="desk"/><rect x="110" y="167" width="65" height="46" rx="5" class="desk"/><rect x="28" y="221" width="65" height="29" rx="5" class="service"/><text x="38" y="242" class="tiny">印表</text>
+<circle cx="61" cy="129" r="17" class="mate"/><circle cx="142" cy="129" r="17" class="mate"/><circle cx="143" cy="227" r="17" class="mate"/>
+<rect x="291" y="135" width="127" height="54" rx="5" class="player"/><text x="318" y="168" class="label">電腦桌</text><rect x="324" y="215" width="94" height="35" rx="5" class="service"/><text x="337" y="239" class="tiny">電話／茶水</text>
+</g>
+<text x="31" y="984" class="tiny">藍＝玩家電腦　橘＝老闆　紫＝同事　綠＝工作站　棕＝桌島　虛線＝主走道；概念草圖</text>
+</svg>

@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>主角工作站比例試作</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#f4f0e6;color:#253438;font:18px "Microsoft JhengHei",sans-serif;padding:28px 42px}header{display:flex;align-items:baseline;justify-content:space-between;border-bottom:2px solid #29433e}h1{font-size:35px;margin:0 0 12px}small{color:#556d65}main{display:grid;grid-template-columns:1fr 1fr;gap:22px}h2{font-size:23px;margin:15px 0 8px}figure{margin:0 0 8px;background:#e6e4d9;position:relative}canvas{width:100%;display:block}figcaption{position:absolute;left:12px;top:9px;color:#436157;font-size:15px}footer{border-top:1px solid #7e9086;padding-top:10px;font-size:17px}p{margin:6px 0}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<header><h1>主角工作站比例試作</h1><small>TOO MUCH　／　辦公室模型研究</small></header><main></main><footer><p id="status">載入角色與工作動畫中…</p><p>兩版桌高 1.00，主角基準高 2.45。桌面前緣與角色位置固定，採電腦互動區中心作為工作位置。</p></footer>
+<script type="module">
+import * as T from 'three';
+import {View3D} from './src/view3d.js';
+import {attachCharacter,loadManifest,setCharAnim} from './src/models.js';
+const spec=(await loadManifest()).characters.player;
+const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setSize(1120,416,false);
+for(const [title,w,d] of [['A　現況桌面',202,118],['B　縮小桌面',160,88]]){
+ const panel=document.createElement('section');document.querySelector('main').append(panel);
+ panel.innerHTML='<h2>'+title+'　<small>'+ (w/40).toFixed(2)+' × '+(d/40).toFixed(2)+'</small></h2>';
+ const scene=new T.Scene(); scene.background=new T.Color(0xe6e4d9);
+ scene.add(new T.HemisphereLight(0xffffff,0xcbba97,2.2));
+ const sun=new T.DirectionalLight(0xfff8de,2);sun.position.set(-4,8,6);scene.add(sun);
+ const view=Object.create(View3D.prototype);view.scene=scene;view.propSlots={chair:[]};
+ view.desk(377-w/2,218-d,w,d,{mine:true,note:true,binders:[0x1e5aa8,0x2e8b57,0xe0a030]});
+ const chair=view.chair(385,318);chair.scale.y=.75;
+ const person={body:new T.Group()};if(!await attachCharacter(person,spec)||!person.actions.work)throw Error('work animation missing');
+ scene.add(person.body);person.body.position.set((385-688)/40,0,(312-384)/40);person.body.rotation.y=Math.PI;
+ setCharAnim(person,'work');person.mixer.update(.5);
+ const floor=new T.Mesh(new T.PlaneGeometry(50,50),new T.MeshBasicMaterial({color:0xe6e4d9}));floor.rotation.x=-Math.PI/2;floor.position.y=-.02;scene.add(floor);
+ for(const [label,dir] of [['遊戲俯角',new T.Vector3(0,26,18.4)],['正側視',new T.Vector3(1,0,0)]]){
+ const target=new T.Vector3((377-688)/40,.88,(210-384)/40);
+ const cam=new T.OrthographicCamera(-9,9,3.343,-3.343,.1,100);
+ cam.position.copy(target).add(dir.normalize().multiplyScalar(20));cam.lookAt(target);
+ renderer.render(scene,cam);const frame=document.createElement('figure');const canvas=document.createElement('canvas');canvas.width=1120;canvas.height=416;canvas.getContext('2d').drawImage(renderer.domElement,0,0);frame.append(canvas);const caption=document.createElement('figcaption');caption.textContent=label;frame.append(caption);panel.append(frame);
+ }
+}
+document.querySelector('#status').textContent='縮小版桌面面積減少 41%，鍵盤前緣靠近主角 0.75 單位。兩版取相同打字動畫時間點（0.5 秒）。';
+</script></html>

@@ -68,6 +68,12 @@ export const TUNE = {
   messGrudge: 2,            // 甩爛攤子一次加幾格怨氣
   messCaughtMul: 2,         // 甩爛攤子被老闆抓到，懲罰倍率
   remotePassCool: 3,        // 多人：甩給玩家後幾秒內不能再甩（避免狂丟）
+  // 多人：別人甩來的工作會先飛過來，落地那一刻按工作鍵 = 彈回去（「已讀不回」）
+  bounceWindow: 1.2,        // 飛過來要幾秒
+  bounceAt: 0.82,           // 落點時機（飛行進度的比例）
+  bounceTol: 0.13,          // 前後多少比例內按都算準
+  bounceMissDeadline: 0.6,  // 按歪了：吃下來，時限只剩這個比例
+  bounceMissStress: 5,      // 按歪了：壓力再加
   snitchStress: 6,          // 抓耙子告狀一次加多少壓力（爛攤子 ×2），也會斷連擊
   // 拉霸 / 抽卡
   rewardJackpot: 0.12,      // 週五升級拉霸三個轉出同一個（大獎，免代價）的機率
@@ -202,6 +208,8 @@ export class Game {
     this.tomorrow = [];         // 商店買的明天限定道具
     this.today = [];            // 今天生效的道具
     this.tipsSeen = new Set();  // 第一天教學提示，出現過的不再出現
+    this.passTotal = 0;         // 整輪甩出去幾份（含彈回去的），結算「年度甩鍋王」
+    this.bounceTotal = 0;       // 整輪彈回去幾次
     this.rank = 0;              // RANKS 的 index
     this.perma = [];            // 下班抽卡拿到的永久加成 { icon, name, stat, value, from }
     this.upgrades = [];         // 週五升級拉霸拿到的升級 id
@@ -293,6 +301,8 @@ export class Game {
       return { ...c, tr, grudgeMax: tr.grudgeMax, grudge: 0, cool: 0, pile: [], workT: tr.workEvery, out: 0, remote: this.remoteSeats[c.id] ?? null };
     });
     this.passCool = 0;
+    this.incoming = [];         // 多人：正在飛過來的工作 { job, fromName, fromId, t, tried }
+    this.bounceTap = false;
     this.events = [];
   }
 
@@ -661,22 +671,66 @@ export class Game {
     for (const c of this.coworkers) c.remote = map[c.id] ?? null;
   }
 
-  // 其他玩家甩過來的工作：至少是 ⚡急件，截止時間重算；爛攤子照樣冒煙
-  receiveTask(job, fromName) {
+  // 其他玩家甩過來的工作：先飛過來（可以彈回去），甩鍋券丟的、已經被彈過一次的直接落地
+  receiveTask(job, fromName, fromId = null) {
     if (this.mode !== 'play' || !Object.hasOwn(TASK_TYPES, job?.type)) return false;
+    if (fromId == null || job.locked || job.bounced) return !!this.acceptTask(job, fromName, fromId, true);
+    this.incoming.push({ job, fromName, fromId, t: 0, tried: false });
+    this.tipOnce('mp_bounce');
+    if (this.incoming.length === 1) this.emit('incoming', { ...this.incoming[0] });
+    return true;
+  }
+
+  // 飛行中的工作：落地那一刻按工作鍵 = 彈回去；按歪了吃下來而且更急；沒按就照常收下
+  // 回傳 true = 這一格的工作鍵被拿來彈了
+  updateIncoming(dt, input) {
+    const inc = this.incoming[0];
+    if (!inc) return false;
+    inc.t += dt;
+    const f = inc.t / TUNE.bounceWindow;
+    let used = false;
+    let done = false;
+    const tap = this.bounceTap; // 畫面上的「彈回」按鈕
+    this.bounceTap = false;
+    if ((input.workPressed || tap) && !inc.tried) {
+      inc.tried = used = done = true;
+      if (Math.abs(f - TUNE.bounceAt) <= TUNE.bounceTol) {
+        this.passTotal++;
+        this.bounceTotal++;
+        this.emit('bounced', { to: inc.fromId, toName: inc.fromName, job: { ...inc.job, bounced: true } });
+      } else {
+        const t = this.acceptTask(inc.job, inc.fromName);
+        if (!t.mess) t.timeLeft = t.deadline = t.deadline * TUNE.bounceMissDeadline;
+        this.addStress(TUNE.bounceMissStress);
+        this.emit('bounceMiss', { fromName: inc.fromName });
+      }
+    } else if (f >= TUNE.bounceAt + TUNE.bounceTol) {
+      done = true;
+      this.acceptTask(inc.job, inc.fromName);
+    }
+    if (done) {
+      this.incoming.shift();
+      if (this.incoming[0]) { this.incoming[0].t = 0; this.emit('incoming', { ...this.incoming[0] }); }
+    }
+    return used;
+  }
+
+  // 收下：至少是 ⚡急件，截止時間重算；爛攤子照樣冒煙。回傳新的工作
+  acceptTask(job, fromName, fromId = null, direct = false) {
     const type = this.availableTasks.includes(job.type) ? job.type : OFFICE_TASK_TYPES[LEGACY_TASK_FOR[job.type] ?? job.type];
     const urgency = Number.isInteger(job.urgency) ? clamp(job.urgency, 1, URGENCY.length - 1) : 1;
     const t = this.addTask(type, { urgency, from: 'remote' });
     t.fromName = fromName;
     t.locked = !!job.locked;
     if (job.mess) { t.mess = true; t.messLeft = t.messMax = TUNE.messTime + this.mod.messTime; t.timeLeft = 0; }
-    this.emit('received', { task: t, fromName, mess: !!job.mess, locked: t.locked });
-    return true;
+    this.emit('received', { task: t, fromName, fromId, direct, bounced: !!job.bounced, mess: !!job.mess, locked: t.locked });
+    return t;
   }
 
-  passTask() {
-    const c = this.coworkerAt(this.player.x, this.player.y);
-    const t = this.focusTask();
+  // target / task：多人的「甩鍋」按鈕直接指定甩給哪個玩家、哪一份（不用走到位子旁邊）
+  passTask(target = null, task = null) {
+    const c = target ?? this.coworkerAt(this.player.x, this.player.y);
+    const t = task ?? (target ? this.candidatesAt('coworker')[0] ?? null : this.focusTask());
     if (c && c.out > 0) { this.emit('hint', { text: `${c.name}崩潰中，不收` }); return; }
     if (!c || !t) { this.emit('hint', { text: '手上沒工作可以丟' }); return; }
     if (c.remote && c.remote.out) { this.emit('hint', { text: `${c.remote.name} 已經出局了` }); return; }
@@ -684,6 +738,7 @@ export class Game {
     if (t.locked) { this.emit('hint', { text: `這份是 ${t.fromName ?? '別人'} 用甩鍋券丟來的，甩不掉` }); return; }
     this.removeTask(t);
     this.passed++;
+    this.passTotal++;
 
     // 拉霸拿到的甩鍋券：這份由同事乾淨收下（不加怨氣、不會被抓、不告狀、不會做壞丟回來）
     if (this.buff.pass > 0) {
@@ -840,10 +895,15 @@ export class Game {
     // 第一次走到某個同事旁邊：介紹他的個性（坐著真人玩家的位置不算）
     const cw = this.coworkerAt(p.x, p.y);
     if (cw && !cw.remote && cw.tr) this.tipOnce(`cw_${cw.trait}`, { name: cw.name });
+    // 多人：一開始就說明怎麼甩給其他玩家；第一次走到玩家的位子再提醒一次
+    if (this.time > 1 && this.coworkers.some((c) => c.remote && !c.remote.out)) this.tipOnce('mp_pass');
 
     const here = this.here();
     this.updateMeter(dt, here);
     p.working = null;
+
+    // 多人：有工作飛過來時，工作鍵先拿來彈回去
+    if (this.updateIncoming(dt, input)) input = { ...input, workPressed: false, workPressCount: 0 };
 
     // 摸魚 / 咖啡：按住；工作：看準時機按
     if (this.minigame) this.workGames.updateMinigame(dt, input);
