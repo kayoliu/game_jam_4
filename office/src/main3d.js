@@ -20,10 +20,16 @@ function onSpace() {
     if (!view.slotDone) view.skipSlot();
     else { game.started = true; view.hideOverlay(); }
   }
+  else if (game.mode === 'shop') {
+    if (!view.rewardDone) view.skipReward();
+    else if (game.nextDay()) view.showIntro(); // 週一到週四：直接回家
+  }
   else if (game.mode === 'lose') { game.newRun(); view.showIntro(); }
 }
 
+// 獎勵拉霸還在轉：先停下來看結果，不直接選
 function choose(i) {
+  if (game.mode === 'shop' && !view.rewardDone) { view.skipReward(); return; }
   if (game.chooseUpgrade(i)) view.showIntro();
 }
 view.onChoose = (i) => { unlockAudio(); choose(i); };
@@ -58,7 +64,7 @@ const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換�
 const touch = createTouchControls({
   buttons: BUTTONS,
   isPlaying: () => game.mode === 'play',
-  canTap: () => game.mode === 'intro' || game.mode === 'slot' || game.mode === 'lose',
+  canTap: () => ['intro', 'slot', 'lose'].includes(game.mode) || (game.mode === 'shop' && !game.offer.length),
   onTap: () => { unlockAudio(); onSpace(); },
 });
 function readTouch() {

@@ -61,6 +61,8 @@ export const TUNE = {
   messTime: 4,              // 冒煙幾秒
   messGrudge: 2,            // 甩爛攤子一次加幾格怨氣（普通工作是 1）
   messCaughtMul: 2,         // 甩爛攤子被老闆抓到，懲罰倍率
+  // 下班拉霸：三個轉出同一個升級（大獎，免代價）的機率
+  rewardJackpot: 0.12,
   // 抓耙子告狀
   snitchPerf: 4,            // 告一次扣考績（爛攤子 ×2）
   snitchExpect: 6,          // 老闆期待上升
@@ -144,27 +146,45 @@ export function slotBuff(reels) {
   return { values: out, jackpot };
 }
 
-// 下班後三選一的升級：每個都有好處，也都有代價（讓老闆更期待，或別的副作用）
+// 下班後的升級：拉霸轉出三個再挑一個。每個都有好處（apply），也都有代價（cost）
+// 三個轉出同一個 = 大獎：這個升級免代價
 export const UPGRADES = {
-  monitor:    { icon: '🖥️', name: '第二台螢幕', good: '電腦計時條綠區 +40%',     bad: '老闆期待每天 +10',        apply: (m) => { m.zone.pc *= 1.4; m.expectStart += 10; } },
-  chair:      { icon: '🛞', name: '滑輪椅',     good: '移動速度 +25%',           bad: '老闆期待每天 +5',         apply: (m) => { m.speed *= 1.25; m.expectStart += 5; } },
-  headphones: { icon: '🎧', name: '降噪耳機',   good: '壓力上升 -30%',           bad: '老闆來襲預告只剩 0.8 秒',  apply: (m) => { m.stressGain *= 0.7; m.warn = 0.8; } },
-  printer:    { icon: '🖨️', name: '新印表機',   good: '印表機少按 1 下、綠區 +30%', bad: '老闆期待每天 +8',       apply: (m) => { m.printerHits -= 1; m.zone.printer *= 1.3; m.expectStart += 8; } },
-  energy:     { icon: '🥤', name: '能量飲料',   good: '咖啡效果時間 ×2',         bad: '每杯咖啡壓力再 +8',       apply: (m) => { m.coffeeTime *= 2; m.coffeeStress += 8; } },
-  postit:     { icon: '📝', name: '便利貼牆',   good: '所有截止時間 +15%',       bad: '老闆期待每天 +10',        apply: (m) => { m.deadline *= 1.15; m.expectStart += 10; } },
-  ergo:       { icon: '💺', name: '人體工學椅', good: '每下操作體力消耗 -35%',   bad: '體力 ≥ 70 就算太閒',      apply: (m) => { m.drainHit *= 0.65; m.idleMax -= 10; } },
-  scapegoat:  { icon: '🐐', name: '甩鍋話術',   good: '逾期扣考績減半',          bad: '逾期壓力 ×1.5',           apply: (m) => { m.failPerf *= 0.5; m.failStress *= 1.5; } },
-  timemgmt:   { icon: '⏱️', name: '時間管理課', good: '連擊多撐 4 秒',           bad: '每完成一份，老闆期待再 +1', apply: (m) => { m.comboKeep += 4; m.expectPerTask += 1; } },
-  sofa:       { icon: '🛋️', name: '茶水間沙發', good: '摸魚回體力 +50%',         bad: '摸魚被抓扣考績 ×2',       apply: (m) => { m.slackRegen *= 1.5; m.caughtPerf *= 2; } },
+  monitor:    { icon: '🖥️', name: '第二台螢幕', good: '電腦計時條綠區 +40%',     bad: '老闆期待每天 +10',
+    apply: (m) => { m.zone.pc *= 1.4; },                        cost: (m) => { m.expectStart += 10; } },
+  chair:      { icon: '🛞', name: '滑輪椅',     good: '移動速度 +25%',           bad: '老闆期待每天 +5',
+    apply: (m) => { m.speed *= 1.25; },                         cost: (m) => { m.expectStart += 5; } },
+  headphones: { icon: '🎧', name: '降噪耳機',   good: '壓力上升 -30%',           bad: '老闆來襲預告只剩 0.8 秒',
+    apply: (m) => { m.stressGain *= 0.7; },                     cost: (m) => { m.warn = 0.8; } },
+  printer:    { icon: '🖨️', name: '新印表機',   good: '印表機少按 1 下、綠區 +30%', bad: '老闆期待每天 +8',
+    apply: (m) => { m.printerHits -= 1; m.zone.printer *= 1.3; }, cost: (m) => { m.expectStart += 8; } },
+  energy:     { icon: '🥤', name: '能量飲料',   good: '咖啡效果時間 ×2',         bad: '每杯咖啡壓力再 +8',
+    apply: (m) => { m.coffeeTime *= 2; },                       cost: (m) => { m.coffeeStress += 8; } },
+  postit:     { icon: '📝', name: '便利貼牆',   good: '所有截止時間 +15%',       bad: '老闆期待每天 +10',
+    apply: (m) => { m.deadline *= 1.15; },                      cost: (m) => { m.expectStart += 10; } },
+  ergo:       { icon: '💺', name: '人體工學椅', good: '每下操作體力消耗 -35%',   bad: '體力 ≥ 70 就算太閒',
+    apply: (m) => { m.drainHit *= 0.65; },                      cost: (m) => { m.idleMax -= 10; } },
+  scapegoat:  { icon: '🐐', name: '甩鍋話術',   good: '逾期扣考績減半',          bad: '逾期壓力 ×1.5',
+    apply: (m) => { m.failPerf *= 0.5; },                       cost: (m) => { m.failStress *= 1.5; } },
+  timemgmt:   { icon: '⏱️', name: '時間管理課', good: '連擊多撐 4 秒',           bad: '每完成一份，老闆期待再 +1',
+    apply: (m) => { m.comboKeep += 4; },                        cost: (m) => { m.expectPerTask += 1; } },
+  sofa:       { icon: '🛋️', name: '茶水間沙發', good: '摸魚回體力 +50%',         bad: '摸魚被抓扣考績 ×2',
+    apply: (m) => { m.slackRegen *= 1.5; },                     cost: (m) => { m.caughtPerf *= 2; } },
 };
 
-function computeMods(ids) {
+// free = 大獎拿到、免代價的升級 id（可重複）
+function computeMods(ids, free = []) {
   const m = {
     zone: { pc: 1, printer: 1, phone: 1, boss: 1 }, speed: 1, stressGain: 1, printerHits: 0,
     coffeeTime: 1, coffeeStress: 0, deadline: 1, drainHit: 1, idleMax: 0, failPerf: 1, failStress: 1,
     comboKeep: 0, expectPerTask: 0, warn: null, expectStart: 0, slackRegen: 1, caughtPerf: 1,
   };
-  for (const id of ids) UPGRADES[id].apply(m);
+  const waived = [...free];
+  for (const id of ids) {
+    UPGRADES[id].apply(m);
+    const k = waived.indexOf(id);
+    if (k >= 0) waived.splice(k, 1);
+    else UPGRADES[id].cost(m);
+  }
   return m;
 }
 
@@ -215,6 +235,7 @@ export class Game {
     this.perf = 100;            // 考績整週累計
     this.totalMoney = 0;
     this.upgrades = [];
+    this.freeUpgrades = [];     // 大獎拿到的（免代價）
     this.carry = { stamina: TUNE.staminaStart, stress: 0, expect: 10 };
     this.reset();
   }
@@ -230,13 +251,14 @@ export class Game {
     this.started = false;
     this.over = null;           // null | 'win' | 'fired' | 'hospital' | 'breakdown'
     this.time = 0;
-    this.mod = computeMods(this.upgrades);
+    this.mod = computeMods(this.upgrades, this.freeUpgrades);
     this.player = { x: 690, y: 420, facing: 1, moving: false, working: null };
     this.stamina = this.carry.stamina; // 體力
     this.stress = this.carry.stress;   // 壓力
     this.expect = clamp(this.carry.expect + this.mod.expectStart, 0, 95); // 老闆期待值
     this.expectStartToday = this.expect;
     this.offer = [];
+    this.offerJackpot = null;   // 下班拉霸三個一樣：這個升級免代價
     this.slot = null;           // 上班前的拉霸結果：{ reels, jackpot, values }
     this.buff = { speed: 0, stress: 0, stamina: 0, pass: 0 };
     this.money = 0;
@@ -283,21 +305,42 @@ export class Game {
   get staminaMax() { return 100 + this.buff.stamina; }
   get stressMax() { return 100 + this.buff.stress; }
 
-  // 下班後：三選一
+  // 下班後：拉霸轉出三個升級，挑一個。有 rewardJackpot 的機率三個一樣 = 大獎（免代價）
   rollOffer() {
     const pool = Object.keys(UPGRADES).filter((id) => !this.upgrades.includes(id));
     const src = pool.length >= 3 ? pool : Object.keys(UPGRADES);
+    if (Math.random() < TUNE.rewardJackpot) {
+      const id = pick(src);
+      this.offer = [id, id, id];
+      this.offerJackpot = id;
+      return;
+    }
     const out = [];
     while (out.length < 3) {
       const id = pick(src);
       if (!out.includes(id)) out.push(id);
     }
     this.offer = out;
+    this.offerJackpot = null;
   }
 
+  // 週五下班：挑一個升級再回家
   chooseUpgrade(i) {
     if (this.mode !== 'shop' || !this.offer[i]) return false;
     this.upgrades.push(this.offer[i]);
+    if (this.offerJackpot === this.offer[i]) this.freeUpgrades.push(this.offer[i]);
+    this.goHome();
+    return true;
+  }
+
+  // 週一到週四下班：沒有升級，直接回家
+  nextDay() {
+    if (this.mode !== 'shop' || this.offer.length) return false;
+    this.goHome();
+    return true;
+  }
+
+  goHome() {
     // 睡一覺：體力回一些、壓力消一些，老闆期待留一部分到明天
     this.carry = {
       stamina: clamp(this.stamina + 45, 50, 75),
@@ -308,7 +351,6 @@ export class Game {
     this.day++;
     if (this.day > 5) { this.day = 1; this.week++; }
     this.reset();
-    return true;
   }
 
   // 每週越來越難；週五大老闆視察
@@ -716,7 +758,13 @@ export class Game {
     if (this.perf <= 0) this.end('fired');
     else if (this.stamina <= 0) this.end('hospital');
     else if (this.stress >= this.stressMax) this.end('breakdown');
-    else if (this.time >= TUNE.daySeconds) { this.totalMoney += this.money; this.rollOffer(); this.end('win'); }
+    else if (this.time >= TUNE.daySeconds) {
+      this.totalMoney += this.money;
+      // 升級（長期成長）只有週五下班才有
+      if (this.friday) this.rollOffer();
+      else { this.offer = []; this.offerJackpot = null; }
+      this.end('win');
+    }
   }
 
   doHold(stationId, dt) {

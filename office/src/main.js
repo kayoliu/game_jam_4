@@ -15,6 +15,7 @@ const WORK_KEYS = ['Space', 'KeyE', 'KeyJ'];
 // 上班前 → 開始；輸了 → 從週一重來；下班 → 要先選升級
 function onSpace() {
   if (game.mode === 'intro') { game.started = true; view.hideOverlay(); }
+  else if (game.mode === 'shop') { if (game.nextDay()) view.showIntro(); } // 週一到週四下班沒有升級
   else if (game.mode === 'lose') { game.newRun(); view.showIntro(); }
 }
 
@@ -49,7 +50,7 @@ const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換�
 const touch = createTouchControls({
   buttons: BUTTONS,
   isPlaying: () => game.mode === 'play',
-  canTap: () => game.mode === 'intro' || game.mode === 'lose',
+  canTap: () => ['intro', 'lose'].includes(game.mode) || (game.mode === 'shop' && !game.offer.length),
   onTap: () => { unlockAudio(); onSpace(); },
 });
 function readTouch() {

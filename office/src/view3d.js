@@ -670,7 +670,14 @@ export class View3D {
 
   upgradeIcons() {
     const g = this.game;
-    return g.upgrades.length ? g.upgrades.map((id) => UPGRADES[id].icon).join(' ') : '（還沒有）';
+    if (!g.upgrades.length) return '（還沒有）';
+    const free = [...g.freeUpgrades];
+    return g.upgrades.map((id) => {
+      const k = free.indexOf(id);
+      if (k < 0) return UPGRADES[id].icon;
+      free.splice(k, 1);
+      return `${UPGRADES[id].icon}✨`; // ✨ = 大獎拿到、免代價
+    }).join(' ');
   }
 
   // 第一天顯示完整說明，之後顯示今天的狀況
@@ -688,7 +695,7 @@ export class View3D {
       '💻 寫程式　📄 報告 = 電腦 › 印表機 › 交給老闆　📞 接電話',
       '老闆門開一條縫 + ❗ = 下一波要來了。兩波之間是摸魚時機（按住 💧），被看到扣考績',
       '壓力 100 → 崩潰　體力 0 → 送醫院　體力太高 = 太閒沒薪水　☕ 咖啡：每下算兩下',
-      '撐過週一到週五，每天下班挑一個升級。考績整週累計。　（C 切換鏡頭，P 像素濾鏡，R 從週一重來）',
+      '撐過週一到週五，週五下班拉霸挑一個升級（整週累計、永久有效）。考績整週累計。　（C 切換鏡頭，P 像素濾鏡，R 從週一重來）',
       '🎰 每天上班前拉一次霸：👟 跑速　🧘 壓力上限　🔋 體力上限　🎫 甩鍋券，三個一樣效果大增',
       '',
       '按 空白鍵 拉霸',
@@ -704,7 +711,7 @@ export class View3D {
     this.setOverlay(title, lines, first ? 120 : 260, first ? 34 : 40);
   }
 
-  // 下班：結算 + 三選一
+  // 下班：結算 + 升級拉霸（三張卡片就是三個輪子，停下後挑一個）
   showShop() {
     const g = this.game;
     const weekDone = g.friday;
@@ -712,17 +719,71 @@ export class View3D {
       `今天薪水 $${g.money}　（累計 $${g.totalMoney}）　　完成 ${g.doneCount} 份　最高連擊 ${g.maxCombo}　PERFECT ${g.perfects}`,
       `考績 ${Math.round(g.perf)}　　老闆期待 ${Math.round(g.expect)}%${g.expect > 60 ? '（老闆很滿意，明天會更多）' : ''}`,
       weekDone ? '週末到了……但下週一還是會來。' : '',
-      '挑一個帶到明天（按 1 / 2 / 3 或點卡片）',
+      '🎰 獎勵拉霸轉動中…（按 空白鍵 直接停）',
     ], 120);
-    g.offer.forEach((id, i) => {
-      const u = UPGRADES[id];
+    this.rewardDone = false;
+    if (!g.offer.length) { // 週一到週四：沒有升級，結算完就回家
+      this.rewardDone = true;
+      const lines = this.overBody.textContent.split(String.fromCharCode(10));
+      lines[lines.length - 1] = `🎁 升級獎勵拉霸在週五下班（還有 ${5 - g.day} 天）`;
+      this.overBody.textContent = [...lines, '', '按 空白鍵 回家睡覺'].join(String.fromCharCode(10));
+      return;
+    }
+    const ids = Object.keys(UPGRADES);
+    this.rewardCards = g.offer.map((id, i) => {
       const c = document.createElement('div');
-      c.className = 'card';
-      c.innerHTML = `<div class="key">${i + 1}</div><div class="icon">${u.icon}</div><div class="name">${u.name}</div>`
-        + `<div class="good">✔ ${u.good}</div><div class="bad">✘ ${u.bad}</div>`;
+      c.className = 'card spin';
+      c.innerHTML = `<div class="key">${i + 1}</div><div class="icon">${UPGRADES[ids[i]].icon}</div><div class="name"></div>`
+        + '<div class="good"></div><div class="bad"></div>';
       c.addEventListener('click', () => this.onChoose?.(i));
       this.cardsEl.appendChild(c);
+      return c;
     });
+    let k = 0;
+    this.slotTimers.push(setInterval(() => {
+      k++;
+      this.rewardCards.forEach((c, i) => {
+        if (c.classList.contains('spin')) c.querySelector('.icon').textContent = UPGRADES[ids[(k + i * 3) % ids.length]].icon;
+      });
+    }, 70));
+    g.offer.forEach((_, i) => this.slotTimers.push(setTimeout(() => this.stopRewardReel(i), 800 + i * 500)));
+    this.slotTimers.push(setTimeout(() => this.finishReward(), 800 + 2 * 500 + 150));
+  }
+
+  stopRewardReel(i) {
+    const c = this.rewardCards[i];
+    if (!c.classList.contains('spin')) return;
+    const g = this.game;
+    const u = UPGRADES[g.offer[i]];
+    c.classList.remove('spin');
+    c.classList.add('stop');
+    c.querySelector('.icon').textContent = u.icon;
+    c.querySelector('.name').textContent = u.name;
+    c.querySelector('.good').textContent = `✔ ${u.good}`;
+    c.querySelector('.bad').textContent = g.offerJackpot ? '🎉 大獎：免代價！' : `✘ ${u.bad}`;
+    if (g.offerJackpot) c.querySelector('.bad').classList.add('free');
+    sfx.step();
+  }
+
+  skipReward() { this.finishReward(); }
+
+  finishReward() {
+    if (this.rewardDone) return;
+    const g = this.game;
+    this.clearSlotTimers();
+    this.rewardCards.forEach((_, i) => this.stopRewardReel(i));
+    this.rewardDone = true;
+    const lines = this.overBody.textContent.split(String.fromCharCode(10));
+    if (g.offerJackpot) {
+      this.rewardCards.forEach((c) => c.classList.add('jackpot'));
+      this.overTitle.textContent = `🎰 三個${UPGRADES[g.offerJackpot].icon} 大獎！`;
+      lines[lines.length - 1] = `${UPGRADES[g.offerJackpot].name}免代價！點任一張或按 1 / 2 / 3 帶走`;
+      sfx.win();
+    } else {
+      lines[lines.length - 1] = '挑一個帶到明天（按 1 / 2 / 3 或點卡片）';
+      sfx.combo();
+    }
+    this.overBody.textContent = lines.join(String.fromCharCode(10));
   }
 
   // 輸了：整輪結束
