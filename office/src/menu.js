@@ -16,7 +16,7 @@ export function createMenu({ net, onSolo, onEnter }) {
     let h = '';
     if (screen === 'main') {
       h = `<div class="mbox">
-        <div class="mtitle">Too Much：社畜的一天</div>
+        <div class="mtitle">社畜的一天</div>
         <div class="msub">工作太多了，能甩就甩</div>
         <div class="mrow">
           <button class="mbig" data-act="solo">👤<span>單人</span><small>自己撐過一週</small></button>
