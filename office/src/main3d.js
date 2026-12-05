@@ -13,9 +13,13 @@ let workPressed = false;
 let refusePressed = false;
 const WORK_KEYS = ['Space', 'KeyE', 'KeyJ'];
 
-// 上班前 → 開始；輸了 → 從週一重來；下班 → 要先選升級
+// 上班前 → 拉霸；拉霸轉動中 → 直接停；拉完 → 上班；輸了 → 從週一重來；下班 → 要先選升級
 function onSpace() {
-  if (game.mode === 'intro') { game.started = true; view.hideOverlay(); }
+  if (game.mode === 'intro') { if (game.spinSlot()) view.showSlot(); }
+  else if (game.mode === 'slot') {
+    if (!view.slotDone) view.skipSlot();
+    else { game.started = true; view.hideOverlay(); }
+  }
   else if (game.mode === 'lose') { game.newRun(); view.showIntro(); }
 }
 
@@ -54,7 +58,7 @@ const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換�
 const touch = createTouchControls({
   buttons: BUTTONS,
   isPlaying: () => game.mode === 'play',
-  canTap: () => game.mode === 'intro' || game.mode === 'lose',
+  canTap: () => game.mode === 'intro' || game.mode === 'slot' || game.mode === 'lose',
   onTap: () => { unlockAudio(); onSpace(); },
 });
 function readTouch() {
