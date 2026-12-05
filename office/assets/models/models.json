@@ -1,5 +1,13 @@
 {
   "characters": {
-    "player": { "file": "office_boy_anim.glb", "anims": { "idle": "Idle", "walk": "Run" } }
+    "player": {
+      "file": "office_boy_anim.glb",
+      "anims": { "idle": "Idle", "run": "Run" },
+      "animFiles": {
+        "walk": "anims/walking.fbx",
+        "work": "anims/piano_playing.fbx",
+        "phone": "anims/phone_call.fbx"
+      }
+    }
   }
 }

@@ -160,7 +160,9 @@ function frame(now) {
   const work = WORK_KEYS.some((k) => keys.has(k)) || tc.held.has('work');
   if (view.hitstop > 0) view.hitstop -= dt;
   else {
-    game.update(dt, { dx, dy, work, workPressed });
+    // 跑步：按住 Shift；手機把搖桿推到底
+    const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(tc.dx, tc.dy) >= 0.95;
+    game.update(dt, { dx, dy, work, workPressed, run });
     workPressed = false;
   }
   const events = game.drainEvents();

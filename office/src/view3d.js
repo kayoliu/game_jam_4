@@ -694,7 +694,8 @@ export class View3D {
     this.desk(68, 372, 202, 112, { binders: [0xc0392b, 0x2e8b57, 0x1e5aa8], papers: 3 });
     this.desk(276, 372, 202, 112, { papers: 6 });
     this.chair(170, 258);
-    this.chair(448, 270, Math.PI + 0.7); // 你的椅子被推開了
+    this.myChair = this.chair(448, 270, Math.PI + 0.7); // 你的椅子被推開了（坐下寫程式時會滑過來）
+    this.myChair.userData.home = { pos: this.myChair.position.clone(), rot: this.myChair.rotation.y };
     this.chair(585, 258);
     this.chair(170, 520);
     this.chair(375, 522);
@@ -1655,16 +1656,18 @@ export class View3D {
   }
 
   // ---------- 角色動作 ----------
-  animChar(c, x, y, dt, { moving, working, face, down, heavy }) {
+  animChar(c, x, y, dt, { moving, running, working, face, down, heavy }) {
     // 有 .glb 模型且帶動畫：播模型自己的動畫（下面的方塊四肢擺動照算，但方塊已隱藏）
     const pos = new THREE.Vector3(wx(x), 0, wz(y));
     const d = pos.clone().sub(c.root.position);
     if (c.mixer) {
-      setCharAnim(c, down ? 'down' : moving ? 'walk' : working === 'drink' ? 'drink' : working ? 'work' : 'idle');
-      // 跑步動畫速度跟著實際移速（累了變慢、加速升級變快），腳才不會在地上滑
-      if (moving && c.actions.walk && dt > 0) {
+      setCharAnim(c, down ? 'down' : moving ? (running ? 'run' : 'walk')
+        : working === 'drink' ? 'drink' : working === 'phone' ? 'phone' : working === 'typing' ? 'work' : 'idle');
+      // 走路 / 跑步動畫速度跟著實際移速（累了變慢、加速升級變快），腳才不會在地上滑
+      const act = moving && c.actions[c.animState];
+      if (act && dt > 0 && (c.animState === 'walk' || c.animState === 'run')) {
         const sp = d.length() / dt;
-        c.actions.walk.timeScale = THREE.MathUtils.clamp(sp / c.runSpeed, 0.5, 2.2);
+        act.timeScale = THREE.MathUtils.clamp(sp / (c.animState === 'run' ? c.runSpeed : c.walkSpeed), 0.5, 2.2);
       }
       c.mixer.update(dt);
     }
@@ -1687,10 +1690,12 @@ export class View3D {
     } else {
       c.legL.rotation.x *= 0.7; c.legR.rotation.x *= 0.7;
       c.body.position.y = 0;
-      if (working === 'typing') {
+      if (working === 'typing' || working === 'stand') {
         c.armL.rotation.x = -1.1 + Math.sin(now * 30) * 0.15;
         c.armR.rotation.x = -1.1 - Math.sin(now * 30) * 0.15;
         c.body.position.y = Math.abs(Math.sin(now * 20)) * 0.03;
+      } else if (working === 'phone') { // 方塊版：右手拿話筒貼耳朵
+        c.armR.rotation.x = -2.5; c.armL.rotation.x *= 0.7;
       } else if (working === 'drink') {
         c.armR.rotation.x = -1.9; c.armL.rotation.x *= 0.7;
         c.head.rotation.x = -0.25;
@@ -1739,9 +1744,30 @@ export class View3D {
     const working = p.working;
     this.animChar(P, p.x, p.y, dt, {
       moving: p.moving,
-      working: working === 'cooler' || working === 'coffee' ? 'drink' : working ? 'typing' : null,
+      running: p.running,
+      // 電腦 = 坐下打字（彈鋼琴）；印表機、交給老闆 = 站著（模型版不坐，方塊版照樣擺手）
+      working: working === 'cooler' || working === 'coffee' ? 'drink' : working === 'phone' ? 'phone' : working === 'pc' ? 'typing' : working ? 'stand' : null,
       face: working ? FACE[working] : null,
     });
+    // 寫程式坐下（彈鋼琴動畫是坐姿）：椅子滑到身體下面，椅面壓低一點配合坐姿；離開就滑回去
+    const ch = this.myChair;
+    if (ch) {
+      const sit = working === 'pc' && P.animState === 'work';
+      const home = ch.userData.home;
+      const k = Math.min(1, dt * 10);
+      const to = sit ? P.root.position.clone().add(new THREE.Vector3(0, 0, 0.15)) : home.pos;
+      ch.position.lerp(to, k);
+      ch.rotation.y += ((sit ? Math.PI : home.rot) - ch.rotation.y) * k;
+      ch.scale.y += ((sit ? 0.75 : 1) - ch.scale.y) * k;
+    }
+    // 跑步：腳邊揚起灰塵
+    this.runDustT = (this.runDustT ?? 0) - dt;
+    if (p.running && this.runDustT <= 0) {
+      this.runDustT = 0.07;
+      const v = P.root.position.clone();
+      v.y = 0.1;
+      this.puff(v, 0xd8c8b0, 0.6, 0.14);
+    }
     const flash = Math.floor(performance.now() / 250) % 2;
     this.drainFlash = Math.max(0, (this.drainFlash ?? 0) - dt);
     const tint = this.drainFlash > 0 ? 0x601818 : g.staminaRatio < 0.25 && flash ? 0x303050 : g.stress > g.stressMax * 0.75 && flash ? 0x602020 : 0x000000;
@@ -1955,7 +1981,10 @@ export class View3D {
     this.drawHudMeter(this.hud.stress, g.stress / g.stressMax * 100, { danger: g.stress >= g.stressMax * 0.75, color: 0xef5350 });
     this.hud.stressNum.textContent = g.stressMax > 100 ? `${Math.round(g.stress)}/${g.stressMax}` : Math.round(g.stress);
     this.hud.buff.textContent = this.slotSummary();
-    this.hud.drain.textContent = low ? '🚑 體力快沒了！去茶水間' : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}`;
+    this.hud.drain.textContent = low ? '🚑 體力快沒了！去茶水間'
+      : g.player.running ? `🏃 跑步中 體力 -${TUNE.runStamina}/秒`
+      : g.player.winded ? '😮‍💨 喘不過氣，跑不動'
+      : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}　Shift 跑步`;
     this.hud.drain.style.color = g.drainPerTick >= TUNE.stressDrainMax * 0.6 || low ? '#ff8a80' : '#c9cbd6';
     const next = g.nextRank, cur = RANKS[g.rank];
     this.hud.rank.textContent = `👔 ${g.rankName}`;
