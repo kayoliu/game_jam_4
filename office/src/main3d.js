@@ -17,6 +17,16 @@ document.addEventListener('touchend', (e) => {
 }, { passive: false });
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
+// 手機第一次點畫面就切全螢幕、鎖橫向（Android Chrome 支援；iPhone 不支援，要用「加入主畫面」）
+if (matchMedia('(pointer: coarse)').matches && document.documentElement.requestFullscreen) {
+  addEventListener('pointerup', function goFull() {
+    removeEventListener('pointerup', goFull);
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => screen.orientation?.lock?.('landscape'))
+      .catch(() => {});
+  });
+}
+
 const game = new Game();
 const params = new URLSearchParams(location.search);
 const crewPreview = params.get('preview') === 'crew' && !params.has('room') && !params.has('multi');

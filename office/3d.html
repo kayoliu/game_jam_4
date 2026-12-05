@@ -3,6 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="社畜的一天" />
+  <meta name="theme-color" content="#0b0c12" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <title>社畜的一天 — 3D Prototype</title>
   <script type="importmap">
     { "imports": {
@@ -14,7 +20,7 @@
     html, body { margin: 0; height: 100%; background: #0b0c12; overflow: hidden; touch-action: manipulation; -webkit-text-size-adjust: 100%; }
     body { font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; font-weight: 700; color: #fff; }
     #stage { position: fixed; left: 50%; top: 50%; width: 1376px; height: 768px; transform-origin: 0 0; overflow: hidden; }
-    #stage canvas { position: absolute; inset: 0; width: 1376px !important; height: 768px !important; display: block; }
+    #stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; }
     #stage canvas.pixel { image-rendering: pixelated; }
     .layer { position: absolute; inset: 0; pointer-events: none; }
     .stroke { paint-order: stroke fill; -webkit-text-stroke: 5px #111; }
@@ -185,7 +191,8 @@
     .cwname.remote { color: #b3e5fc; -webkit-text-stroke-color: #01579b; }
 
     /* 開頭視窗：單人 / 多人、房間。放在 body、不跟著遊戲畫面縮放，手機上才按得到 */
-    #menu { position: fixed; inset: 0; z-index: 1000; display: none; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box;
+    #menu { position: fixed; inset: 0; z-index: 1000; display: none; align-items: center; justify-content: center; box-sizing: border-box;
+      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
       overflow-y: auto; background: rgba(8,9,14,.9); touch-action: pan-y; }
     #menu .mbox { margin: auto; width: min(560px, 100%); box-sizing: border-box; padding: 26px 30px 24px; border-radius: 18px; background: #1b1e2b; border: 4px solid #3a3e52; box-shadow: 0 0 0 3px #111, 0 20px 60px rgba(0,0,0,.6); text-align: center; }
     #menu .mbox.wide { width: min(860px, 100%); }
@@ -235,7 +242,7 @@
     }
     /* 手機橫向（矮螢幕）：全部縮緊，一個畫面放得下 */
     @media (max-height: 500px) {
-      #menu { padding: 8px; }
+      #menu { padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
       #menu .mbox { padding: 12px 18px 14px; border-width: 3px; }
       #menu .mtitle { font-size: 24px; -webkit-text-stroke-width: 5px; }
       #menu .msub { margin-top: 2px; font-size: 14px; }
