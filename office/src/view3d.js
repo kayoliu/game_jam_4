@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES, COWORKERS, TRAITS } from './game.js';
 import { sfx } from './sfx.js';
+import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance } from './models.js';
 
 const S = 40;
 const wx = (x) => (x - W / 2) / S;
@@ -130,6 +131,36 @@ export class View3D {
     this.shake = 0;
     this.camMode = 0; // 0 = 全景（微跟隨），1 = 近距離跟隨
     this.pixel = true;
+    this.propSlots = { plant: [], chair: [], trash: [] }; // 可被 .glb 換掉的家具
+  }
+
+  // 讀 assets/models/models.json，把列出的角色 / 家具換成 .glb，並放上額外道具
+  async loadModels() {
+    const man = await loadManifest();
+    if (!man) return;
+    const jobs = [];
+    const ch = man.characters ?? {};
+    const chars = { player: this.player, boss: this.boss };
+    for (const [id, v] of Object.entries(this.coworkerViews)) chars[id] = v;
+    for (const [id, c] of Object.entries(chars)) {
+      const isCoworker = id in this.coworkerViews;
+      const spec = ch[id] ?? (isCoworker ? ch.coworker : null);
+      if (spec) jobs.push(attachCharacter(c, spec));
+    }
+    for (const [kind, spec] of Object.entries(man.replace ?? {})) {
+      const heights = { plant: 1.9, chair: 1.6, trash: 0.8 };
+      for (const g of this.propSlots[kind] ?? []) jobs.push(replaceProp(g, spec, heights[kind]));
+    }
+    for (const p of man.props ?? []) {
+      jobs.push(instance(p, 1).then((inst) => {
+        if (!inst) return;
+        inst.object.position.x = wx(p.x);
+        inst.object.position.z = wz(p.y);
+        this.scene.add(inst.object);
+      }));
+    }
+    await Promise.all(jobs);
+    console.log(`[models] 完成，處理 ${jobs.length} 個項目`);
   }
 
   init(stage) {
@@ -200,6 +231,8 @@ export class View3D {
 
     // 粒子（紙片）
     this.particleGeo = new THREE.PlaneGeometry(0.2, 0.26);
+
+    this.modelsReady = this.loadModels();
 
     this.bindDom();
     this.onChoose = null; // main3d.js 設定：點卡片時呼叫
@@ -325,16 +358,20 @@ export class View3D {
     box(c, 0.08, 0.3, 0.6, dark, -0.42, 0.65, 0);
     box(c, 0.08, 0.3, 0.6, dark, 0.42, 0.65, 0);
     this.scene.add(c);
+    this.propSlots.chair.push(c);
     return c;
   }
 
   trash(x, y) {
-    const g = this.scene;
-    cyl(g, 0.42, 0.34, 0.75, 0x6f8fb3, wx(x), 0, wz(y), 10);
-    cyl(g, 0.37, 0.37, 0.02, 0x2a3442, wx(x), 0.74, wz(y), 10);
+    const g = new THREE.Group();
+    g.position.set(wx(x), 0, wz(y));
+    cyl(g, 0.42, 0.34, 0.75, 0x6f8fb3, 0, 0, 0, 10);
+    cyl(g, 0.37, 0.37, 0.02, 0x2a3442, 0, 0.74, 0, 10);
     const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), mat(0xf2f2f2));
-    ball.position.set(wx(x) + 0.08, 0.78, wz(y) - 0.05);
+    ball.position.set(0.08, 0.78, -0.05);
     g.add(ball);
+    this.scene.add(g);
+    this.propSlots.trash.push(g);
   }
 
   plant(x, y, s = 1) {
@@ -358,6 +395,7 @@ export class View3D {
     mid.castShadow = true;
     p.add(mid);
     this.scene.add(p);
+    this.propSlots.plant.push(p);
     return p;
   }
 
@@ -966,7 +1004,12 @@ export class View3D {
   }
 
   // ---------- 角色動作 ----------
-  animChar(c, x, y, dt, { moving, working, face }) {
+  animChar(c, x, y, dt, { moving, working, face, down }) {
+    // 有 .glb 模型且帶動畫：播模型自己的動畫（下面的方塊四肢擺動照算，但方塊已隱藏）
+    if (c.mixer) {
+      setCharAnim(c, down ? 'down' : moving ? 'walk' : working === 'drink' ? 'drink' : working ? 'work' : 'idle');
+      c.mixer.update(dt);
+    }
     const pos = new THREE.Vector3(wx(x), 0, wz(y));
     const d = pos.clone().sub(c.root.position);
     c.root.position.copy(pos);
@@ -1033,7 +1076,7 @@ export class View3D {
       const isNear = near && near.id === c.id;
       const out = c.out > 0;
       const face = isNear && !out ? Math.atan2(wx(p.x) - wx(c.x), wz(p.y) - wz(c.y)) : Math.PI;
-      this.animChar(v, c.x, c.y, dt, { moving: false, working: isNear || out || !c.pile.length ? null : 'typing', face });
+      this.animChar(v, c.x, c.y, dt, { moving: false, working: isNear || out || !c.pile.length ? null : 'typing', face, down: out });
       const full = !out && (c.grudge >= c.grudgeMax - 1 || (c.tr.breakAt && c.pile.length >= c.tr.breakAt - 1));
       v.body.position.x = full || out ? (Math.random() - 0.5) * (out ? 0.1 : 0.06) : 0;
       // 崩潰中：整個人垮掉、低頭
