@@ -194,7 +194,8 @@ window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
 
 // 手機觸控（kayo）：左半邊虛擬搖桿，右下按鈕；非上班畫面點一下 = 空白鍵（商店 / 升級要點卡片）
-const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換一份' }, { key: 'cam', label: '鏡頭' }];
+// 順序 = 位置：工作（大）、換一份（左）、跑（工作正上方，大拇指往上就按得到）、鏡頭
+const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換一份' }, { key: 'run', label: '🏃跑' }, { key: 'cam', label: '鏡頭' }];
 const touch = createTouchControls({
   buttons: crewPreview ? BUTTONS.filter(b => b.key === 'cam') : BUTTONS,
   isPlaying: () => game.mode === 'play',
@@ -228,8 +229,8 @@ function frame(now) {
   const work = WORK_KEYS.some((k) => keys.has(k)) || tc.held.has('work') || skin.held;
   if (view.hitstop > 0) view.hitstop -= dt;
   else {
-    // 跑步：按住 Shift；手機把搖桿推到底
-    const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(tc.dx, tc.dy) >= 0.95;
+    // 跑步：按住 Shift；手機按住右邊的「跑」按鈕（搖桿推到底不再自動跑，免得不小心耗體力）
+    const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || tc.held.has('run');
     game.update(dt, { dx, dy, work: !crewPreview && work, workPressed, run, exploreOnly: crewPreview });
     if (crewPreview) updateCrewPatrol(dt);
     workPressed = false;
