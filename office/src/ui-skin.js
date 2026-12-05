@@ -1,0 +1,43 @@
+// Presentation only: all values and input remain owned by the current 3D game.
+export function createGameSkin(game, view, stage, { work, cycle, camera }) {
+  const load = document.createElement('div');
+  load.id = 'loadBox';
+  load.innerHTML = '<span>工作負荷</span><div class="bar"><div class="fill"></div></div><small></small>';
+  document.getElementById('hud').append(load);
+  const heading = document.createElement('div');
+  heading.id = 'queueHeading';
+  stage.append(heading);
+  const actions = document.createElement('div');
+  actions.id = 'gameActions';
+  stage.append(actions);
+  let held = false;
+  const release = () => { held = false; actions.querySelector('.held')?.classList.remove('held'); };
+  for (const [label, icon, fn] of [['工作 / 長按休息', 'play', work], ['換一份 Q', 'switch', cycle], ['鏡頭 C', 'computer', camera]]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = `<img alt="" src="assets/ui/lowpoly/icon-${icon}.svg"><span>${label}</span>`;
+    actions.append(b);
+    if (fn === work) {
+      b.addEventListener('pointerdown', e => {
+        if (game.mode !== 'play') return;
+        e.preventDefault(); b.setPointerCapture(e.pointerId); held = true; b.classList.add('held'); fn();
+      });
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(type, release);
+      b.addEventListener('click', e => { if (e.detail === 0 && game.mode === 'play') fn(); });
+    } else b.addEventListener('click', () => { if (game.mode === 'play') fn(); });
+  }
+  window.addEventListener('blur', release);
+  return {
+    get held() { return held; },
+    update() {
+      const playing = game.mode === 'play';
+      actions.hidden = !playing; heading.hidden = !playing;
+      if (!playing) release();
+      load.querySelector('.fill').style.width = `${Math.min(100, game.load * 100)}%`;
+      load.querySelector('small').textContent = `${game.tasks.length} 份${game.tooMuch ? ' · 過量' : ''}`;
+      load.classList.toggle('danger', game.tooMuch);
+      heading.textContent = `工作序列 · ${game.tasks.length}`;
+      actions.children[1].disabled = game.candidatesAt(game.here()).length < 2;
+    },
+  };
+}

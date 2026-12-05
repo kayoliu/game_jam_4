@@ -5,6 +5,7 @@ import { unlockAudio } from './sfx.js';
 import { createTouchControls } from './touch.js';
 import { netFromUrl } from './net.js';
 import { createMenu } from './menu.js';
+import { createGameSkin } from './ui-skin.js';
 
 // 手機：連點 / 雙指不要放大頁面（iOS Safari 不理 viewport 的 user-scalable=no，要自己擋）
 // 只擋瀏覽器預設的縮放；遊戲用的是 pointer 事件，不受影響
@@ -36,12 +37,35 @@ if (crewPreview) {
     ['project', '專案', 845], ['rookie', '菜鳥', 980],
   ].map(([id, name, x]) => ({
     id, name, x, y: 385, r: 45, grudge: 0, cool: 0, shirt: 0x728396, hair: 0x33261e,
-    restHeading: 0, modelSpec: { file: `coworkers/${id}.glb` },
+    restHeading: 0,
+    // _rig.glb = 用 Blender 綁上主角 Mixamo 骨架的版本，主角的動畫檔可以直接共用
+    modelSpec: {
+      file: `coworkers/${id}_rig.glb`,
+      anims: { idle: 'Idle', run: 'Run' },
+      animFiles: { walk: 'anims/walking.fbx', work: 'anims/piano_playing.fbx', phone: 'anims/phone_call.fbx' },
+    },
   }));
   Object.assign(game.player, { x: 775, y: 495 });
   Object.assign(game.boss, { x: 975, y: 285, state: 'drop' });
   game.stage = 'play';
   document.documentElement.classList.add('crew-preview');
+}
+// 預覽用：同事輪流「往前走一段 → 停下來工作 → 走回來 → 講電話」，看得到每個動畫
+function updateCrewPatrol(dt) {
+  for (const [i, c] of game.coworkers.entries()) {
+    c.home ??= { x: c.x, y: c.y };
+    c.patrolT = (c.patrolT ?? i * 2.2) + dt;
+    const t = c.patrolT % 11;
+    const walkOut = t < 1, work = t < 4, walkBack = t >= 4 && t < 5, phone = t >= 6 && t < 9;
+    // 必須跟主角走路速度一樣：動畫播放速度是依移速換算的，速度不同，
+    // 腳步和（固定頻率的）身體彈跳就對不上，看起來會抖
+    const sp = 230; // 像素 / 秒 = TUNE.walkSpeed
+    if (walkOut) c.y = c.home.y + t * sp;
+    else if (walkBack) c.y = c.home.y + (1 - (t - 4)) * sp;    c.moving = walkOut || walkBack;
+    c.working = c.moving ? null : work ? 'typing' : phone ? 'phone' : null;
+    c.restHeading = 0;
+    if (!c.moving) c.y = Math.round(c.y);
+  }
 }
 const view = new View3D(game);
 if (crewPreview) view.pixel = false;
@@ -177,6 +201,11 @@ function readTouch() {
   return tc;
 }
 
+const skin = createGameSkin(game, view, document.getElementById('stage'), {
+  work: () => { unlockAudio(); workPressed = true; },
+  cycle: () => game.cycleFocus(),
+  camera: () => view.toggleCamera(),
+});
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -185,12 +214,13 @@ function frame(now) {
   const clamp1 = (v) => Math.max(-1, Math.min(1, v));
   const dx = clamp1((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + tc.dx);
   const dy = clamp1((keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + tc.dy);
-  const work = WORK_KEYS.some((k) => keys.has(k)) || tc.held.has('work');
+  const work = WORK_KEYS.some((k) => keys.has(k)) || tc.held.has('work') || skin.held;
   if (view.hitstop > 0) view.hitstop -= dt;
   else {
     // 跑步：按住 Shift；手機把搖桿推到底
     const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(tc.dx, tc.dy) >= 0.95;
     game.update(dt, { dx, dy, work: !crewPreview && work, workPressed, run, exploreOnly: crewPreview });
+    if (crewPreview) updateCrewPatrol(dt);
     workPressed = false;
   }
   const events = game.drainEvents();
@@ -204,6 +234,7 @@ function frame(now) {
   // 畫面跟著遊戲階段切換（地圖 / 拉霸 / 上班 / 抽卡 / 送醫院）
   if (game.mode !== view.shownMode) view.showStage();
   view.update(dt);
+  skin.update();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

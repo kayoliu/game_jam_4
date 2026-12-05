@@ -2,6 +2,7 @@
 // 場景用方塊拼出的低多邊形辦公室，配置對照 game.js 的 OBSTACLES / STATIONS（1 單位 = 40 像素）。
 // 文字類 UI（HUD、工作單、對話泡泡、計時條）是 DOM，投影到 3D 位置上。
 import * as THREE from 'three';
+import { makeOfficeBoss, updateBossPose } from './boss-look.js';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES, COWORKERS, TRAITS, WORK_MINIGAMES, SENIOR_MINIGAMES, filingOffset } from './practice-game.js';
 import { sfx } from './sfx.js';
 
@@ -171,7 +172,7 @@ export class View3D {
     this.buildDebug();
 
     this.player = makeChar({ skin: 0xf1c7a0, shirt: 0xeef0f4, pants: 0x2b2f3a, shoe: 0x111111, hair: 0x5a3a22, tie: 0xb03a3a });
-    this.boss = makeChar({ skin: 0xe8b48f, shirt: 0xf2f2f2, jacket: 0x2d3447, pants: 0x2d3447, shoe: 0x0d0d0d, hair: 0x3a2a20, tie: 0xc62828, bald: true }, 1.15);
+    this.boss = makeOfficeBoss(makeChar, box, cyl);
     scene.add(this.player.root, this.boss.root);
 
     // 同事：站在自己桌前，可以甩鍋的對象
@@ -1209,6 +1210,7 @@ export class View3D {
     const B = this.boss;
     B.root.visible = b.state !== 'inside';
     this.animChar(B, b.x, b.y, dt, { moving: b.state === 'out' || b.state === 'back', face: b.state === 'drop' ? 0 : null });
+    updateBossPose(B, b, p, dt);
 
     // 同事：怨氣滿了會發抖；站在旁邊時圈圈亮起來、轉頭看你
     const near = g.coworkerAt(p.x, p.y);
