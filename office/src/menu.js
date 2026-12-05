@@ -4,10 +4,11 @@
 const NAME_KEY = 'tooMuch.name';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-export function createMenu(stage, { net, onSolo, onEnter }) {
+// 放在 body（不在會整個縮放的 #stage 裡），手機上字和按鈕才會是正常大小
+export function createMenu({ net, onSolo, onEnter }) {
   const el = document.createElement('div');
   el.id = 'menu';
-  stage.appendChild(el);
+  document.body.appendChild(el);
   let screen = null;
   let html = '';
 
@@ -15,7 +16,7 @@ export function createMenu(stage, { net, onSolo, onEnter }) {
     let h = '';
     if (screen === 'main') {
       h = `<div class="mbox">
-        <div class="mtitle">Too Much：社畜的一天</div>
+        <div class="mtitle">社畜的一天</div>
         <div class="msub">工作太多了，能甩就甩</div>
         <div class="mrow">
           <button class="mbig" data-act="solo">👤<span>單人</span><small>自己撐過一週</small></button>
@@ -23,18 +24,21 @@ export function createMenu(stage, { net, onSolo, onEnter }) {
         </div>
       </div>`;
     } else if (screen === 'join') {
-      h = `<div class="mbox">
-        <div class="mtitle">👥 多人</div>
-        <label class="mfield">名字<input id="mName" maxlength="12" placeholder="社畜" value="${esc(localStorage.getItem(NAME_KEY) || '')}"></label>
-        <div class="mlabel">已建立的房間（點一下加入）</div>
-        <div id="mRooms" class="mrooms"><div class="mempty">讀取中…</div></div>
-        <div class="mlabel">或建立新房間</div>
-        <div class="mcreate">
-          <input id="mRoom" maxlength="24" placeholder="房號" value="${esc(localStorage.getItem('tooMuch.room') || '')}">
-          <button class="mbtn go" data-act="join">建立 / 進入 ▶</button>
-        </div>
-        <div class="mrow">
-          <button class="mbtn" data-act="back">← 返回</button>
+      h = `<div class="mbox wide">
+        <div class="mhead"><button class="mback" data-act="back">←</button><div class="mtitle">👥 多人</div></div>
+        <div class="mcols">
+          <div class="mcol">
+            <div class="mlabel">名字</div>
+            <input id="mName" maxlength="12" placeholder="社畜" enterkeyhint="done" value="${esc(localStorage.getItem(NAME_KEY) || '')}">
+            <div class="mlabel">建立新房間</div>
+            <input id="mRoom" maxlength="24" placeholder="房號" enterkeyhint="go" value="${esc(localStorage.getItem('tooMuch.room') || '')}">
+            <button class="mbtn go full" data-act="join">建立 / 進入 ▶</button>
+            <div id="mErr" class="merr"></div>
+          </div>
+          <div class="mcol">
+            <div class="mlabel">已建立的房間（點一下加入）</div>
+            <div id="mRooms" class="mrooms"><div class="mempty">讀取中…</div></div>
+          </div>
         </div>
       </div>`;
     } else if (screen === 'room') {
@@ -56,7 +60,7 @@ export function createMenu(stage, { net, onSolo, onEnter }) {
       const p = n.players.find((x) => x.seat === seat);
       if (!p) { rows.push('<div class="mslot empty">（空位）</div>'); continue; }
       const me = p.id === n.id;
-      rows.push(`<div class="mslot${me ? ' me' : ''}">${p.bot ? '🤖' : '🎮'} ${esc(p.name)}${me ? '（你）' : ''}${p.bot ? '<small>簡單</small>' : ''}</div>`);
+      rows.push(`<div class="mslot${me ? ' me' : ''}">${me ? '⭐' : p.bot ? '🤖' : '🎮'} ${esc(p.name)}${p.bot ? '<small>簡單</small>' : ''}</div>`);
     }
     const full = n.players.length >= 4, hasBot = n.players.some((p) => p.bot);
     const lan = n.lan ? `${location.protocol}//${n.lan}:${location.port}` : location.origin;
@@ -74,7 +78,7 @@ export function createMenu(stage, { net, onSolo, onEnter }) {
       ${body}
       <div class="mrow">
         <button class="mbtn" data-act="leave">← 離開房間</button>
-        ${n.error || !n.id ? '' : '<button class="mbtn go" data-act="enter">進入辦公室 ▶</button>'}
+        ${n.errorCode === 'name' ? '<button class="mbtn go" data-act="leave">換個名字 ▶</button>' : n.error || !n.id ? '' : '<button class="mbtn go" data-act="enter">進入辦公室 ▶</button>'}
       </div>
     </div>`;
   }
@@ -103,9 +107,22 @@ export function createMenu(stage, { net, onSolo, onEnter }) {
     if (h !== roomsHtml) { document.getElementById('mRooms').innerHTML = h; roomsHtml = h; }
   }
 
-  function join(roomName) {
+  // 進房前先看房間列表：名字跟房裡的人重複就提示（伺服器也會再擋一次）
+  async function join(roomName) {
     const room = (roomName ?? document.getElementById('mRoom').value).trim() || '1';
-    const name = document.getElementById('mName').value.trim();
+    const nameEl = document.getElementById('mName');
+    const name = nameEl.value.trim();
+    const err = document.getElementById('mErr');
+    try {
+      const { rooms } = await (await fetch('/api/rooms', { cache: 'no-store' })).json();
+      const rm = rooms.find((r) => r.name === room);
+      if (name && rm?.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
+        err.textContent = `⚠️ 房間「${room}」已經有人叫「${name}」，請換一個名字`;
+        nameEl.classList.add('bad');
+        nameEl.focus();
+        return;
+      }
+    } catch { /* 讀不到列表就交給伺服器判斷 */ }
     localStorage.setItem('tooMuch.room', room);
     localStorage.setItem(NAME_KEY, name);
     const q = new URLSearchParams({ room });
@@ -125,8 +142,11 @@ export function createMenu(stage, { net, onSolo, onEnter }) {
     if (act === 'join') join();
     if (act === 'pick') join(b.dataset.room);
     if (act === 'addBot' || act === 'removeBot') net.send(act);
-    if (act === 'leave') location.href = location.pathname;
+    if (act === 'leave') { net?.close(); location.href = `${location.pathname}?multi=1`; } // 回到多人畫面（房間列表）
     if (act === 'enter') { close(); onEnter(); }
+  });
+  el.addEventListener('input', (e) => {
+    if (e.target.id === 'mName') { e.target.classList.remove('bad'); const err = document.getElementById('mErr'); if (err) err.textContent = ''; }
   });
   el.addEventListener('keydown', (e) => {
     e.stopPropagation(); // 打字時不要觸發遊戲按鍵
@@ -139,7 +159,7 @@ export function createMenu(stage, { net, onSolo, onEnter }) {
     render();
     clearInterval(roomsTimer);
     if (s === 'join') {
-      document.getElementById('mName')?.focus();
+      if (!matchMedia('(pointer: coarse)').matches) document.getElementById('mName')?.focus(); // 手機不自動跳鍵盤
       roomsHtml = '';
       refreshRooms();
       roomsTimer = setInterval(refreshRooms, 2000);

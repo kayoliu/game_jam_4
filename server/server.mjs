@@ -165,7 +165,16 @@ function onMessage(conn, msg) {
     if (room.started) { wsSend(conn.sock, { t: 'error', msg: '這間房已經開始了，換個房號或等他們全員出局' }); return; }
     if (room.players.size >= MAX_PLAYERS) { wsSend(conn.sock, { t: 'error', msg: `這間房滿了（最多 ${MAX_PLAYERS} 人）` }); return; }
     const seat = freeSeat(room);
-    const p = { id: nextId++, name: String(msg.name || `玩家${seat + 1}`).slice(0, 12), seat, ready: false, out: false, sock: conn.sock };
+    // 同一間房不能有相同名字（真人和 AI 都算，不分大小寫）；沒填名字就給一個沒人用的「玩家N」
+    const taken = new Set([...room.players.values()].map((pl) => pl.name.toLowerCase()));
+    let name = String(msg.name || '').trim().slice(0, 12);
+    if (name && taken.has(name.toLowerCase())) {
+      wsSend(conn.sock, { t: 'error', code: 'name', msg: `「${name}」這個名字房間裡已經有人用了，請換一個` });
+      if (!room.players.size) rooms.delete(key);
+      return;
+    }
+    if (!name) { let k = seat + 1; while (taken.has(`玩家${k}`)) k++; name = `玩家${k}`; }
+    const p = { id: nextId++, name, seat, ready: false, out: false, sock: conn.sock };
     room.players.set(p.id, p);
     conn.room = room; conn.player = p; conn.key = key;
     wsSend(conn.sock, { t: 'welcome', id: p.id, seat, lan: lanIps()[0] });
@@ -207,24 +216,37 @@ function onClose(conn) {
   checkGo(room);
 }
 
+// 心跳：每 5 秒 ping 一次，20 秒都沒回應就當作掉線（手機鎖螢幕、切 App、斷網、分頁卡住）
+const conns = new Set();
+const HEARTBEAT = 5000, TIMEOUT = 20000;
+setInterval(() => {
+  const now = Date.now();
+  for (const c of conns) {
+    if (now - c.seen > TIMEOUT) { console.log(`[${c.key ?? '-'}] ${c.player?.name ?? '連線'} 沒有回應，斷線`); c.sock.destroy(); continue; }
+    if (!c.sock.destroyed) c.sock.write(Buffer.from([0x89, 0])); // ping
+  }
+}, HEARTBEAT);
+
 server.on('upgrade', (req, sock) => {
   if (!req.url.startsWith('/ws') || req.headers.upgrade?.toLowerCase() !== 'websocket') { sock.destroy(); return; }
   const accept = crypto.createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
   sock.setNoDelay(true);
-  const conn = { sock, room: null, player: null };
+  const conn = { sock, room: null, player: null, seen: Date.now() };
+  conns.add(conn);
   let buf = Buffer.alloc(0);
   sock.on('data', (chunk) => {
+    conn.seen = Date.now(); // 收到任何東西（含 pong）= 還活著
     let frames;
     [frames, buf] = wsParse(Buffer.concat([buf, chunk]));
     for (const f of frames) {
-      if (f.op === 0x8) { sock.end(); return; }                            // close
+      if (f.op === 0x8) { try { sock.write(Buffer.from([0x88, 0])); } catch {} sock.destroy(); return; } // close：回 close 後直接斷，馬上離開房間
       if (f.op === 0x9) { sock.write(Buffer.concat([Buffer.from([0x8a, f.payload.length]), f.payload])); continue; } // ping → pong
       if (f.op !== 0x1) continue;
       try { onMessage(conn, JSON.parse(f.payload.toString())); } catch (e) { console.warn('bad message', e.message); }
     }
   });
-  sock.on('close', () => onClose(conn));
+  sock.on('close', () => { conns.delete(conn); onClose(conn); });
   sock.on('error', () => sock.destroy());
 });
 

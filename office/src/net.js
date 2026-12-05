@@ -15,8 +15,13 @@ export class Net {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     this.ws = new WebSocket(`${proto}//${location.host}/ws`);
     this.ws.onopen = () => { this.connected = true; this.send('hello', { room, name }); };
+    // 離開頁面（上一頁、關分頁、重新整理）時主動斷線，伺服器才會馬上把你移出房間
+    addEventListener('pagehide', () => this.close());
+    // 從上一頁的快取回來：連線已經斷了，重新載入再進房
+    addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     this.ws.onclose = () => {
       this.connected = false;
+      if (this.leaving) return;
       if (!this.error) this.error = '和伺服器斷線了（重新整理頁面再加入）';
       this.fire('change');
     };
@@ -25,11 +30,13 @@ export class Net {
       if (m.t === 'welcome') { this.id = m.id; this.lan = m.lan; }
       if (m.t === 'roster') { this.players = m.players; this.started = m.started; }
       if (m.t === 'status') this.status[m.from] = m.s;
-      if (m.t === 'error') this.error = m.msg;
+      if (m.t === 'error') { this.error = m.msg; this.errorCode = m.code; }
       this.fire(m.t, m);
       if (m.t === 'roster' || m.t === 'welcome' || m.t === 'error') this.fire('change');
     };
   }
+
+  close() { this.leaving = true; try { this.ws.close(1000, 'leave'); } catch {} }
 
   on(t, fn) { (this.handlers[t] ??= []).push(fn); }
   fire(t, m) { for (const fn of this.handlers[t] ?? []) fn(m); }

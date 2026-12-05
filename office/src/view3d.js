@@ -981,7 +981,7 @@ export class View3D {
 
   // 說明畫面：只有整輪開始時出現
   showIntro() {
-    this.setOverlay('Too Much：社畜的一天（3D）', [
+    this.setOverlay('社畜的一天', [
       '方向鍵 / WASD 移動　在工作站上看準時機按 空白鍵：綠區 = 1 下，金區 PERFECT = 2 下　Q 換一份做',
       '老闆會一波波丟工作：手上越多，壓力漲越快；壓力越高，每 3 秒扣的體力越多。體力 0 → 送醫院',
       '完成工作 → KPI ↑、壓力 ↓。時限內連續完成 = 連擊，KPI 和減壓都會加倍',

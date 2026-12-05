@@ -2,8 +2,8 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Too Much：社畜的一天 — 3D Prototype</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>社畜的一天 — 3D Prototype</title>
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -11,7 +11,7 @@
     } }
   </script>
   <style>
-    html, body { margin: 0; height: 100%; background: #0b0c12; overflow: hidden; }
+    html, body { margin: 0; height: 100%; background: #0b0c12; overflow: hidden; touch-action: manipulation; -webkit-text-size-adjust: 100%; }
     body { font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; font-weight: 700; color: #fff; }
     #stage { position: fixed; left: 50%; top: 50%; width: 1376px; height: 768px; transform-origin: 0 0; overflow: hidden; }
     #stage canvas { position: absolute; inset: 0; width: 1376px !important; height: 768px !important; display: block; }
@@ -184,41 +184,78 @@
     #netPanel .npBots button:disabled { opacity: .4; cursor: default; }
     .cwname.remote { color: #b3e5fc; -webkit-text-stroke-color: #01579b; }
 
-    /* 開頭視窗：單人 / 多人、房間 */
-    #menu { position: absolute; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(8,9,14,.82); }
-    #menu .mbox { min-width: 620px; padding: 34px 44px 30px; border-radius: 20px; background: #1b1e2b; border: 5px solid #3a3e52; box-shadow: 0 0 0 4px #111, 0 20px 60px rgba(0,0,0,.6); text-align: center; }
-    #menu .mtitle { font-size: 46px; paint-order: stroke fill; -webkit-text-stroke: 7px #111; }
-    #menu .msub { margin-top: 10px; font-size: 20px; color: #9fa4bd; }
-    #menu .mrow { display: flex; justify-content: center; gap: 22px; margin-top: 26px; }
-    #menu button { font: inherit; color: #fff; cursor: pointer; border-radius: 14px; border: 4px solid #111; }
+    /* 開頭視窗：單人 / 多人、房間。放在 body、不跟著遊戲畫面縮放，手機上才按得到 */
+    #menu { position: fixed; inset: 0; z-index: 1000; display: none; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box;
+      overflow-y: auto; background: rgba(8,9,14,.9); touch-action: pan-y; }
+    #menu .mbox { margin: auto; width: min(560px, 100%); box-sizing: border-box; padding: 26px 30px 24px; border-radius: 18px; background: #1b1e2b; border: 4px solid #3a3e52; box-shadow: 0 0 0 3px #111, 0 20px 60px rgba(0,0,0,.6); text-align: center; }
+    #menu .mbox.wide { width: min(860px, 100%); }
+    #menu .mtitle { font-size: 34px; paint-order: stroke fill; -webkit-text-stroke: 6px #111; }
+    #menu .msub { margin-top: 8px; font-size: 17px; color: #9fa4bd; }
+    #menu .mhead { position: relative; }
+    #menu .mback { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; font-size: 26px; background: #3a3e52; box-shadow: 0 4px 0 #111; }
+    #menu .mrow { display: flex; justify-content: center; gap: 14px; margin-top: 20px; }
+    #menu .mrow > * { flex: 1 1 0; max-width: 240px; }
+    #menu button { font: inherit; color: #fff; cursor: pointer; border-radius: 14px; border: 3px solid #111; touch-action: manipulation; }
     #menu button:disabled { opacity: .35; cursor: default; }
-    #menu .mbig { width: 250px; padding: 22px 0 18px; font-size: 64px; line-height: 1; background: #3949ab; box-shadow: 0 6px 0 #1a237e; }
+    #menu button:active:not(:disabled) { transform: translateY(3px); }
+    #menu .mback:active { transform: translateY(calc(-50% + 3px)); }
+    #menu .mbig { padding: 20px 0 16px; font-size: 52px; line-height: 1; background: #3949ab; box-shadow: 0 6px 0 #1a237e; }
     #menu .mbig:nth-child(2) { background: #00897b; box-shadow: 0 6px 0 #004d40; }
-    #menu .mbig span { display: block; margin-top: 12px; font-size: 36px; }
-    #menu .mbig small { display: block; margin-top: 8px; font-size: 17px; color: #e3e6f5; }
-    #menu .mbig:hover, #menu .mbtn:not(:disabled):hover { transform: translateY(-3px); }
-    #menu .mbtn { min-width: 190px; padding: 12px 22px; font-size: 24px; background: #3a3e52; box-shadow: 0 5px 0 #111; }
+    #menu .mbig span { display: block; margin-top: 10px; font-size: 30px; }
+    #menu .mbig small { display: block; margin-top: 6px; font-size: 15px; color: #e3e6f5; }
+    #menu .mbtn { min-height: 54px; padding: 10px 16px; font-size: 21px; background: #3a3e52; box-shadow: 0 4px 0 #111; }
     #menu .mbtn.go { background: #f9a825; color: #2a1d00; }
-    #menu .mfield { display: flex; align-items: center; gap: 16px; margin: 18px auto 0; width: 440px; font-size: 24px; }
-    #menu .mfield input { flex: 1; padding: 10px 14px; font: inherit; font-size: 24px; border-radius: 10px; border: 3px solid #111; background: #f5ecd2; color: #2a2318; }
-    #menu .mslots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 24px; }
-    #menu .mslot { padding: 14px 16px; border-radius: 12px; background: #262a3b; border: 3px solid #3a3e52; font-size: 24px; text-align: left; }
-    #menu .mslot.me { border-color: #f9a825; }
-    #menu .mslot.empty { color: #5f6480; border-style: dashed; }
-    #menu .mslot small { margin-left: 8px; padding: 2px 8px; border-radius: 6px; background: #43a047; font-size: 15px; vertical-align: middle; }
-    #menu .mhint { margin-top: 18px; font-size: 17px; color: #9fa4bd; }
-    #menu .merr { margin-top: 24px; font-size: 24px; color: #ff8a80; }
-    #menu .mlabel { margin: 20px 0 8px; font-size: 18px; color: #9fa4bd; text-align: left; }
-    #menu .mrooms { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-height: 196px; overflow-y: auto; }
-    #menu .mroom { position: relative; padding: 10px 14px; text-align: left; font-size: 22px; background: #262a3b; border: 3px solid #3a3e52; border-radius: 12px; box-shadow: none; }
+    #menu .mbtn.full { width: 100%; margin-top: 14px; }
+    #menu input { width: 100%; box-sizing: border-box; min-height: 52px; padding: 8px 14px; font: inherit; font-size: 20px; border-radius: 10px; border: 3px solid #111;
+      background: #f5ecd2; color: #2a2318; -webkit-user-select: text; user-select: text; }
+    #menu .mcols { display: grid; grid-template-columns: 1fr 1.25fr; gap: 24px; margin-top: 14px; text-align: left; }
+    #menu .mlabel { margin: 12px 0 6px; font-size: 16px; color: #9fa4bd; }
+    #menu .mcol > .mlabel:first-child { margin-top: 0; }
+    #menu .mrooms { display: flex; flex-direction: column; gap: 10px; max-height: 300px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    #menu .mroom { position: relative; min-height: 60px; padding: 8px 14px; text-align: left; font-size: 20px; background: #262a3b; border: 3px solid #3a3e52; border-radius: 12px; }
     #menu .mroom:not(:disabled):hover { border-color: #f9a825; background: #2f3449; }
     #menu .mroom .mcount { float: right; color: #9fa4bd; }
-    #menu .mroom .mtag { float: right; margin-right: 8px; padding: 1px 8px; border-radius: 6px; background: #5d4037; font-size: 15px; line-height: 26px; }
-    #menu .mroom .mnames { margin-top: 4px; font-size: 15px; color: #c5cae9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #menu .mempty { grid-column: 1 / -1; padding: 16px; border-radius: 12px; border: 3px dashed #3a3e52; color: #6f7491; font-size: 18px; }
-    #menu .mcreate { display: flex; gap: 14px; }
-    #menu .mcreate input { flex: 1; padding: 10px 14px; font: inherit; font-size: 24px; border-radius: 10px; border: 3px solid #111; background: #f5ecd2; color: #2a2318; }
-    #menu .mbox { max-width: 760px; }
+    #menu .mroom .mtag { float: right; margin-right: 8px; padding: 1px 8px; border-radius: 6px; background: #5d4037; font-size: 14px; line-height: 24px; }
+    #menu .mroom .mnames { margin-top: 2px; font-size: 14px; color: #c5cae9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #menu .mempty { padding: 16px; border-radius: 12px; border: 3px dashed #3a3e52; color: #6f7491; font-size: 16px; text-align: center; }
+    #menu .mslots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+    #menu .mslot { padding: 12px 14px; border-radius: 12px; background: #262a3b; border: 3px solid #3a3e52; font-size: 20px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #menu .mslot.me { border-color: #f9a825; }
+    #menu .mslot.empty { color: #5f6480; border-style: dashed; }
+    #menu .mslot small { margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: #43a047; font-size: 13px; vertical-align: middle; }
+    #menu .mhint { margin-top: 14px; font-size: 14px; color: #9fa4bd; word-break: break-all; }
+    #menu .merr { margin-top: 20px; font-size: 20px; color: #ff8a80; }
+    #menu #mErr { margin-top: 10px; font-size: 16px; text-align: left; }
+    #menu #mErr:empty { display: none; }
+    #menu input.bad { border-color: #e53935; background: #ffebee; }
+    /* 直向窄螢幕：多人畫面改成上下排 */
+    @media (max-width: 620px) {
+      #menu .mcols { grid-template-columns: 1fr; gap: 14px; }
+      #menu .mrooms { max-height: none; }
+    }
+    /* 手機橫向（矮螢幕）：全部縮緊，一個畫面放得下 */
+    @media (max-height: 500px) {
+      #menu { padding: 8px; }
+      #menu .mbox { padding: 12px 18px 14px; border-width: 3px; }
+      #menu .mtitle { font-size: 24px; -webkit-text-stroke-width: 5px; }
+      #menu .msub { margin-top: 2px; font-size: 14px; }
+      #menu .mback { width: 44px; height: 44px; font-size: 22px; }
+      #menu .mrow { margin-top: 12px; }
+      #menu .mbig { padding: 12px 0 10px; font-size: 38px; }
+      #menu .mbig span { margin-top: 6px; font-size: 24px; }
+      #menu .mbig small { font-size: 13px; }
+      #menu .mbtn { min-height: 46px; font-size: 18px; padding: 6px 12px; }
+      #menu .mbtn.full { margin-top: 10px; }
+      #menu input { min-height: 44px; font-size: 18px; }
+      #menu .mcols { margin-top: 8px; gap: 16px; }
+      #menu .mlabel { margin: 8px 0 4px; font-size: 14px; }
+      #menu .mrooms { max-height: calc(100vh - 120px); gap: 8px; }
+      #menu .mroom { min-height: 50px; padding: 6px 12px; font-size: 18px; }
+      #menu .mslots { grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+      #menu .mslot { padding: 8px 10px; font-size: 16px; }
+      #menu .mslot small { display: none; }
+      #menu .mhint { margin-top: 8px; font-size: 12px; }
+    }
 
     /* 同事 */
     .cwname { font-size: 16px; text-align: center; paint-order: stroke fill; -webkit-text-stroke: 4px #111; }
