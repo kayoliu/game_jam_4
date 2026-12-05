@@ -24,7 +24,8 @@ export const TUNE = {
   stressPerTask: 0.18,
   stressFrom: 3,
   stressTooMuch: 1.0,
-  stressDone: { code: 12, report: 18, call: 9, email: 12, filing: 18, client: 9, documentReport: 18, printData: 9, expense: 12 },
+  stressDone: { code: 12, report: 18, call: 9, email: 12, filing: 18, client: 9, documentReport: 18, printData: 9, expense: 12,
+    clearBugs: 12, reviseAgain: 18, stampFiles: 12 },
   stressFail: 10,
   stressCaught: 8,
   stressSlack: 4,
@@ -127,8 +128,25 @@ export const TASK_TYPES = {
   documentReport: { name: '製作報告', icon: '📄', steps: ['pc'], hits: [1], pay: 500, deadline: 40 },
   printData: { name: '列印資料', icon: OFFICE_STATIONS.printer.icon, steps: ['printer'], hits: [1], pay: 200, deadline: 30 },
   expense: { name: '核銷費用', icon: '🧾', steps: ['pc'], hits: [1], pay: 300, deadline: 30 },
+  clearBugs: { name: '清除 BUG', icon: '🐛', steps: ['pc'], hits: [1], pay: 300, deadline: 35 },
+  reviseAgain: { name: '再改一版', icon: '↻', steps: ['pc'], hits: [1], pay: 500, deadline: 35 },
+  stampFiles: { name: '處理文件', icon: '📑', steps: ['cabinet'], hits: [1], pay: 300, deadline: 35 },
 };
 const OFFICE_TASK_TYPES = { code: 'email', report: 'filing', call: 'client' };
+
+export const SENIOR_MINIGAMES = {
+  duration: 5,
+  perfectTime: 3,
+  restartQuiet: 0.45,
+  eventWindow: [0.9, 3.4],
+  feedbackTime: 0.45,
+  tapFeedbackTime: 0.18,
+  iconLimit: 5,
+  clearBugs: { mash: true, initial: [8, 10], perPress: 1, stressExtra: 3, eventChance: 0.35, stressEventChance: 0.45, addedBugs: [1, 2] },
+  reviseAgain: { mash: true, perPress: 12, decay: 5, stressDecay: 0.8, eventChance: 0.3, stressEventChance: 0.45, setback: 15 },
+  stampFiles: { mash: true, initial: [8, 12], perPress: 1, stressExtra: 3 },
+};
+export const SENIOR_TASKS = ['clearBugs', 'reviseAgain', 'stampFiles'];
 
 export const WORK_MINIGAMES = {
   duration: 3,
@@ -142,6 +160,9 @@ export const WORK_MINIGAMES = {
   },
   printData: { hold: true, duration: 5, speed: 2.25, stressSpeed: 0.55, targetRange: [3, 8], increment: 1, tolerance: 1 },
   expense: { hold: true, duration: 5, speed: 18, stressSpeed: 0.55, targetRange: [280, 620], increment: 10, tolerance: 20 },
+  clearBugs: SENIOR_MINIGAMES.clearBugs,
+  reviseAgain: SENIOR_MINIGAMES.reviseAgain,
+  stampFiles: SENIOR_MINIGAMES.stampFiles,
 };
 export const STAFF_TASKS = ['documentReport', 'printData', 'expense'];
 
@@ -218,10 +239,12 @@ const LINES_RUSH = ['下班前全部要！', '客戶突然要改', '明天一早
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const randomInt = ([min, max]) => min + Math.floor(Math.random() * (max - min + 1));
 
 export class Game {
-  constructor({ officeTasks = false } = {}) {
+  constructor({ officeTasks = false, seniorPractice = null } = {}) {
     this.officeTasks = officeTasks;
+    this.seniorPractice = seniorPractice;
     this.stations = officeTasks ? OFFICE_STATIONS : STATIONS;
     this.newRun();
   }
@@ -271,6 +294,7 @@ export class Game {
     this.meter = null;          // 計時條：{ station, taskId, pos, dir, zoneStart, lock }
     this.minigame = null;
     this.workRetryLock = 0;
+    this.seniorQuiet = 0;
     this.phase = 'morning';     // morning | lunch | afternoon | rush
     this.wave = 0;
     this.phoneTimer = TUNE.phoneFirst;
@@ -422,6 +446,7 @@ export class Game {
   }
 
   assignTask(type, opts) {
+    if (this.seniorPractice && !this.seniorPractice.includes(type)) return;
     this.addTask(this.officeTasks ? OFFICE_TASK_TYPES[type] ?? type : type, opts);
   }
 
@@ -439,7 +464,14 @@ export class Game {
     const difficulty = clamp(this.stress / 100, 0, 1);
     this.focusId = task.id;
     this.minigame = { task, station, difficulty, elapsed: 0, pos: 0 };
-    if (WORK_MINIGAMES[task.type].hold) {
+    const cfg = WORK_MINIGAMES[task.type];
+    if (cfg.mash) {
+      const target = cfg.initial ? randomInt(cfg.initial) + Math.round(cfg.stressExtra * difficulty) : 100;
+      const [earliest, latest] = SENIOR_MINIGAMES.eventWindow;
+      const eventAt = cfg.eventChance && Math.random() < cfg.eventChance + cfg.stressEventChance * difficulty
+        ? lerp(earliest, latest, Math.random()) : Infinity;
+      Object.assign(this.minigame, { target, value: task.type === 'clearBugs' ? target : 0, eventAt, lastPress: -Infinity });
+    } else if (cfg.hold) {
       Object.assign(this.minigame, { ready: !work, charging: false, progress: 0, heat: 0, units: 0, value: 0 });
     }
   }
@@ -477,8 +509,11 @@ export class Game {
     }
     const cfg = WORK_MINIGAMES[task.type];
     m.elapsed += dt;
-    if (m.elapsed >= (cfg.duration ?? WORK_MINIGAMES.duration)) {
+    const duration = cfg.mash ? SENIOR_MINIGAMES.duration : cfg.duration ?? WORK_MINIGAMES.duration;
+    if (m.elapsed >= duration) {
       this.finishMinigame(m, 'miss');
+    } else if (cfg.mash) {
+      this.updateMashMinigame(m, cfg, dt, input.workPressCount ?? Number(!!input.workPressed));
     } else if (cfg.hold) {
       this.updateHeldMinigame(m, cfg, dt, input);
     } else if (input.workPressed) {
@@ -486,6 +521,36 @@ export class Game {
     } else {
       const phase = m.elapsed * cfg.speed * (1 + cfg.stressSpeed * m.difficulty);
       m.pos = 1 - Math.abs(1 - phase % 2);
+    }
+  }
+
+  updateMashMinigame(m, cfg, dt, presses) {
+    const type = m.task.type;
+    const bugs = type === 'clearBugs';
+    if (type === 'reviseAgain') {
+      m.value = Math.max(0, m.value - cfg.decay * (1 + cfg.stressDecay * m.difficulty) * dt);
+    }
+    if (presses > 0) {
+      m.lastPress = m.elapsed;
+      if (bugs) m.value = Math.max(0, m.value - cfg.perPress * presses);
+      else m.value = Math.min(m.target, m.value + cfg.perPress * presses);
+      if (type === 'stampFiles') this.emit('documentStamp');
+      if (bugs ? m.value === 0 : m.value >= m.target) {
+        this.finishMinigame(m, m.elapsed <= SENIOR_MINIGAMES.perfectTime ? 'perfect' : 'good');
+        return;
+      }
+    }
+    if (m.elapsed >= m.eventAt) {
+      m.eventAt = Infinity;
+      if (bugs) {
+        const added = randomInt(cfg.addedBugs);
+        m.value += added;
+        m.notice = `+BUG ×${added}`;
+      } else {
+        m.value = Math.max(0, m.value - cfg.setback);
+        m.notice = '再改一版！';
+      }
+      m.noticeUntil = m.elapsed + SENIOR_MINIGAMES.feedbackTime;
     }
   }
 
@@ -528,6 +593,7 @@ export class Game {
 
   finishMinigame(m, grade, reason) {
     this.minigame = null;
+    if (WORK_MINIGAMES[m.task.type].mash) this.seniorQuiet = SENIOR_MINIGAMES.restartQuiet;
     this.emit('hit', { grade, station: m.station, minigame: m.task.type, pos: m.pos, reason });
     if (grade === 'miss') {
       this.workRetryLock = TUNE.missLock;
@@ -542,6 +608,10 @@ export class Game {
     const { kpi } = WORK_MINIGAMES;
     this.perf += kpi.base * kpi.multiplier[grade];
     this.advance(m.task, this.needHits(m.task));
+    if (this.seniorPractice) {
+      const next = this.candidatesAt(m.station).find((task) => task.type !== m.task.type);
+      if (next) this.focusId = next.id;
+    }
   }
 
   newZone(m) {
@@ -758,10 +828,13 @@ export class Game {
   // ---------- 主迴圈 ----------
   update(dt, input) {
     if (!this.started || this.over) return;
-    this.time += dt;
+    if (!this.seniorPractice) this.time += dt;
     const p = this.player;
     this.updatePhase();
     this.workRetryLock = Math.max(0, this.workRetryLock - dt);
+    if (this.seniorQuiet > 0) {
+      this.seniorQuiet = input.work || input.workPressed ? SENIOR_MINIGAMES.restartQuiet : Math.max(0, this.seniorQuiet - dt);
+    }
 
     // 移動（體力低時變慢）
     let { dx, dy } = input;
@@ -786,7 +859,13 @@ export class Game {
     else if (input.workPressed) {
       const task = here && here !== 'coworker' ? this.focusTask() : null;
       if (task && WORK_MINIGAMES[task.type]) {
-        if (this.workRetryLock === 0 && task.timeLeft > dt) this.startMinigame(task, here, input.work);
+        const locked = WORK_MINIGAMES[task.type].mash && this.seniorQuiet > 0;
+        if (!locked && this.workRetryLock === 0 && task.timeLeft > dt) {
+          this.startMinigame(task, here, input.work);
+          if (WORK_MINIGAMES[task.type].mash && input.workPressCount > 1) {
+            this.updateMashMinigame(this.minigame, WORK_MINIGAMES[task.type], 0, input.workPressCount - 1);
+          }
+        }
       } else if (this.meter) this.hit();
       else if (here === 'coworker') this.passTask();
       else if (!here) this.emit('hint', { text: '要站到工作站上' });
@@ -810,7 +889,7 @@ export class Game {
     }
 
     for (const t of [...this.tasks]) {
-      t.timeLeft -= dt;
+      if (!this.seniorPractice) t.timeLeft -= dt;
       if (t.timeLeft <= 0 && !t.mess) {
         t.mess = true;
         t.messLeft = TUNE.messTime;
@@ -830,8 +909,12 @@ export class Game {
     }
 
     if (input.refusePressed) this.refuse();
-    this.updateBoss(dt);
-    this.updatePhone(dt);
+    if (this.seniorPractice) {
+      for (const type of this.seniorPractice) if (!this.tasks.some((task) => task.type === type && !task.mess)) this.addTask(type, { urgency: 0 });
+    } else {
+      this.updateBoss(dt);
+      this.updatePhone(dt);
+    }
     this.updateCoworkers(dt);
 
     this.stamina = clamp(this.stamina, 0, 100);

@@ -2,7 +2,7 @@
 // 場景用方塊拼出的低多邊形辦公室，配置對照 game.js 的 OBSTACLES / STATIONS（1 單位 = 40 像素）。
 // 文字類 UI（HUD、工作單、對話泡泡、計時條）是 DOM，投影到 3D 位置上。
 import * as THREE from 'three';
-import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES, COWORKERS, TRAITS, WORK_MINIGAMES, filingOffset } from './game.js';
+import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, UPGRADES, COWORKERS, TRAITS, WORK_MINIGAMES, SENIOR_MINIGAMES, filingOffset } from './game.js';
 import { sfx } from './sfx.js';
 
 const S = 40;
@@ -589,6 +589,12 @@ export class View3D {
     this.staffTarget = $('staffTarget');
     this.staffPapers = $('staffPapers');
     this.staffValue = $('staffValue');
+    this.seniorWork = this.workGame.querySelector('.senior-work');
+    this.seniorValue = $('seniorValue');
+    this.seniorTime = $('seniorTime');
+    this.seniorProgress = $('seniorProgress');
+    this.seniorIcons = $('seniorIcons');
+    this.seniorNotice = $('seniorNotice');
     this.workGrade = $('workGrade');
     this.holdEl = el('', '<div></div>');
     this.holdEl.id = 'hold';
@@ -686,11 +692,14 @@ export class View3D {
     ];
     this.setOverlay(title, lines, first ? 120 : 260, first ? 34 : 40);
     if (first) {
-      const practiceLink = document.createElement('a');
-      practiceLink.id = 'staffPracticeLink';
-      practiceLink.href = '#practice=staff';
-      practiceLink.textContent = '直接試玩正式員工的三個小遊戲';
-      this.overBody.append('\n', practiceLink);
+      this.overBody.append('\n');
+      for (const [level, label] of [['staff', '正式員工試玩'], ['senior', '資深員工試玩']]) {
+        const practiceLink = document.createElement('a');
+        practiceLink.className = 'practice-link';
+        practiceLink.href = `#practice=${level}`;
+        practiceLink.textContent = label;
+        this.overBody.append(practiceLink, '　');
+      }
     }
   }
 
@@ -786,6 +795,7 @@ export class View3D {
     const P = this.player;
     for (const e of events) {
       switch (e.type) {
+        case 'documentStamp': sfx.stamp(); break;
         case 'hit': {
           const s = this.game.stations[e.station];
           if (e.minigame) this.workFeedback = { ...e, age: 0 };
@@ -949,6 +959,40 @@ export class View3D {
     }
   }
 
+  drawSeniorWork(m) {
+    const type = m.task.type;
+    const isRevision = type === 'reviseAgain';
+    const isBugs = type === 'clearBugs';
+    const notice = m.elapsed < m.noticeUntil ? m.notice : '';
+    const recentPress = m.elapsed - m.lastPress < SENIOR_MINIGAMES.tapFeedbackTime;
+    const limit = SENIOR_MINIGAMES.iconLimit;
+    this.workGame.classList.toggle('senior-alert', !!notice);
+    this.seniorNotice.textContent = notice;
+    this.seniorTime.textContent = `${(Math.ceil((SENIOR_MINIGAMES.duration - m.elapsed) * 10) / 10).toFixed(1)} 秒`;
+    this.seniorProgress.hidden = !isRevision;
+    this.seniorIcons.hidden = isRevision;
+    if (isRevision) {
+      this.seniorValue.textContent = `${Math.floor(m.value)}%`;
+      const bar = this.seniorProgress.firstElementChild;
+      bar.style.width = `${m.value}%`;
+      bar.classList.toggle('receding', !!notice || (!recentPress && m.value > 0));
+    } else if (isBugs) {
+      this.seniorValue.textContent = `剩餘 ${m.value} 隻`;
+      this.seniorIcons.textContent = '🐛'.repeat(Math.min(limit, m.value)) + (m.value > limit ? '…' : '');
+    } else {
+      this.seniorValue.textContent = `${m.value}/${m.target}`;
+      const first = Math.max(0, Math.min(m.target - limit, m.value - limit + 1));
+      const count = Math.min(limit, m.target);
+      const files = [];
+      for (let i = first; i < first + count; i++) {
+        const fresh = recentPress && i === m.value - 1;
+        files.push(`<span class="senior-file${fresh ? ' fresh' : ''}">${i < m.value ? '<span>OK</span>' : '·'}</span>`);
+      }
+      const icons = files.join('');
+      if (this.seniorIcons.innerHTML !== icons) this.seniorIcons.innerHTML = icons;
+    }
+  }
+
   drawWorkGame(dt, head) {
     const m = this.game.minigame;
     const feedback = this.workFeedback;
@@ -967,7 +1011,8 @@ export class View3D {
     const [x, y] = this.project(head);
     const filing = m?.task.type === 'filing' || !!filingResult;
     const staff = !!(m && WORK_MINIGAMES[m.task.type].hold);
-    const tall = filing || staff;
+    const senior = !!(m && WORK_MINIGAMES[m.task.type].mash);
+    const tall = filing || staff || senior;
     const cardBottom = Math.min(410, 66 + Math.ceil(this.game.tasks.length / 7) * 86);
     const left = Math.max(132, Math.min(W - 132, x));
     const top = Math.max(cardBottom + (filing ? 34 : 8), Math.min(H - (tall ? 296 : 242), y - (tall ? 138 : 94)));
@@ -980,10 +1025,13 @@ export class View3D {
       const filing = type === 'filing';
       this.workGame.className = `wui work-${type}`;
       this.workGameTitle.textContent = `${task.icon} ${task.name}`;
-      this.workTiming.hidden = filing || staff;
+      this.workTiming.hidden = filing || staff || senior;
       this.workFiles.hidden = !filing;
       this.staffWork.hidden = !staff;
-      if (staff) {
+      this.seniorWork.hidden = !senior;
+      if (senior) {
+        this.drawSeniorWork(m);
+      } else if (staff) {
         this.drawStaffWork(m);
       } else if (filing) {
         const fall = filingResult ? Math.min(1, filingResult.age / 0.26) : 0;

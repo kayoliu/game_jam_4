@@ -46,6 +46,7 @@ export const sfx = {
   perfect: () => { tone(880, 0.06, { vol: 0.3 }); tone(1320, 0.12, { vol: 0.25, delay: 0.05 }); },
   miss: () => tone(160, 0.15, { type: 'sawtooth', vol: 0.3, slide: -60 }),
   step: () => tone(520, 0.08, { type: 'triangle', vol: 0.4, slide: 200 }),
+  stamp: () => { noise(0.035, 0.15); tone(145, 0.05, { type: 'triangle', vol: 0.22, slide: -65 }); },
   done: (mult = 1) => {
     const base = 520 * (1 + (mult - 1) * 0.25);
     [0, 4, 7, 12].forEach((s, i) => tone(base * 2 ** (s / 12), 0.1, { type: 'triangle', vol: 0.35, delay: i * 0.05 }));

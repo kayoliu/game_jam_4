@@ -1,18 +1,20 @@
 // 3D 版入口：規則同 main.js（共用 game.js / sfx.js），畫面換成 Three.js 的 View3D。
-import { Game, STAFF_TASKS, TASK_TYPES, TUNE } from './game.js';
+import { Game, SENIOR_TASKS, STAFF_TASKS, TASK_TYPES, TUNE } from './game.js';
 import { View3D } from './view3d.js';
 import { unlockAudio } from './sfx.js';
 
-const game = new Game({ officeTasks: true });
 const practiceFromHash = () => new URLSearchParams(location.hash.slice(1)).get('practice');
 const practice = practiceFromHash();
-const practiceTasks = practice === 'staff' ? STAFF_TASKS : STAFF_TASKS.filter((type) => type === practice);
+const seniorTasks = practice === 'senior' ? SENIOR_TASKS : SENIOR_TASKS.filter((type) => type === practice);
+const practiceTasks = seniorTasks.length ? seniorTasks : practice === 'staff' ? STAFF_TASKS : STAFF_TASKS.filter((type) => type === practice);
+const game = new Game({ officeTasks: true, seniorPractice: seniorTasks.length ? seniorTasks : null });
 window.addEventListener('hashchange', () => { if (practiceFromHash() !== practice) location.reload(); });
 const view = new View3D(game);
 view.init(document.getElementById('stage'));
 
 const keys = new Set();
 let workPressed = false;
+let workPressCount = 0;
 let workReleased = false;
 let refusePressed = false;
 const WORK_KEYS = ['Enter', 'NumpadEnter', 'Space', 'KeyE', 'KeyJ'];
@@ -56,6 +58,11 @@ if (practiceTasks.length) onStart();
 
 function workHeld() { return workPointer !== null || WORK_KEYS.some((k) => keys.has(k)); }
 
+function queueWorkPress() {
+  workPressed = true;
+  workPressCount++;
+}
+
 function clearStick() {
   stick.pointer = null;
   stick.x = stick.y = 0;
@@ -66,6 +73,7 @@ function clearInput() {
   keys.clear();
   workPointer = null;
   workPressed = false;
+  workPressCount = 0;
   workReleased = false;
   refusePressed = false;
   clearStick();
@@ -101,14 +109,14 @@ touchWork.addEventListener('pointerdown', (e) => {
   const held = workHeld();
   workPointer = e.pointerId;
   touchWork.setPointerCapture(e.pointerId);
-  if (!held) workPressed = true;
+  if (!held) queueWorkPress();
 });
 touchWork.addEventListener('click', (e) => {
   // 鍵盤或輔助技術觸發 click 時沒有 pointerdown。
-  if (e.detail !== 0) return;
+  if (e.detail !== 0 || e.pointerType) return;
   unlockAudio();
   if (game.mode === 'play') {
-    if (!workHeld()) workPressed = true;
+    if (!workHeld()) queueWorkPress();
   } else onStart();
 });
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
@@ -121,7 +129,7 @@ for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
 }
 
 window.addEventListener('keydown', (e) => {
-  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && e.target?.id === 'staffPracticeLink') return;
+  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && e.target?.matches?.('.practice-link')) return;
   if (WORK_KEYS.includes(e.code) || ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) || (e.code === 'Tab' && game.mode === 'play')) e.preventDefault();
   unlockAudio();
   if (e.repeat) return;
@@ -138,7 +146,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'F2') view.debug = !view.debug;
   if (e.code === 'KeyQ' || e.code === 'Tab') game.cycleFocus();
-  if (WORK_KEYS.includes(e.code) && !held) workPressed = true;
+  if (WORK_KEYS.includes(e.code) && !held) queueWorkPress();
   if (e.code === 'KeyX') refusePressed = true;
 });
 window.addEventListener('keyup', (e) => {
@@ -156,8 +164,9 @@ function frame(now) {
   const work = workHeld();
   if (view.hitstop > 0) view.hitstop -= dt;
   else {
-    game.update(dt, { dx, dy, work, workPressed, workReleased, refusePressed });
+    game.update(dt, { dx, dy, work, workPressed, workPressCount, workReleased, refusePressed });
     workPressed = false;
+    workPressCount = 0;
     workReleased = false;
     refusePressed = false;
   }
