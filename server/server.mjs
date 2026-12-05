@@ -165,7 +165,16 @@ function onMessage(conn, msg) {
     if (room.started) { wsSend(conn.sock, { t: 'error', msg: '這間房已經開始了，換個房號或等他們全員出局' }); return; }
     if (room.players.size >= MAX_PLAYERS) { wsSend(conn.sock, { t: 'error', msg: `這間房滿了（最多 ${MAX_PLAYERS} 人）` }); return; }
     const seat = freeSeat(room);
-    const p = { id: nextId++, name: String(msg.name || `玩家${seat + 1}`).slice(0, 12), seat, ready: false, out: false, sock: conn.sock };
+    // 同一間房不能有相同名字（真人和 AI 都算，不分大小寫）；沒填名字就給一個沒人用的「玩家N」
+    const taken = new Set([...room.players.values()].map((pl) => pl.name.toLowerCase()));
+    let name = String(msg.name || '').trim().slice(0, 12);
+    if (name && taken.has(name.toLowerCase())) {
+      wsSend(conn.sock, { t: 'error', code: 'name', msg: `「${name}」這個名字房間裡已經有人用了，請換一個` });
+      if (!room.players.size) rooms.delete(key);
+      return;
+    }
+    if (!name) { let k = seat + 1; while (taken.has(`玩家${k}`)) k++; name = `玩家${k}`; }
+    const p = { id: nextId++, name, seat, ready: false, out: false, sock: conn.sock };
     room.players.set(p.id, p);
     conn.room = room; conn.player = p; conn.key = key;
     wsSend(conn.sock, { t: 'welcome', id: p.id, seat, lan: lanIps()[0] });

@@ -25,7 +25,7 @@ export class Net {
       if (m.t === 'welcome') { this.id = m.id; this.lan = m.lan; }
       if (m.t === 'roster') { this.players = m.players; this.started = m.started; }
       if (m.t === 'status') this.status[m.from] = m.s;
-      if (m.t === 'error') this.error = m.msg;
+      if (m.t === 'error') { this.error = m.msg; this.errorCode = m.code; }
       this.fire(m.t, m);
       if (m.t === 'roster' || m.t === 'welcome' || m.t === 'error') this.fire('change');
     };
