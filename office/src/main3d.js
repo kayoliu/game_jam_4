@@ -6,6 +6,17 @@ import { createTouchControls } from './touch.js';
 import { netFromUrl } from './net.js';
 import { createMenu } from './menu.js';
 
+// 手機：連點 / 雙指不要放大頁面（iOS Safari 不理 viewport 的 user-scalable=no，要自己擋）
+// 只擋瀏覽器預設的縮放；遊戲用的是 pointer 事件，不受影響
+for (const t of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener('touchend', (e) => {
+  const now = performance.now();
+  if (now - lastTouchEnd < 350 && !e.target.closest?.('input')) e.preventDefault(); // 第二下太快 = 雙擊放大
+  lastTouchEnd = now;
+}, { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
 const game = new Game();
 const view = new View3D(game);
 view.init(document.getElementById('stage'));
@@ -17,12 +28,12 @@ view.net = net;
 view.netWaiting = false;
 
 // 開頭視窗：沒有房號 → 單人 / 多人選單；有房號 → 房間視窗（＋AI / －AI）
-const menu = createMenu(document.getElementById('stage'), {
+const menu = createMenu({
   net,
   onSolo: () => view.showIntro(),
   onEnter: () => view.showIntro(),
 });
-menu.open(net ? 'room' : 'main');
+menu.open(net ? 'room' : new URLSearchParams(location.search).has('multi') ? 'join' : 'main');
 
 function syncSeats() {
   const map = {};
