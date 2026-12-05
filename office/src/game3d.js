@@ -217,10 +217,16 @@ export class Game {
   }
 
   // 第一天邊玩邊教：同一個提示一輪只出現一次
-  tip(id) {
-    if (this.level !== 0 || this.tipsSeen.has(id)) return;
+  tip(id, extra) {
+    if (this.level !== 0) return;
+    this.tipOnce(id, extra);
+  }
+
+  // 同事個性的提示：不限第一天（甩鍋常常第二天後才用到），一樣一輪只出現一次
+  tipOnce(id, extra = {}) {
+    if (this.tipsSeen.has(id)) return;
     this.tipsSeen.add(id);
-    this.emit('tip', { id });
+    this.emit('tip', { id, ...extra });
   }
 
   get level() { return (this.week - 1) * 5 + (this.day - 1); } // 第幾天（0 起算）
@@ -686,7 +692,8 @@ export class Game {
       const stress = TUNE.snitchStress * (mess ? 2 : 1);
       this.addStress(stress);
       this.breakCombo('snitch');
-      this.emit('snitch', { coworker: c, task: t, mess, stress: Math.round(stress * this.mod.stressGain), text: pick(LINES_SNITCH) });
+      this.tipOnce('ev_snitch', { name: c.name });
+    this.emit('snitch', { coworker: c, task: t, mess, stress: Math.round(stress * this.mod.stressGain), text: pick(LINES_SNITCH) });
     }
 
     if (c.grudge < c.grudgeMax) {
@@ -714,6 +721,7 @@ export class Game {
     c.grudge = 0;
     c.out = c.tr.breakOut;
     this.addStress(TUNE.stressCaught);
+    this.tipOnce('ev_break', { name: c.name });
     this.emit('coworkerBreak', { coworker: c, count: back.length, text: pick(LINES_BREAK) });
   }
 
@@ -739,6 +747,7 @@ export class Game {
         t.mess = true;
         t.messLeft = t.messMax = TUNE.messTime + this.mod.messTime;
         t.timeLeft = 0;
+        this.tipOnce('ev_rookie', { name: c.name });
         this.emit('rookieFail', { coworker: c, task: t, text: pick(LINES_ROOKIE_FAIL) });
       }
     }
@@ -788,6 +797,9 @@ export class Game {
     }
     if (input.exploreOnly) return;
     if (this.level === 0) this.tutorTips();
+    // 第一次走到某個同事旁邊：介紹他的個性（坐著真人玩家的位置不算）
+    const cw = this.coworkerAt(p.x, p.y);
+    if (cw && !cw.remote && cw.tr) this.tipOnce(`cw_${cw.trait}`, { name: cw.name });
 
     const here = this.here();
     this.updateMeter(dt, here);

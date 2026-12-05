@@ -939,10 +939,16 @@ export class View3D {
   }
 
   // 教學提示文字：手機把按鍵說法換成按鈕
-  tipText(id) {
+  tipText(id, name = '') {
     const touch = matchMedia('(pointer: coarse)').matches;
     const key = touch ? '「工作」鈕' : '空白鍵';
+    // 同事個性：第一次走到他旁邊時介紹
+    const tr = id.startsWith('cw_') && TRAITS[id.slice(3)];
+    if (tr) return `${tr.icon} ${name}・${tr.label}：${tr.desc}　按 ${key} 甩鍋過去`;
     return {
+      ev_snitch: `🤭 ${name}跑去跟老闆告狀了！壓力上升、連擊中斷　甩爛攤子過去更容易被告`,
+      ev_break: `💥 ${name}手上堆太多崩潰了，全部變急件丟回來　崩潰期間不收工作`,
+      ev_rookie: `🐣 ${name}把工作做壞了，變成爛攤子飛回你手上　新人收得多，但不可靠`,
       move: touch ? '🕹️ 左半邊拖曳移動，走到頭上有工作單的工作站' : '🕹️ 方向鍵 / WASD 移動，走到頭上有工作單的工作站',
       meter: `⏱ 指針進到綠區按 ${key}，金色 PERFECT 一次算兩下`,
       done: '✅ 完成！KPI ↑、壓力 ↓　KPI 是錢，下班可以在商店買能力',
@@ -960,7 +966,8 @@ export class View3D {
     const playing = this.game.mode === 'play';
     if (this.tutorLife > 0) this.tutorLife -= dt;
     if (this.tutorLife <= 0 && this.tutorQueue.length && playing) {
-      this.tutorEl.innerHTML = `<small>新人教學</small>${this.tutorQueue.shift()}`;
+      const t = this.tutorQueue.shift();
+      this.tutorEl.innerHTML = `<small>${t.label}</small>${t.text}`;
       this.tutorLife = 5.5;
     }
     this.tutorEl.style.opacity = playing && this.tutorLife > 0 ? Math.min(1, this.tutorLife * 3) : 0;
@@ -1616,7 +1623,7 @@ export class View3D {
           if (g.mode === 'shop') { this.shopMsg = `⚠️ ${e.text}`; this.showShop(); break; }
           if (!this.hintCool || this.hintCool <= 0) { this.say('player', e.text, 0xffffff, 0x333333); this.hintCool = 1.2; }
           break;
-        case 'tip': this.tutorQueue.push(this.tipText(e.id)); break;
+        case 'tip': this.tutorQueue.push({ text: this.tipText(e.id, e.name), label: /^(cw|ev)_/.test(e.id) ? '同事個性' : '新人教學' }); break;
         case 'bought': sfx.good(); this.shopMsg = `✔ 買了 ${e.effect.icon} ${e.effect.name}（-${e.price}）`; this.showShop(); break;
         case 'reroll': sfx.good(); this.shopMsg = '🔄 重新進貨了'; this.showShop(); break;
         case 'quotaMet': sfx.win(); this.showBanner('✅ 今日業績達標！', 0x9ccc65, 1.8); break;
