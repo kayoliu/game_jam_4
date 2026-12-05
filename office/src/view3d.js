@@ -693,7 +693,7 @@ export class View3D {
     this.setOverlay(title, lines, first ? 120 : 260, first ? 34 : 40);
     if (first) {
       this.overBody.append('\n');
-      for (const [level, label] of [['staff', '正式員工試玩'], ['senior', '資深員工試玩']]) {
+      for (const [level, label] of [['staff', '正式員工試玩'], ['senior', '資深員工試玩'], ['ranks', '職位切換測試']]) {
         const practiceLink = document.createElement('a');
         practiceLink.className = 'practice-link';
         practiceLink.href = `#practice=${level}`;
@@ -746,6 +746,14 @@ export class View3D {
   }
 
   hideOverlay() { this.overlay.style.display = 'none'; this.cardsEl.innerHTML = ''; }
+
+  clearPracticeDisplay() {
+    this.workFeedback = null;
+    this.hitstop = 0;
+    this.workGame.hidden = this.workGrade.hidden = true;
+    this.ticketsEl.replaceChildren();
+    this.tickets.clear();
+  }
 
   // ---------- 演出 ----------
   floatAt(v, text, color, dy = 0) {
@@ -963,11 +971,17 @@ export class View3D {
     const type = m.task.type;
     const isRevision = type === 'reviseAgain';
     const isBugs = type === 'clearBugs';
+    const stopped = m.stopUntil > 0;
     const notice = m.elapsed < m.noticeUntil ? m.notice : '';
     const recentPress = m.elapsed - m.lastPress < SENIOR_MINIGAMES.tapFeedbackTime;
     const limit = SENIOR_MINIGAMES.iconLimit;
+    const stopLabel = isBugs ? '正常程式' : isRevision ? '老闆確認中' : 'OK，等下一份';
+    const goLabel = isBugs ? '連打清除 BUG' : isRevision ? '繼續修改' : '按指定次數蓋章';
     this.workGame.classList.toggle('senior-alert', !!notice);
-    this.seniorNotice.textContent = notice;
+    this.seniorNotice.classList.toggle('is-stop', stopped);
+    this.seniorNotice.classList.toggle('is-alert', !!notice);
+    this.seniorNotice.textContent = stopped ? `STOP｜${notice || stopLabel}`
+      : notice || (isRevision && m.elapsed >= m.goUntil ? '修改中' : `GO｜${goLabel}`);
     this.seniorTime.textContent = `${(Math.ceil((SENIOR_MINIGAMES.duration - m.elapsed) * 10) / 10).toFixed(1)} 秒`;
     this.seniorProgress.hidden = !isRevision;
     this.seniorIcons.hidden = isRevision;
@@ -975,20 +989,19 @@ export class View3D {
       this.seniorValue.textContent = `${Math.floor(m.value)}%`;
       const bar = this.seniorProgress.firstElementChild;
       bar.style.width = `${m.value}%`;
-      bar.classList.toggle('receding', !!notice || (!recentPress && m.value > 0));
+      bar.classList.toggle('receding', !!notice);
+      bar.classList.toggle('reviewing', stopped && !notice);
     } else if (isBugs) {
       this.seniorValue.textContent = `剩餘 ${m.value} 隻`;
-      this.seniorIcons.textContent = '🐛'.repeat(Math.min(limit, m.value)) + (m.value > limit ? '…' : '');
+      const icons = stopped
+        ? '<span class="senior-target senior-program">💾 正常程式</span>'
+        : '<span class="senior-target senior-bug">🐛 BUG</span>' + '🐛'.repeat(Math.min(limit - 1, m.value - 1));
+      if (this.seniorIcons.innerHTML !== icons) this.seniorIcons.innerHTML = icons;
     } else {
-      this.seniorValue.textContent = `${m.value}/${m.target}`;
-      const first = Math.max(0, Math.min(m.target - limit, m.value - limit + 1));
-      const count = Math.min(limit, m.target);
-      const files = [];
-      for (let i = first; i < first + count; i++) {
-        const fresh = recentPress && i === m.value - 1;
-        files.push(`<span class="senior-file${fresh ? ' fresh' : ''}">${i < m.value ? '<span>OK</span>' : '·'}</span>`);
-      }
-      const icons = files.join('');
+      this.seniorValue.textContent = `文件 ${m.value}/${m.target}`;
+      const status = stopped ? '<span>OK</span>' : '📄';
+      const icons = `<span class="senior-file${recentPress ? ' fresh' : ''}">${status}</span>`
+        + `<span>蓋章 ${m.stamps}/${m.stampTargets[m.value]} 次</span>`;
       if (this.seniorIcons.innerHTML !== icons) this.seniorIcons.innerHTML = icons;
     }
   }

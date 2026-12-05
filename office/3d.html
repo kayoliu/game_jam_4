@@ -88,17 +88,27 @@
     .senior-status { display: flex; justify-content: space-between; font-size: 19px; font-variant-numeric: tabular-nums; }
     .senior-progress { margin-top: 4px; }
     .senior-progress > div.receding { background: #f06a64; }
+    .senior-progress > div.reviewing { background: #e9ba43; }
     .senior-icons { height: 27px; display: flex; gap: 7px; justify-content: center; align-items: center; }
     #workGame .senior-icons[hidden] { display: none; }
+    .senior-target { padding: 0 5px; border: 1px solid currentColor; font-size: 17px; }
+    .senior-bug { color: #ffb0a6; }
+    .senior-program { color: #9cdcff; }
     .senior-file {
       display: inline-grid; place-items: center; width: 28px; height: 22px;
-      background: #ebe3cc; border: 2px solid #84795d; color: #ae302e; font-size: 13px; line-height: 1;
+      background: #ebe3cc; border: 2px solid #84795d; color: #247037; font-size: 13px; line-height: 1;
     }
     .senior-file span { border: 1px solid currentColor; padding: 1px; transform: rotate(-10deg); }
     .senior-file.fresh { transform: scale(1.15); }
-    .senior-notice { min-height: 20px; font-size: 16px; line-height: 20px; color: #ff8b84; }
-    .senior-alert { border-color: #ab423c !important; }
-    @media (prefers-reduced-motion: reduce) { .senior-file.fresh { transform: none; } }
+    .senior-notice { min-height: 20px; font-size: 18px; line-height: 20px; color: #b7edac; }
+    .senior-notice.is-stop { color: #ffdc77; font-weight: 800; }
+    .senior-notice.is-alert { color: #ff9e97; }
+    #workGame.senior-alert { border-color: #d75850; animation: senior-alert 0.35s steps(2, end); }
+    @keyframes senior-alert { 50% { border-color: #ffd1cb; } }
+    @media (prefers-reduced-motion: reduce) {
+      .senior-file.fresh { transform: none; }
+      #workGame.senior-alert { animation: none; }
+    }
     #workGrade { width: 160px; text-align: center; font-size: 30px; }
     #overlay { z-index: 2; }
     #touchControls { display: none; z-index: 3; }
@@ -168,6 +178,18 @@
     #overTitle { font-size: 56px; }
     #overBody { margin-top: 24px; font-size: 24px; line-height: 40px; color: #e0e0e0; white-space: pre-line; }
     .practice-link { color: #ffe47d; text-underline-offset: 4px; }
+    #rankControls {
+      position: absolute; z-index: 3; top: 68px; right: 14px; display: flex; gap: 5px;
+      padding: 4px; background: #171923; border: 2px solid #3b4257;
+    }
+    #rankControls[hidden] { display: none; }
+    #rankControls button {
+      min-height: 60px; padding: 0 12px; border: 2px solid transparent;
+      color: #e8ebf7; background: #292e41; font: inherit; font-size: 22px;
+      cursor: pointer; touch-action: manipulation;
+    }
+    #rankControls button[aria-pressed="true"] { color: #fff3bd; background: #3c3551; border-color: #ffe47d; }
+    #rankControls button:focus-visible { outline: 3px solid #88d9ff; }
     #cards { display: flex; justify-content: center; gap: 30px; margin-top: 26px; }
     .card { position: relative; width: 330px; height: 300px; box-sizing: border-box; padding: 24px 18px 0; border-radius: 14px; background: #f5ecd2; border: 5px solid #3b3326; color: #2a2318; cursor: pointer; transition: transform .08s; }
     .card:hover { background: #fff3b0; transform: translateY(-10px); }
@@ -221,7 +243,7 @@
         <div class="senior-work" hidden>
           <div class="senior-status"><span id="seniorValue"></span><span id="seniorTime"></span></div>
           <div id="seniorProgress" class="staff-meter-track senior-progress" hidden><div></div></div>
-          <div id="seniorIcons" class="senior-icons" aria-hidden="true" hidden></div>
+          <div id="seniorIcons" class="senior-icons" hidden></div>
           <div id="seniorNotice" class="senior-notice"></div>
         </div>
       </div>
@@ -250,6 +272,7 @@
       <div id="touchStick" aria-label="移動搖桿" hidden><div id="touchKnob"></div></div>
       <button id="touchWork" type="button">開始</button>
     </div>
+    <div id="rankControls" role="group" aria-label="測試職位" hidden></div>
   </div>
   </div>
   <script type="module" src="./src/main3d.js"></script>
