@@ -323,6 +323,7 @@ export class Game {
     this.refreshMods();
     this.stamina = this.startStamina; // 體力每天回滿（出院那天只回一部分）
     this.player = { x: 690, y: 420, facing: 1, moving: false, running: false, winded: false, working: null };
+    this.cat = { x: 735, y: 445, angle: Math.PI, state: 'rest', wait: 4, target: null };
     this.kpiDay = 0;
     this.doneCount = 0;
     this.passed = 0;
@@ -673,6 +674,43 @@ export class Game {
       if (r > ox && l < ox + ow && b > oy && t < oy + oh) return true;
     }
     return false;
+  }
+
+  canPetCat() {
+    return this.stage === 'play' && !this.over && !this.minigame && !this.here()
+      && Math.hypot(this.player.x - this.cat.x, this.player.y - this.cat.y) <= 62;
+  }
+
+  updateCat(dt, petting) {
+    const c = this.cat;
+    if (petting) {
+      c.state = 'pet';
+      c.target = null;
+      c.wait = 3;
+      c.angle = Math.atan2(this.player.x - c.x, this.player.y - c.y);
+      this.recoverStat('stress', -3 * dt, true);
+      return;
+    }
+    if (!c.target) {
+      c.state = 'rest';
+      c.wait -= dt;
+      if (c.wait > 0) return;
+      // 這塊中央走道內的任兩點之間都沒有家具。
+      c.target = { x: rand([635, 855]), y: rand([380, 550]) };
+    }
+    const dx = c.target.x - c.x, dy = c.target.y - c.y;
+    const distance = Math.hypot(dx, dy), step = 28 * dt;
+    if (distance <= step) {
+      Object.assign(c, c.target);
+      c.target = null;
+      c.state = 'rest';
+      c.wait = rand([3, 8]);
+      return;
+    }
+    c.state = 'walk';
+    c.angle = Math.atan2(dx, dy);
+    c.x += dx / distance * step;
+    c.y += dy / distance * step;
   }
 
   // ---------- 計時條 ----------
@@ -1210,14 +1248,19 @@ export class Game {
     p.working = null;
 
     // 多人：有工作飛過來時，工作鍵先拿來彈回去
-    if (this.updateIncoming(dt, input)) input = { ...input, workPressed: false, workPressCount: 0 };
+    const bounced = this.updateIncoming(dt, input);
+    if (bounced) input = { ...input, workPressed: false, workPressCount: 0 };
+    const petting = !bounced && !usingPocket && (input.work || input.workPressed) && this.canPetCat();
+    this.updateCat(dt, petting);
     if (hog) {
       if (input.workPressed) this.shove(hog);
       input = { ...input, work: false, workPressed: false, workPressCount: 0 };
     }
 
     // 飲水機按住休息，咖啡機每按一下喝一杯
-    if (this.minigame) {
+    if (petting) {
+      p.working = 'pet';
+    } else if (this.minigame) {
       if (!usingPocket) this.workGames.updateMinigame(dt, input);
     }
     else if (here === 'cooler' && input.work) {
@@ -1332,6 +1375,7 @@ export class Game {
   }
 
   landBossWork(delivery) {
+    this.emit('bossWorkLanded', { delivery });
     const jobs = delivery.playerJobs.slice(0, Math.max(0, TUNE.taskCap - this.tasks.length));
     for (const type of jobs) this.addTask(type, { wave: this.wave });
     const overflow = delivery.want - jobs.length;

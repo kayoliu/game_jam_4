@@ -148,7 +148,7 @@ function loadGltf(file) {
 
 // 複製一份模型，縮放到指定高度（或倍率），腳底貼地、水平置中。
 // spec: { file, height?, scale?, rot?（度，修正模型朝向）, y? }
-export async function instance(spec, defaultHeight) {
+export async function instance(spec, defaultHeight, { character = false } = {}) {
   const gltf = await loadGltf(spec.file);
   if (!gltf) return null;
   const obj = SkeletonUtils.clone(gltf.scene);
@@ -178,7 +178,22 @@ export async function instance(spec, defaultHeight) {
   // inner 只有旋轉，直接在 holder 座標裡平移它：水平置中、腳底貼地
   inner.position.set(-c.x, -bb.min.y, -c.z);
   holder.position.y = spec.y ?? 0;
+  if (!character) limitFurnitureShadows(holder);
   return { object: holder, animations: gltf.animations };
+}
+
+// 只在建場或載入家具時判斷。用縮放後的包圍盒體積，旋轉不會改變篩選結果。
+export function limitFurnitureShadows(root) {
+  root.updateWorldMatrix(true, true);
+  const size = new THREE.Vector3();
+  root.traverse(mesh => {
+    if (!mesh.isMesh || !mesh.castShadow) return;
+    const geometry = mesh.geometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    geometry.boundingBox.getSize(size);
+    const volume = size.x * size.y * size.z * Math.abs(mesh.matrixWorld.determinant());
+    if (volume < 0.20) mesh.castShadow = false;
+  });
 }
 
 function hideBoxes(group) {
@@ -210,7 +225,7 @@ function pickClip(clips, state, override) {
 
 // c = makeChar() 回傳的角色物件。成功時換成模型並回傳 true。
 export async function attachCharacter(c, spec) {
-  const inst = await instance(spec, 2.45);
+  const inst = await instance(spec, 2.45, { character: true });
   if (!inst) return false;
   hideBoxes(c.body);
   c.body.add(inst.object);

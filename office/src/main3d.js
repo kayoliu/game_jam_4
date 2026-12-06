@@ -381,7 +381,7 @@ function frame(now) {
   // 畫面跟著遊戲階段切換（地圖 / 拉霸 / 上班 / 商店 / 週五升級 / 送醫院・開除）
   if (game.mode !== view.shownMode) view.showStage();
   view.update(dt);
-  skin.update();
+  skin.update(events, dt);
   passUi.update();
   requestAnimationFrame(frame);
 }

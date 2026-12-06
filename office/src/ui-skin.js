@@ -1,4 +1,4 @@
-import { TUNE } from './game3d.js';
+import { TASK_TYPES, TUNE } from './game3d.js';
 import { POCKET_ITEMS } from './progress3d.js';
 
 // Presentation only: all values and input remain owned by the current 3D game.
@@ -24,6 +24,49 @@ export function createGameSkin(game, view, stage, { work, releaseWork, cycle }) 
   const actions = document.createElement('div');
   actions.id = 'gameActions';
   stage.append(actions);
+  const news = document.createElement('div');
+  news.id = 'officeNews';
+  news.setAttribute('role', 'status');
+  stage.append(news);
+  const chatter = [
+    '同事：「印表機今天一次就印好了。先別稱讚它。」',
+    '同事：「茶水間那杯寫著『明天喝』的，到底是哪個明天？」',
+    '同事：「誰把會議改成『討論怎麼減少會議』了？」',
+  ];
+  let chatterIndex = 0;
+  let idleTime = 2;
+  let newsTime = 0;
+  let reportingTask = false;
+  function updateNews(events, dt) {
+    if (game.mode !== 'play' || view.tutorOpen) {
+      news.classList.remove('visible');
+      news.textContent = '';
+      newsTime = 0;
+      idleTime = 2;
+      return;
+    }
+    newsTime = Math.max(0, newsTime - dt);
+    idleTime -= dt;
+    const done = events.find(e => e.type === 'taskDone');
+    let line = '';
+    if (done) {
+      line = `你完成了「${TASK_TYPES[done.task.type].name}」，KPI +${done.kpi}。`;
+      if (events.some(e => e.type === 'quotaMet')) line += ' 今日目標達成！';
+    } else if (!reportingTask || !newsTime) {
+      if (events.some(e => e.type === 'coffee') && idleTime <= 0) {
+        line = '同事：「聞到咖啡香了，幫我留一口！」';
+      } else if (idleTime <= 0 && !game.minigame) {
+        line = game.player.running ? '同事：「跑這麼快，你也聽到微波爐叮了？」' : chatter[chatterIndex++ % chatter.length];
+      }
+    }
+    if (line) {
+      news.textContent = line;
+      reportingTask = Boolean(done);
+      newsTime = 4;
+      idleTime = 18;
+    }
+    news.classList.toggle('visible', newsTime > 0);
+  }
   let pointer = null;
   const release = () => { pointer = null; actions.querySelector('.held')?.classList.remove('held'); };
   // 「換一份」按鈕拿掉了（鍵盤 Q 照舊）；鏡頭切換整個取消
@@ -86,7 +129,8 @@ export function createGameSkin(game, view, stage, { work, releaseWork, cycle }) 
     holdPocket, releasePocket,
     get pocketHeld() { return pocketSources.size > 0; },
     get held() { return pointer !== null; },
-    update() {
+    update(events, dt) {
+      updateNews(events, dt);
       const playing = game.mode === 'play';
       const item = POCKET_ITEMS[game.pocket];
       pocket.hidden = !playing || !item || view.tutorOpen;
