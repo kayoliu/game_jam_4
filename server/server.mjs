@@ -137,7 +137,7 @@ const broadcast = (room, obj, except) => { for (const p of room.players.values()
 function sendRoster(room) {
   const list = roster(room);
   broadcast(room, { t: 'roster', players: list, started: room.started, entered: !!room.entered });
-  for (const p of room.players.values()) if (p.bot) p.bot.setOthers(list.filter((o) => o.id !== p.id));
+  for (const p of room.players.values()) if (p.bot) p.bot.setOthers(list.filter((o) => o.id !== p.id), p.seat);
 }
 const humans = (room) => [...room.players.values()].filter((p) => !p.bot);
 const freeSeat = (room) => {
@@ -290,6 +290,13 @@ function handle(room, me, msg, key) {
       if (room.entered || me !== hostOf(room)) break;
       if (humans(room).some((p) => p !== me && !p.lobby)) break;
       room.entered = true;
+      // 隨機分配座位：把大家（真人和 AI）現有的座位號碼洗牌重發，每一局坐的位子都不一樣
+      {
+        // 從全部 4 個位子裡抽（不是只在已經坐人的號碼裡換）：兩個人玩，對方也可能坐到任何一張桌子
+        const ps = [...room.players.values()], seats = Array.from({ length: MAX_PLAYERS }, (_, i) => i);
+        for (let i = seats.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [seats[i], seats[j]] = [seats[j], seats[i]]; }
+        ps.forEach((p, i) => { p.seat = seats[i]; });
+      }
       broadcast(room, { t: 'enter' });
       sendRoster(room);
       break;

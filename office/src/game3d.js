@@ -12,6 +12,9 @@ export const W = 1376;
 export const H = 768;
 
 // 所有平衡數值集中在這裡（遊戲中按 F1 可以即時調）
+import { LEAD_WORK, MEETING_AREA, isLeadWork, LeadWork } from './lead-work.js';
+import { MANAGEMENT, isManagementCard, ManagementPractice } from './management-practice.js';
+
 export const TUNE = {
   overtimeSeconds: 20,
   overtimeKpi: 2,
@@ -41,9 +44,11 @@ export const TUNE = {
   missLock: 0.3,            // 按歪後鎖住的秒數（防亂按）
   // 完成任務：加 KPI、減壓力（都會乘上連擊倍率）
   kpiDone: { code: 10, report: 20, call: 6, email: 10, filing: 20, client: 6,
-    documentReport: 20, printData: 10, expense: 10, clearBugs: 10, reviseAgain: 20, stampFiles: 20 },
+    documentReport: 20, printData: 10, expense: 10, clearBugs: 10, reviseAgain: 20, stampFiles: 20, standup: LEAD_WORK.standup.kpi,
+    assignWork: MANAGEMENT.assignment.kpi, bossConference: MANAGEMENT.conference.kpi },
   stressDone: { code: 20, report: 32, call: 14, email: 20, filing: 32, client: 14,
-    documentReport: 32, printData: 20, expense: 20, clearBugs: 20, reviseAgain: 32, stampFiles: 32 },
+    documentReport: 32, printData: 20, expense: 20, clearBugs: 20, reviseAgain: 32, stampFiles: 32, standup: LEAD_WORK.standup.relief,
+    assignWork: MANAGEMENT.assignment.relief, bossConference: MANAGEMENT.conference.relief },
   // 連擊：每份都在時限內完成就一直接下去，有任務逾期就斷
   comboTiers: [[10, 2.5], [6, 2], [3, 1.5]], // [連擊數, 倍率]
   // 回體力（茶水間）
@@ -157,6 +162,7 @@ const rand = ([a, b]) => a + Math.random() * (b - a);
 const LINES_BREAK =['我受夠了！！！', '全部還給你！', '我也是人啊！', '今天我不幹了'];
 
 export const STATIONS = {
+  meeting: { name: '站立會議區', icon: '💬', color: 0xb39ddb, ...MEETING_AREA },
   pc:      { name: '你的電腦', icon: '✉️', x: 385,  y: 312, r: 50, color: 0x4fc3f7 },
   cabinet: { name: '檔案櫃', icon: '📁', x: 790, y: 240, r: 35, color: 0xffca72 },
   printer: { name: '印表機',   icon: '🖨️', x: 290,  y: 570, r: 55, color: 0xffb74d },
@@ -180,6 +186,9 @@ export const TASK_TYPES = {
   report: { name: '做報告', icon: '📄', steps: ['pc', 'printer', 'boss'], hits: [2, 2, 1], deadline: 40 },
   call:   { name: '回電話', icon: '📞', steps: ['phone'],                 hits: [3],       deadline: 20 },
   ...MINIGAME_TASKS,
+  standup: { name: '站立會議', icon: '💬', steps: ['meeting'], hits: [1], deadline: LEAD_WORK.standup.deadline },
+  assignWork: { name: '指派工作', icon: '📋', steps: ['coworker', 'boss'], hits: [1, 1], deadline: MANAGEMENT.assignment.deadline },
+  bossConference: { name: '跟老闆會議', icon: '🎲', steps: ['boss'], hits: [1], deadline: MANAGEMENT.conference.deadline },
 };
 
 // 緊急層級：越急時限越短，但 KPI、降壓力、逾期懲罰都越大
@@ -249,6 +258,8 @@ export class Game {
   constructor({ practiceRank = null } = {}) {
     this.practiceRank = practiceRank;
     this.noTips = practiceRank !== null;
+    this.practiceTipsSeen = new Set();
+    this.skipPracticeTips = false;
     this.workGames = new WorkMinigames(this);
     this.remoteSeats = {};      // 多人：同事位置 id → { id, name, out, hosp }（其他玩家坐在這個位置）
     this.remoteHosp = {};       // 多人：其他玩家 id → 是否住院中（從 status 來）
@@ -309,6 +320,36 @@ export class Game {
     this.emit('tip', { id, ...extra });
   }
 
+  tipNewWork(id, extra = {}) {
+    if (this.multi) return false;
+    if (this.practiceRank !== null) {
+      if (this.skipPracticeTips || this.practiceTipsSeen.has(id)) return false;
+      this.practiceTipsSeen.add(id);
+      this.emit('tip', { id, ...extra });
+      return true;
+    }
+    if (this.noTips || this.tipsSeen.has(id)) return false;
+    this.tipOnce(id, extra);
+    return true;
+  }
+
+  newWorkTips() {
+    if (this.multi || (this.practiceRank === null ? this.noTips : this.skipPracticeTips)) return false;
+    const eligible = type => this.tasks.find(task => task.type === type && !task.mess);
+    const assignment = eligible('assignWork');
+    if (this.management.meeting?.phase === 'dice' && this.tipNewWork('workDice')) return true;
+    if (this.workLocked || this.minigame) return false;
+    const ready = this.tasks.find(task => !task.mess && task.type === 'assignWork' && task.background?.remaining === 0);
+    if (ready) {
+      const coworker = this.coworkers.find(c => c.id === ready.background.coworker);
+      if (this.tipNewWork('workPickup', { name: coworker.name })) return true;
+    }
+    if (eligible('standup') && this.tipNewWork('workStandup')) return true;
+    if (assignment && this.tipNewWork('workAssign')) return true;
+    if (eligible('bossConference') && this.tipNewWork('workConference')) return true;
+    return this.management.canDelegate && this.tasks.some(task => this.management.canSelect(task)) && this.tipNewWork('workDelegate');
+  }
+
   get level() { return (this.week - 1) * 5 + (this.day - 1); } // 第幾天（0 起算）
   get friday() { return this.day === 5; }
   get dayName() { return DAY_NAMES[this.day - 1]; }
@@ -320,7 +361,8 @@ export class Game {
   get stressMax() { return 60 + this.buff.stress; }
   get rankName() { return RANKS[this.rank].name; }
   get nextRank() { return RANKS[this.rank + 1] ?? null; }
-  get availableTasks() { return availableWorkTasks(this.rank); }
+  get availableTasks() { return availableWorkTasks(this.rank, this.management.enabled); }
+  get workLocked() { return !!(this.leadWork.meeting || this.management.officeOccupied); }
 
   // 重置當天狀態（KPI、職級、永久加成保留）
   resetDay() {
@@ -352,6 +394,8 @@ export class Game {
     this.perfects = 0;
     this.promotions = [];       // 今天升到的職級
     this.tasks = [];
+    this.leadWork = new LeadWork(this);
+    this.management = new ManagementPractice(this);
     this.nextId = 1;
     this.focusId = null;
     this.combo = 0;
@@ -609,6 +653,7 @@ export class Game {
 
   stationAt(x, y) {
     for (const [id, s] of Object.entries(STATIONS)) {
+      if (id === 'meeting' && this.pendingAt(id) === 0) continue;
       if (Math.hypot(x - s.x, y - s.y) <= s.r) return id;
     }
     return null;
@@ -621,7 +666,7 @@ export class Game {
 
   // 正在用這個工作站的同事（你要用就得推開他）
   hogAt(stationId) {
-    return this.coworkers.find((c) => c.trip?.phase === 'use' && c.trip.station === stationId) ?? null;
+    return this.coworkers.find((c) => !this.leadWork.walkers.has(c) && c.trip?.phase === 'use' && c.trip.station === stationId) ?? null;
   }
 
   pendingAt(stationId) {
@@ -636,10 +681,19 @@ export class Game {
   // 工作站上的候選工作：先比緊急層級，再比剩餘時間
   // 爛攤子不能再做，只能在同事旁邊甩掉（排最前面）
   candidatesAt(stationId) {
-    const atCoworker = stationId === 'coworker';
+    if (stationId === 'coworker' && this.management.enabled) {
+      const coworker = this.management.coworkerAtPlayer();
+      return coworker ? this.management.candidates(coworker) : [];
+    }
+    if (stationId === 'coworker') return this.passCandidates();
     return this.tasks
-      .filter((t) => atCoworker || (!t.mess && TASK_TYPES[t.type].steps[t.step] === stationId))
-      .sort((a, b) => (atCoworker ? (b.mess ? 1 : 0) - (a.mess ? 1 : 0) : 0) || b.urgency - a.urgency || a.timeLeft - b.timeLeft);
+      .filter(t => !t.mess && !t.background && TASK_TYPES[t.type].steps[t.step] === stationId)
+      .sort((a, b) => b.urgency - a.urgency || a.timeLeft - b.timeLeft);
+  }
+
+  passCandidates() {
+    return this.tasks.filter(t => !t.background && (!isManagementCard(t) || t.mess))
+      .sort((a, b) => Number(!!b.mess) - Number(!!a.mess) || b.urgency - a.urgency || a.timeLeft - b.timeLeft);
   }
 
   get messes() { return this.tasks.filter((t) => t.mess); }
@@ -647,7 +701,7 @@ export class Game {
   // 現在站的地方：工作站 id，或站在同事旁邊時是 'coworker'
   here() {
     const p = this.player;
-    return this.stationAt(p.x, p.y) ?? (this.coworkerAt(p.x, p.y) ? 'coworker' : null);
+    return this.stationAt(p.x, p.y) ?? ((this.management.enabled ? this.management.coworkerAtPlayer() : this.coworkerAt(p.x, p.y)) ? 'coworker' : null);
   }
 
   focusTask() {
@@ -658,8 +712,10 @@ export class Game {
   }
 
   cycleFocus() {
+    if (this.workLocked) return;
     const here = this.here();
     const c = here ? this.candidatesAt(here) : [];
+    if (c.length === 1 && here === 'coworker' && this.management.canSelect(c[0])) this.focusId = c[0].id;
     if (c.length < 2) return;
     const cur = this.focusTask();
     this.focusId = c[(c.indexOf(cur) + 1) % c.length].id;
@@ -682,6 +738,7 @@ export class Game {
 
   removeTask(t) {
     this.tasks.splice(this.tasks.indexOf(t), 1);
+    if (this.leadWork.meeting?.task === t) this.leadWork.stopMeeting();
     if (this.focusId === t.id) this.focusId = null;
     if (this.meter && this.meter.taskId === t.id) this.meter = null;
     if (this.minigame?.task === t) this.minigame = null;
@@ -751,7 +808,7 @@ export class Game {
 
   updateMeter(dt, here) {
     const t = here && METERS[here] ? this.focusTask() : null;
-    if (!t || WORK_MINIGAMES[t.type]) { this.meter = null; return; }
+    if (!t || isLeadWork(t) || isManagementCard(t) || WORK_MINIGAMES[t.type]) { this.meter = null; return; }
     let m = this.meter;
     if (!m || m.station !== here || m.taskId !== t.id) {
       m = this.meter = { station: here, taskId: t.id, pos: 0, dir: 1, zoneStart: 0, lock: 0 };
@@ -808,7 +865,7 @@ export class Game {
     this.advance(m.task, this.needHits(m.task), bonus);
   }
 
-  advance(t, gain, kpiBonus = 0) {
+  advance(t, gain, kpiBonus = 0, delegated = false) {
     const def = TASK_TYPES[t.type];
     t.progress += gain;
     if (t.progress < this.needHits(t)) return;
@@ -823,17 +880,19 @@ export class Game {
     const prevMult = this.comboMult;
     // 連擊只在「換種類」時 +1；連續做同一種不加、但也不會斷
     const same = this.lastType === t.type;
-    if (!same) this.combo++;
-    this.lastType = t.type;
+    if (!delegated) {
+      if (!same) this.combo++;
+      this.lastType = t.type;
+    }
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     const mult = this.comboMult;
     if (mult > prevMult) this.emit('comboTier', { mult, combo: this.combo });
     const u = URGENCY[t.urgency];
-    const kpi = Math.round((TUNE.kpiDone[t.type] + kpiBonus) * u.kpi * mult * this.mod.kpi) * (this.overtime ? TUNE.overtimeKpi : 1);
+    const kpi = Math.round((TUNE.kpiDone[t.type] + kpiBonus) * u.kpi * mult * this.mod.kpi * (delegated ? MANAGEMENT.delegationKpi : 1)) * (this.overtime ? TUNE.overtimeKpi : 1);
     this.addKpi(kpi);
     const reduction = TUNE.stressDone[t.type] * u.stress * mult * this.mod.relief;
-    const relief = -this.addStress(-reduction);
-    this.emit('taskDone', { task: t, kpi, combo: this.combo, mult, same, relief });
+    const relief = delegated ? 0 : -this.addStress(-reduction);
+    this.emit('taskDone', { task: t, kpi, combo: this.combo, mult, same, relief, delegated });
   }
 
   addKpi(v) {
@@ -924,6 +983,7 @@ export class Game {
   // target / task：「甩鍋」搖桿直接指定甩給誰、哪一份（不用走到位子旁邊）。remote = 用搖桿甩（要等冷卻）
   passBlockReason(t, toPlayer) {
     if (!t) return '手上沒工作可以甩';
+    if (t.background || (isManagementCard(t) && !t.mess)) return '這份工作目前不能甩鍋';
     if (t.locked) return '🔒 這份是甩鍋券丟來的，換一份再甩';
     if (toPlayer && this.passCool > 0) return `⏳ ${Math.ceil(this.passCool)} 秒後才能再甩`;
     return null;
@@ -938,9 +998,10 @@ export class Game {
   }
 
   passTask(target = null, task = null) {
+    if (this.workLocked) return;
     if (this.practiceRank !== null) return;
     const c = target ?? this.coworkerAt(this.player.x, this.player.y);
-    const t = task ?? (target ? this.candidatesAt('coworker')[0] ?? null : this.focusTask());
+    const t = task ?? (target || this.management.enabled ? this.passCandidates()[0] ?? null : this.focusTask());
     if (c?.leftOffice || c?.trip?.kind === 'leave') { this.emit('hint', { text: c.name + '下班了' }); return; }
     if (c && c.out > 0) { this.emit('hint', { text: `${c.name}崩潰中，不收` }); return; }
     if (c && c.trip) { this.emit('hint', { text: `${c.name}${this.tripText(c)}，等他回座位` }); return; }
@@ -1030,7 +1091,7 @@ export class Game {
   updateCoworkers(dt) {
     if (this.passCool > 0) this.passCool -= dt;
     for (const c of this.coworkers) {
-      if (c.remote || c.leftOffice) continue;
+      if (c.remote || c.leftOffice || this.leadWork.walkers.has(c)) continue; // 其他玩家：他自己的遊戲在跑；下班的、去開會的不動
       if (c.out > 0) c.out -= dt;
       this.updateCwTrip(c, dt);
       if (c.grudge > 0) {
@@ -1247,7 +1308,8 @@ export class Game {
     const practice = this.practiceRank !== null;
     if (!input.exploreOnly && !practice) this.time += dt;
     const p = this.player;
-    const usingPocket = this.pocket && input.pocket && !input.exploreOnly;
+    const wasConference = !!this.management.meeting;
+    const usingPocket = this.pocket && input.pocket && !input.exploreOnly && !this.workLocked;
     if (usingPocket) {
       this.usePocket(dt);
       input = { ...input, dx: 0, dy: 0, work: false, workPressed: false, workPressCount: 0, workReleased: false };
@@ -1260,7 +1322,7 @@ export class Game {
     // 移動（體力低時變慢）
     let { dx, dy } = input;
     const len = Math.hypot(dx, dy);
-    p.moving = len > 0 && !input.work && !input.workPressed && !this.minigame;
+    p.moving = len > 0 && !input.work && !input.workPressed && !this.minigame && !this.workLocked;
     // 跑步：按住才跑，體力太低跑不動
     const wantRun = p.moving && !!input.run;
     const canRun = this.staminaRatio > TUNE.runMinRatio;
@@ -1276,6 +1338,7 @@ export class Game {
       if (dx !== 0) p.facing = dx > 0 ? 1 : -1;
     }
     if (input.exploreOnly) return;
+    if (this.newWorkTips()) return;
     if (this.level === 0) this.tutorTips();
     // 第一次走到某個同事旁邊：介紹他的個性（坐著真人玩家的位置不算）
     const cw = this.coworkerAt(p.x, p.y);
@@ -1285,14 +1348,14 @@ export class Game {
 
     const here = this.here();
     // 同事占著這個工作站：要先按工作鍵把他推開，才能做事
-    const hog = here && !this.minigame ? this.hogAt(here) : null;
+    const hog = here && !this.minigame && !this.workLocked ? this.hogAt(here) : null;
     this.updateMeter(dt, hog || usingPocket ? null : here);
     p.working = null;
 
     // 多人：有工作飛過來時，工作鍵先拿來彈回去
-    const bounced = this.updateIncoming(dt, input);
+    const bounced = this.updateIncoming(dt, this.workLocked ? { ...input, workPressed: false } : input);
     if (bounced) input = { ...input, workPressed: false, workPressCount: 0 };
-    const petting = !bounced && !usingPocket && (input.work || input.workPressed) && this.canPetCat();
+    const petting = !bounced && !usingPocket && !this.workLocked && (input.work || input.workPressed) && this.canPetCat();
     this.updateCat(dt, petting);
     if (hog) {
       if (input.workPressed) this.shove(hog);
@@ -1300,7 +1363,9 @@ export class Game {
     }
 
     // 飲水機按住休息，咖啡機每按一下喝一杯
-    if (petting) {
+    if (this.workLocked) {
+      p.moving = false;
+    } else if (petting) {
       p.working = 'pet';
     } else if (this.minigame) {
       if (!usingPocket) this.workGames.updateMinigame(dt, input);
@@ -1313,14 +1378,27 @@ export class Game {
       this.recoverStat('stress', -relief, true);
     } else if (here === 'coffee' && input.workPressed) this.drinkCoffee();
     else if (input.workPressed) {
-      const task = here && here !== 'coworker' ? this.focusTask() : null;
+      const task = here && (here !== 'coworker' || this.management.enabled) ? this.focusTask() : null;
       const cfg = task && WORK_MINIGAMES[task.type];
-      if (isWorkDelivery(task)) {
+      if (here === 'coworker' && this.management.enabled) {
+        const colleague = this.management.coworkerAtPlayer();
+        if (colleague) this.management.act(colleague, task, dt);
+      } else if (this.management.enabled && isManagementCard(task)) {
+        if (task.timeLeft > dt) {
+          if (task.type === 'bossConference') {
+            if (this.boss.state === 'inside') this.management.start(task);
+            else this.emit('hint', { text: '等老闆回辦公室再開會' });
+          } else this.advance(task, this.needHits(task));
+        }
+      } else if (isLeadWork(task)) {
+        if (task.timeLeft > dt) this.leadWork.interact(task);
+      } else if (isWorkDelivery(task)) {
         if (!this.seniorQuiet && task.deliveryGrade && task.timeLeft > dt) {
           this.finishMinigame({ task, station: here }, task.deliveryGrade);
         }
       } else if (cfg) {
         if (!this.workRetryLock && !((cfg.mash || cfg.sort) && this.seniorQuiet > 0) && task.timeLeft > dt) {
+          if (this.management.enabled) task.started = true;
           this.workGames.startMinigame(task, here, input.work, input.dx);
           // 升職後解鎖的新小遊戲（按住 / 連按 / 分類）：第一次玩各教一次怎麼操作
           if (cfg.hold || cfg.mash || cfg.sort) this.tipOnce(`mg_${task.type}`);
@@ -1338,8 +1416,12 @@ export class Game {
     if (this.minigame && !usingPocket) p.working = this.minigame.station;
     else if (this.meter) p.working = this.meter.station;
 
-    // 職位試玩只處理開場工作卡。小遊戲各自計時，辦公室不再派件或催件。
-    if (practice) return;
+    this.leadWork.update(dt);
+    this.management.update(dt, wasConference && input.workPressed);
+    if (practice) {
+      this.updateTaskDeadlines(dt, true);
+      return;
+    }
 
     // 壓力：手上任務越多漲越快
     const ramp = this.dayRamp(TUNE.stressRamp);
@@ -1364,11 +1446,32 @@ export class Game {
       }
     }
 
+    this.updateTaskDeadlines(dt, false);
+    if (!this.management.officeOccupied) this.updateBoss(dt);
+    this.updatePhone(dt);
+    this.updateCoworkers(dt);
+
+    this.stamina = clamp(this.stamina, 0, this.staminaMax);
+    this.stress = clamp(this.stress, 0, this.stressMax);
+
+    if (this.stamina <= 0) this.end('hospital');
+    else if (this.overtime && this.time >= TUNE.daySeconds + TUNE.overtimeSeconds) this.end('win');
+    else if (!this.overtime && this.time >= TUNE.daySeconds) {
+      this.time = TUNE.daySeconds;
+      this.stage = 'shiftChoice';
+      this.hidePocket();
+      this.startDepartures();
+    }
+  }
+
+  updateTaskDeadlines(dt, practice) {
     // 任務時限：逾期先變爛攤子（冒煙，可以甩鍋），冒完才算搞砸
     for (const t of [...this.tasks]) {
+      if (practice && !isLeadWork(t) && !isManagementCard(t) && !t.background) continue;
       t.timeLeft -= dt;
       if (t.timeLeft <= 0 && !t.mess) {
         t.mess = true;
+        delete t.background;
         t.messLeft = t.messMax = TUNE.messTime + this.mod.messTime;
         if (this.focusId === t.id) this.focusId = null;
         if (this.meter && this.meter.taskId === t.id) this.meter = null;
@@ -1384,22 +1487,6 @@ export class Game {
         this.addStress(stress);
         this.emit('taskFailed', { task: t, stress: Math.round(stress * this.mod.stressGain) });
       }
-    }
-
-    this.updateBoss(dt);
-    this.updatePhone(dt);
-    this.updateCoworkers(dt);
-
-    this.stamina = clamp(this.stamina, 0, this.staminaMax);
-    this.stress = clamp(this.stress, 0, this.stressMax);
-
-    if (this.stamina <= 0) this.end('hospital');
-    else if (this.overtime && this.time >= TUNE.daySeconds + TUNE.overtimeSeconds) this.end('win');
-    else if (!this.overtime && this.time >= TUNE.daySeconds) {
-      this.time = TUNE.daySeconds;
-      this.stage = 'shiftChoice';
-      this.hidePocket();
-      this.startDepartures();
     }
   }
 
@@ -1465,7 +1552,7 @@ export class Game {
     for (const { coworker: c, remote } of delivery.staff) {
       if (remote != null || c.remote || c.out > 0 || c.leftOffice || c.trip?.kind === 'leave') continue;
       c.bossJobs++;
-      if (c.trip?.kind === 'errand' && c.trip.phase !== 'back') this.cwReturn(c);
+      if (!this.leadWork.walkers.has(c) && c.trip?.kind === 'errand' && c.trip.phase !== 'back') this.cwReturn(c);
     }
   }
 
@@ -1617,6 +1704,8 @@ export class Game {
 
   // 送醫院 → 今天剩下的工作全部作廢。多人：住院觀戰到下班；單人：直接收工結算（見 end）
   hospitalize(solo = false) {
+    this.leadWork.stopMeeting();
+    this.management.clear();
     this.minigame = null;
     this.meter = null;
     this.tasks = [];
@@ -1651,6 +1740,8 @@ export class Game {
   }
 
   end(result) {
+    this.leadWork.stopMeeting();
+    this.management.clear();
     this.hidePocket();
     if (result === 'hospital') {
       if (this.multi) { this.hospitalize(); return; }

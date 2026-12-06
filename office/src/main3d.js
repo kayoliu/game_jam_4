@@ -11,7 +11,7 @@ import { createLoading } from './loading.js';
 import { preloadDailyIcons } from './slot-ui.js';
 import { preloadUpgradeIcons } from './upgrade-icons.js';
 import { quality } from './quality.js';
-import { PROBATION_TASKS, STAFF_TASKS, SENIOR_TASKS } from './work-minigames.js';
+import { PROBATION_TASKS, STAFF_TASKS, SENIOR_TASKS, LEAD_TASKS, availableWorkTasks } from './work-minigames.js';
 import { RANKS } from './progress3d.js';
 
 // 手機：連點 / 雙指不要放大頁面（iOS Safari 不理 viewport 的 user-scalable=no，要自己擋）
@@ -20,7 +20,7 @@ for (const t of ['gesturestart', 'gesturechange', 'dblclick']) document.addEvent
 let lastTouchEnd = 0;
 document.addEventListener('touchend', (e) => {
   const now = performance.now();
-  if (now - lastTouchEnd < 350 && !e.target.closest?.('input, #rankControls button')) e.preventDefault(); // 第二下太快 = 雙擊放大
+  if (now - lastTouchEnd < 350 && !e.target.closest?.('input, #rankControls button, .management-pickable')) e.preventDefault(); // 第二下太快 = 雙擊放大
   lastTouchEnd = now;
 }, { passive: false });
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -42,8 +42,15 @@ if (matchMedia('(pointer: coarse)').matches && document.documentElement.requestF
   });
 }
 
-const rankPractice = new URLSearchParams(location.hash.slice(1)).get('practice') === 'ranks';
-const game = new Game({ practiceRank: rankPractice ? 0 : null });
+const practiceParams = new URLSearchParams(location.hash.slice(1));
+const rankPractice = practiceParams.get('practice') === 'ranks';
+const preset = new Map([
+  ['meeting', [3, LEAD_TASKS]], ['lead', [3, LEAD_TASKS]], ['all', [3, availableWorkTasks(3)]],
+  ['assign', [4, ['assignWork']]], ['supervisor', [4, [...availableWorkTasks(3), 'assignWork']]],
+  ['conference', [5, ['bossConference']]], ['delegate', [5, ['email', 'printData', 'filing']]],
+  ['manager', [5, [...availableWorkTasks(3), 'assignWork', 'bossConference']]],
+]).get(practiceParams.get('work'));
+const game = new Game({ practiceRank: rankPractice ? (preset?.[0] ?? 0) : null });
 const params = new URLSearchParams(location.search);
 const crewPreview = !rankPractice && params.get('preview') === 'crew' && !params.has('room') && !params.has('multi');
 if (crewPreview) {
@@ -130,8 +137,11 @@ else menu.open(net ? 'room' : params.has('multi') ? 'join' : 'main');
 let missedGo = false; // 斷線期間錯過「大家一起上班」：下次該按準備時直接上班
 function syncSeats() {
   const map = {};
-  net.others.sort((a, b) => a.seat - b.seat).slice(0, COWORKERS.length)
-    .forEach((p, i) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out, bot: p.bot, off: !!p.offline }; }); // off = 斷線中，不能甩給他
+  // 座位號碼 0–3 扣掉自己那一格，剩下三格依序對到三張同事桌：別人坐哪張桌子跟著伺服器抽到的座位走
+  // （原本是「依座位排序後從第一張桌子開始坐」，兩個人玩時對方永遠坐同一張）
+  const mySeat = net.me?.seat ?? 0;
+  net.others.map((p) => [p, p.seat < mySeat ? p.seat : p.seat - 1]).filter(([, i]) => COWORKERS[i])
+    .forEach(([p, i]) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out, bot: p.bot, off: !!p.offline }; }); // off = 斷線中，不能甩給他
   game.setRemoteSeats(map);
 }
 
@@ -182,6 +192,7 @@ if (net) {
 
 const keys = new Set();
 let workPressCount = 0;
+let tutorialWorkLatch = false;
 let workReleased = false;
 let touchWorkHeld = false;
 const WORK_KEYS = ['Enter', 'NumpadEnter', 'Space', 'KeyJ'];
@@ -246,7 +257,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'F4' && !net && !RELEASE) { e.preventDefault(); game.debugCompleteAll(); return; }
   // 教學提示顯示中（遊戲暫停）：空白鍵 / Enter / 工作鍵關掉提示，其他按鍵不動到遊戲
   if (view.tutorOpen) { // 上班、商店、週五升級都一樣：提示開著時按鍵只拿來關提示，不會誤買 / 直接離開商店
-    if (WORK_KEYS.includes(e.code) || e.code === 'Space' || e.code === 'Enter') view.dismissTutor();
+    if (WORK_KEYS.includes(e.code) || e.code === 'Space' || e.code === 'Enter') {
+      if (game.mode === 'play' && WORK_KEYS.includes(e.code)) tutorialWorkLatch = true; // 關提示那一下不算按了工作鍵
+      view.dismissTutor();
+    }
     return;
   }
   if (game.mode !== 'play') {
@@ -288,17 +302,19 @@ function readTouch() {
   // 工作鈕的字跟著情境換：工作飛過來 = 彈回（甩鍋一律用搖桿）
   if (game.mode === 'play') {
     if (game.incoming?.length) touch.setLabel('work', '↩彈回', 'bounce');
-    else touch.setLabel('work', '工作');
+    else touch.setLabel('work', game.management.action || '工作');
   }
   touchWorkHeld = tc.held.has('work');
   if (tc.pressed.size) unlockAudio();
-  if (game.mode === 'play') {
+  if (view.tutorOpen && tc.pressed.has('work')) {
+    tutorialWorkLatch = true;
+    view.dismissTutor();
+  } else if (!view.tutorOpen && game.mode === 'play') {
     if (!keyboardWorkHeld() && !skin.held) {
       workPressCount += tc.pressCount.get('work') ?? 0;
       workReleased ||= tc.released.has('work') && !touchWorkHeld;
     }
   }
-  if (view.tutorOpen && tc.pressed.has('work')) view.dismissTutor(); // 點畫面其他地方：壓黑那層自己會關
   return tc;
 }
 
@@ -306,13 +322,25 @@ const passUi = createPassUi(game, view);
 const skin = createGameSkin(game, view, document.getElementById('stage'), {
   work: () => {
     unlockAudio();
-    if (!keyboardWorkHeld() && !touchWorkHeld) workPressCount++;
+    if (view.tutorOpen) {
+      tutorialWorkLatch = true;
+      view.dismissTutor();
+    } else if (!keyboardWorkHeld() && !touchWorkHeld) workPressCount++;
   },
   releaseWork: () => { if (!keyboardWorkHeld() && !touchWorkHeld) workReleased = true; },
   cycle: () => game.cycleFocus(),
 });
 
-const practiceCards = [PROBATION_TASKS, STAFF_TASKS, SENIOR_TASKS];
+const practiceCards = [PROBATION_TASKS, STAFF_TASKS, SENIOR_TASKS, LEAD_TASKS,
+  ['assignWork'], ['assignWork', 'email', 'printData', 'bossConference']];
+let selectedPracticeCards = preset?.[1];
+
+function fitWorkTouchZone() {
+  if (!touch.enabled) return;
+  const tickets = document.getElementById('tickets');
+  const top = game.management.canDelegate ? tickets.getBoundingClientRect().bottom : 0;
+  document.getElementById('touch').style.setProperty('--touch-zone-top', `${Math.max(0, top)}px`);
+}
 
 function restartRun() {
   game.newRun();
@@ -328,7 +356,8 @@ function restartRun() {
   game.toDaySlot();
   game.spinSlot();
   game.continueSlot();
-  for (const type of practiceCards[game.practiceRank]) game.addTask(type, { urgency: 0 });
+  for (const type of selectedPracticeCards ?? practiceCards[game.practiceRank]) game.addTask(type, { urgency: 0 });
+  requestAnimationFrame(fitWorkTouchZone);
 }
 
 if (rankPractice) {
@@ -345,6 +374,7 @@ if (rankPractice) {
       unlockAudio();
       button.blur();
       game.practiceRank = rank;
+      selectedPracticeCards = null;
       restartRun();
       for (const [index, item] of [...controls.children].entries()) {
         item.setAttribute('aria-pressed', String(index === rank));
@@ -353,8 +383,11 @@ if (rankPractice) {
     controls.appendChild(button);
   });
   document.body.appendChild(controls);
+  addEventListener('resize', () => requestAnimationFrame(fitWorkTouchZone));
   restartRun();
 }
+if (!rankPractice) addEventListener('resize', () => requestAnimationFrame(fitWorkTouchZone));
+let canTapWorkCards = false;
 let last = performance.now();
 // 手機降到 30 fps：沒到間隔的 rAF 整幀跳過（遊戲更新 + 繪製都不做），last 只在真的處理時才更新，
 // 所以 dt 仍是「距離上次處理」的真實時間（一樣上限 0.05），遊戲速度不變。
@@ -369,12 +402,23 @@ function frame(now) {
   if (frameMs && now - last < frameMs - 4) { requestAnimationFrame(frame); return; }
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  if (canTapWorkCards !== game.management.canDelegate) {
+    canTapWorkCards = game.management.canDelegate;
+    requestAnimationFrame(fitWorkTouchZone);
+  }
+  const wasTutorial = !!view.tutorOpen;
   const tc = readTouch();
   const clamp1 = (v) => Math.max(-1, Math.min(1, v));
   const dx = clamp1((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + tc.dx);
   const dy = clamp1((keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + tc.dy);
-  const work = keyboardWorkHeld() || tc.held.has('work') || skin.held;
-  if (view.tutorOpen && game.mode === 'play') {
+  const held = keyboardWorkHeld() || tc.held.has('work') || skin.held;
+  const work = held && !tutorialWorkLatch;
+  if (tutorialWorkLatch) {
+    if (!held) tutorialWorkLatch = false;
+    workPressCount = 0;
+    workReleased = false;
+  }
+  if ((view.tutorOpen || wasTutorial) && game.mode === 'play') {
     // 教學提示顯示中：遊戲暫停，這段時間按的工作鍵不算
     workPressCount = 0;
     workReleased = false;
