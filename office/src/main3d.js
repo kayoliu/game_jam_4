@@ -128,8 +128,11 @@ else menu.open(net ? 'room' : params.has('multi') ? 'join' : 'main');
 let missedGo = false; // 斷線期間錯過「大家一起上班」：下次該按準備時直接上班
 function syncSeats() {
   const map = {};
-  net.others.sort((a, b) => a.seat - b.seat).slice(0, COWORKERS.length)
-    .forEach((p, i) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out, bot: p.bot, off: !!p.offline }; }); // off = 斷線中，不能甩給他
+  // 座位號碼 0–3 扣掉自己那一格，剩下三格依序對到三張同事桌：別人坐哪張桌子跟著伺服器抽到的座位走
+  // （原本是「依座位排序後從第一張桌子開始坐」，兩個人玩時對方永遠坐同一張）
+  const mySeat = net.me?.seat ?? 0;
+  net.others.map((p) => [p, p.seat < mySeat ? p.seat : p.seat - 1]).filter(([, i]) => COWORKERS[i])
+    .forEach(([p, i]) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out, bot: p.bot, off: !!p.offline }; }); // off = 斷線中，不能甩給他
   game.setRemoteSeats(map);
 }
 
