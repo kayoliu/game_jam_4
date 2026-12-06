@@ -322,8 +322,8 @@
     #loading.ld-out { opacity:0; pointer-events:none; }
     #loading .ld-blur, #loading .ld-art { position:absolute; inset:0; background-position:center; background-repeat:no-repeat; }
     #loading .ld-blur { background-size:cover; filter:blur(24px) brightness(.45); transform:scale(1.15); }
-    #loading .ld-art { background-size:cover; background-position:center top; } /* 補滿整個畫面（比例不合時裁掉上下或左右） */
-    #loading .ld-art::after { content:''; position:absolute; left:0; right:0; bottom:0; height:30%; background:linear-gradient(transparent,rgba(8,10,16,.85)); } /* 底部壓暗，進度條才看得清楚 */
+    #loading .ld-art { background-size:contain; } /* 電腦版 16:9 滿版，其他比例保留完整海報。 */
+    #loading .ld-art::after { content:''; position:absolute; left:0; right:0; bottom:0; height:14%; background:linear-gradient(transparent,rgba(8,10,16,.85)); } /* 只壓暗進度條所在的底部。 */
     #loading .ld-bar { position:absolute; left:50%; bottom:calc(22px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(520px,72vw); text-align:center; }
     #loading .ld-track { height:14px; border-radius:9px; background:rgba(12,14,22,.78); border:2px solid #ffe3ac; box-shadow:0 3px 0 rgba(0,0,0,.5); overflow:hidden; }
     #loading .ld-fill { height:100%; width:0; background:linear-gradient(#ffd54f,#ff9d2e); transition:width .25s; }
