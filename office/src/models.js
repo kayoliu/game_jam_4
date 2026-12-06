@@ -203,6 +203,7 @@ function hideBoxes(group) {
 // ---------- 角色 ----------
 // 動畫名稱對照：用名字裡的關鍵字找（不分大小寫），也可以在 models.json 用 anims 指定
 const ANIM_KEYS = {
+  pet: ['petting animal'],
   idle: ['idle', 'stand'],
   walk: ['walk'],
   run: ['run', 'sprint'],

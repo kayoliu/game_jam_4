@@ -86,6 +86,7 @@ export const TUNE = {
   snitchDelay: [4, 7],      // 抓耙子決定告狀後，過幾秒才起身走去老闆辦公室
   snitchWalk: 110,          // 她走去告狀的速度（像素/秒）：比你走路慢，衝過去碰到她就攔下來
   snitchCatch: 50,          // 離她多近算攔到
+  catSpeed: 12,             // 橘丸散步速度（像素/秒）；走路動畫播放速度跟著它算，腳掌不滑步
   // 同事離座：手上沒工作時偶爾去裝水、印東西、接電話；不在座位上就不能甩給他
   cwWalk: 130,              // 同事走路速度
   cwIdle: [9, 18],          // 沒工作時，隔幾秒起身一次
@@ -694,12 +695,13 @@ export class Game {
 
   updateCat(dt, petting) {
     const c = this.cat;
-    if (petting) {
+    const petter = petting ? this.player : this.coworkers.find(actor => actor.working === 'pet' && !actor.remote && !actor.out);
+    if (petter) {
       c.state = 'pet';
       c.target = null;
       c.wait = 3;
-      c.angle = Math.atan2(this.player.x - c.x, this.player.y - c.y);
-      this.recoverStat('stress', -3 * dt, true);
+      c.angle = Math.atan2(petter.x - c.x, petter.y - c.y);
+      if (petting) this.recoverStat('stress', -3 * dt, true);
       return;
     }
     if (!c.target) {
@@ -710,7 +712,7 @@ export class Game {
       c.target = { x: rand([635, 855]), y: rand([380, 550]) };
     }
     const dx = c.target.x - c.x, dy = c.target.y - c.y;
-    const distance = Math.hypot(dx, dy), step = 28 * dt;
+    const distance = Math.hypot(dx, dy), step = TUNE.catSpeed * dt;
     if (distance <= step) {
       Object.assign(c, c.target);
       c.target = null;
@@ -1083,6 +1085,15 @@ export class Game {
       this.cwReturn(c);
       this.emit('snitchStopped', { coworker: c, text: pick(LINES_SNITCH_STOP) });
       return;
+    }
+    // 一趟差事最多停一次，摸完沿原路繼續走。
+    if (tr.kind !== 'snitch' && !c.out && !c.snitchPending && Math.hypot(this.cat.x - c.x, this.cat.y - c.y) <= 40) {
+      tr.petTime ??= 214 / 30;
+      if (tr.petTime > 0) {
+        tr.petTime -= dt;
+        c.working = 'pet';
+        return;
+      }
     }
     const speed = tr.kind === 'snitch' && tr.phase === 'go' ? TUNE.snitchWalk : TUNE.cwWalk;
     let step = speed * dt;

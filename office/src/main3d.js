@@ -66,7 +66,7 @@ function updateCrewPatrol(dt) {
   for (const [i, c] of game.coworkers.entries()) {
     c.home ??= { x: c.x, y: c.y };
     c.patrolT = (c.patrolT ?? i * 2.2) + dt;
-    const t = c.patrolT % 11;
+    const t = c.patrolT % 18;
     const walkOut = t < 1, work = t < 4, runBack = t >= 4 && t < 4.5, phone = t >= 6 && t < 9;
     // 必須跟主角走路速度一樣：動畫播放速度是依移速換算的，速度不同，
     // 腳步和（固定頻率的）身體彈跳就對不上，看起來會抖
@@ -77,7 +77,7 @@ function updateCrewPatrol(dt) {
     else c.y = c.home.y;
     c.running = runBack;
     c.moving = walkOut || runBack;
-    c.working = c.moving ? null : work ? 'typing' : phone ? 'phone' : null;
+    c.working = c.moving ? null : work ? 'typing' : phone ? 'phone' : t >= 10 && t < 10 + 214 / 30 ? 'pet' : null;
     c.restHeading = 0;
     if (!c.moving) c.y = Math.round(c.y);
   }

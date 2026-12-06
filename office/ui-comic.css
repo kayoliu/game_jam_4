@@ -42,6 +42,34 @@
   #tooMuch.is-overloaded { animation:none; }
   #tooMuch.is-overloaded::before, #tooMuch.is-overloaded::after { animation:none; }
 }
+#banner:not(.promotion) {
+  display:grid; justify-items:center; gap:10px; pointer-events:none;
+  font-family:Impact,'Arial Black','Microsoft JhengHei',sans-serif;
+  -webkit-text-stroke:0; text-shadow:none;
+}
+.banner-title {
+  position:relative; isolation:isolate; transform:rotate(-3deg) skewX(-7deg);
+  font-size:64px; font-weight:1000; line-height:1.18; letter-spacing:1px;
+  color:var(--banner-accent); -webkit-text-stroke:9px #28171c;
+  paint-order:stroke fill; text-shadow:-2px 3px #753933,-4px 6px #28171c;
+}
+.banner-title::after {
+  content:attr(data-text); content:attr(data-text) / ''; position:absolute; inset:0;
+  color:transparent; background:linear-gradient(#fff5d7 8%,var(--banner-accent) 62%);
+  background-clip:text; -webkit-background-clip:text;
+  -webkit-text-stroke:1px #fff0cf; text-shadow:none;
+}
+.banner-caption {
+  padding:3px 15px 5px; border-radius:7px; background:#28171c;
+  color:#fff0cf; font:900 22px/1.25 'Microsoft JhengHei',sans-serif;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .banner-title { animation:banner-stamp .22s ease-out both; }
+}
+@keyframes banner-stamp {
+  from { transform:rotate(-6deg) skewX(-7deg) scale(1.14); }
+  to { transform:rotate(-3deg) skewX(-7deg) scale(1); }
+}
 /* 遊戲中升職跳字：用字形與職位色區分職級。 */
 #banner.promotion { top:50%; }
 #banner.promotion img { display:block; width:350px; height:auto; pointer-events:none; }

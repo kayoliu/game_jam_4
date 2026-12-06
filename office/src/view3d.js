@@ -2,6 +2,7 @@
 // 場景用方塊拼出的低多邊形辦公室，配置對照 game.js 的 OBSTACLES / STATIONS（1 單位 = 40 像素）。
 // 文字類 UI（HUD、工作單、對話泡泡、計時條）是 DOM，投影到 3D 位置上。
 import * as THREE from 'three';
+import { createOfficeBanner } from './office-banner.js';
 import { buildCopier, buildCooler, buildCoffeeBar, buildFileCabinet, buildSupplyShelf, buildTelephoneDesk, buildOfficeChair, buildPlanter, buildWastebasket, buildExecutiveDesk, buildExecutiveBookcase } from './service-furniture.js';
 import { makeOfficeBoss, updateBossPose } from './boss-look.js';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, COWORKERS, TRAITS, DAY_NAMES } from './game3d.js';
@@ -15,7 +16,8 @@ import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance, prel
 import { quality } from './quality.js';
 
 const S = 40;
-const wx = (x) => (x - W / 2) / S;
+const CAT_WALK_PAW_SPEED = 0.18; // juwan_cat.glb Juwan_Walk：步幅 0.072 m ÷ 著地 0.4 s（1 倍速、模型單位）
+const wx =(x) => (x - W / 2) / S;
 const wz = (y) => (y - H / 2) / S;
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 const PROMOTION_ART = {
@@ -293,7 +295,12 @@ export class View3D {
     for (const [id, c] of Object.entries(chars)) {
       const isCoworker = id in this.coworkerViews;
       const spec = c.modelSpec ?? ch[id] ?? (isCoworker ? ch.coworker : null);
-      if (spec) { preloadAnims(spec); jobs.push(attachCharacter(c, spec)); }
+      if (!spec) continue;
+      const characterSpec = id === 'player' || isCoworker
+        ? { ...spec, animFiles: { ...spec.animFiles, pet: 'anims/petting_animal.fbx' } }
+        : spec;
+      preloadAnims(characterSpec);
+      jobs.push(attachCharacter(c, characterSpec));
     }
     for (const [kind, spec] of Object.entries(man.replace ?? {})) {
       const heights = { plant: 1.9, chair: 1.6, trash: 0.8 };
@@ -402,6 +409,9 @@ export class View3D {
       for (const [state, name] of Object.entries({ rest: 'Juwan_Idle_Breathe', walk: 'Juwan_Walk', pet: 'Juwan_Pet_Nuzzle' })) {
         actions[state] = mixer.clipAction(THREE.AnimationClip.findByName(model.animations, name));
       }
+      // 走路循環在 1 倍速時腳掌往後推 0.18 m/s（模型單位）；換算成世界速度後讓腳掌貼地不滑
+      const modelScale = model.object.children[0].children[0].scale.x;
+      actions.walk.timeScale = (TUNE.catSpeed / S) / (CAT_WALK_PAW_SPEED * modelScale);
       this.officeCat = { root: model.object, mixer, actions, state: null };
       scene.add(model.object);
     });
@@ -517,6 +527,11 @@ export class View3D {
     pbox(room, ROOM.x0 - 18, ROOM.y1, 630 - ROOM.x0 + 18, 18, 0.5, base);
     pbox(room, 752, ROOM.y1, ROOM.x1 + 18 - 752, 18, 0.5, base);
     pbox(room, 632, ROOM.y1 - 10, 118, 40, 0.03, 0xc0392b, 0, false); // 紅地毯
+
+    // Left corner cloth banner, clear of the adjacent wall fixture and window.
+    const banner = createOfficeBanner();
+    banner.position.set(wx(127), 2.15, wz(ROOM.y0 + 3));
+    room.add(banner);
 
     // 牆上的畫、白板、時鐘
     const paint = canvasTex(48, 24, (c) => {
@@ -659,8 +674,8 @@ export class View3D {
     this.lastMin = min;
     this.duskSaid ??= {};
     if (g.mode === 'play' && !g.over) {
-      if (min >= 480 && !this.duskSaid[480]) { this.duskSaid[480] = true; sfx.phase(); this.showBanner('🌇 17:00 再撐一小時就下班！', 0xffb74d, 2.2); }
-      if (min >= 510 && !this.duskSaid[510]) { this.duskSaid[510] = true; sfx.phase(); this.showBanner('⏰ 17:30 最後 30 分鐘！', 0xff8a65, 2.2); }
+      if (min >= 480 && !this.duskSaid[480]) { this.duskSaid[480] = true; sfx.phase(); this.showBanner('再撐一小時！', 0xffb74d, 2.2, '17:00'); }
+      if (min >= 510 && !this.duskSaid[510]) { this.duskSaid[510] = true; sfx.phase(); this.showBanner('最後 30 分鐘！', 0xff8a65, 2.2, '17:30'); }
     }
     this.hud.clock.style.color = m >= 480 ? (m >= 510 && Math.floor(performance.now() / 400) % 2 ? '#ff8a65' : '#ffb74d') : '';
   }
@@ -1806,7 +1821,7 @@ export class View3D {
   }
 
   // 工作站 → 角色動作（其他玩家用；跟自己角色的對照一樣）
-  workAnim(w) { return w === 'cooler' || w === 'coffee' ? 'drink' : w === 'phone' ? 'phone' : w === 'pc' ? 'typing' : w ? 'stand' : null; }
+  workAnim(w) { return w === 'pet' ? 'pet' : w === 'cooler' || w === 'coffee' ? 'drink' : w === 'phone' ? 'phone' : w === 'pc' ? 'typing' : w ? 'stand' : null; }
 
   // 坐在這個位子的玩家正在上班：角色照他送來的位置走（往前推一點再平滑追上，太遠直接瞬移）
   // 沒在上班 / 住院 / 出局 / 超過 1 秒沒收到位置 → 回座位（回傳 null）。座位本身（甩鍋目標、光圈、名牌）不動
@@ -1902,10 +1917,20 @@ export class View3D {
     }
   }
 
-  showBanner(text, color = 0xffffff, life = 1.6) {
+  showBanner(text, color = 0xffc52f, life = 1.6, detail = '') {
     this.bannerEl.classList.remove('promotion');
-    this.bannerEl.textContent = text;
-    this.bannerEl.style.color = hex(color);
+    this.bannerEl.style.setProperty('--banner-accent', hex(color));
+    const title = document.createElement('strong');
+    title.className = 'banner-title';
+    title.textContent = text;
+    title.dataset.text = text;
+    this.bannerEl.replaceChildren(title);
+    if (detail) {
+      const caption = document.createElement('span');
+      caption.className = 'banner-caption';
+      caption.textContent = detail;
+      this.bannerEl.append(caption);
+    }
     this.bannerLife = life;
   }
 
@@ -1958,7 +1983,7 @@ export class View3D {
           break;
         case 'stressHigh':
           sfx.warn();
-          this.showBanner(`😰 壓力過高！腳步變慢 -${Math.round((1 - TUNE.stressHighSpeed) * 100)}%`, 0xff5252, 1.6);
+          this.showBanner('壓力過高！', 0xff6054, 1.6, `移動速度 −${Math.round((1 - TUNE.stressHighSpeed) * 100)}%`);
           break;
         case 'overflow':
           sfx.tooMuch();
@@ -1976,7 +2001,7 @@ export class View3D {
           break;
         case 'comboTier':
           sfx.combo();
-          this.showBanner(e.mult >= 2 ? `🔥 HOT STREAK KPI ×${e.mult}` : `COMBO KPI ×${e.mult}`, 0xffa726, 1.4);
+          this.showBanner(e.mult >= 2 ? 'HOT STREAK!' : 'COMBO!', 0xffa726, 1.4, `KPI ×${e.mult}`);
           break;
         case 'comboBreak':
           sfx.comboBreak();
@@ -1987,7 +2012,7 @@ export class View3D {
           sfx.warn();
           this.bossAngryT = 1.2;
           this.setExpr(this.boss, 'angry', 1.5);
-          this.showBanner(`任務清空 → 老闆馬上加碼 +${TUNE.refillExtra}！`, 0xff7043, 1.8);
+          this.showBanner('老闆加碼！', 0xff873b, 1.8, `任務清空，加派 +${TUNE.refillExtra}`);
           break;
         case 'recovery': this.showStatChange(e); break;
         case 'stressTick':
@@ -2078,7 +2103,7 @@ export class View3D {
           this.bossAngryT = 1.2;
           sfx.caught();
           this.say(e.coworker.id, e.text, 0xfff9c4, 0x6d4c41);
-          this.showBanner(`🤭 ${e.coworker.name} 跟老闆告狀了！`, 0xffb74d, 1.6);
+          this.showBanner('被告狀了！', 0xff873b, 1.6, `${e.coworker.name} 跟老闆說了`);
           break;
         }
         case 'snitchPlan': {
@@ -2090,7 +2115,7 @@ export class View3D {
         case 'snitchGo': {
           sfx.warn();
           this.say(e.coworker.id, '老闆～我跟你說喔', 0xfff9c4, 0x6d4c41);
-          this.showBanner(`🤭 ${e.coworker.name} 要去告狀了！快攔住她`, 0xffb74d, 1.8);
+          this.showBanner('快攔住她！', 0xff6054, 1.8, `${e.coworker.name} 要去告狀了`);
           break;
         }
         case 'snitchStopped': {
@@ -2117,7 +2142,7 @@ export class View3D {
           sfx.tooMuch();
           this.say(e.coworker.id, e.text, 0xffcdd2, 0x8b0000);
           this.burst(this.pHead(cv, -0.6), 0xf5ecd2, 24, 9);
-          this.showBanner(`💥 ${e.coworker.name} 崩潰了！丟回 ${e.count} 份 ⚡急件`, 0xff8a65, 2);
+          this.showBanner('同事崩潰！', 0xff6054, 2, `${e.coworker.name} 丟回 ${e.count} 份急件`);
           this.shake = 0.4;
           break;
         }
@@ -2140,7 +2165,7 @@ export class View3D {
           sfx.tooMuch();
           this.say(e.coworker.id, e.text, 0xffcdd2, 0x8b0000);
           this.burst(this.pHead(cv, -0.8), 0xf5ecd2, 20, 8);
-          this.showBanner(`😠 ${e.coworker.name} 丟回 ${e.count} 份 ⚡急件！`, 0xce93d8, 1.8);
+          this.showBanner('急件退回！', 0xce93d8, 1.8, `${e.coworker.name} 丟回 ${e.count} 份急件`);
           this.shake = 0.35;
           break;
         }
@@ -2169,15 +2194,15 @@ export class View3D {
         case 'phoneRing': sfx.phone(); this.floatAt(this.gp(STATIONS.phone.x + 100, STATIONS.phone.y - 50, 2), '📞 鈴鈴鈴！', 0x81c784); break;
         case 'gameOver': (e.result === 'win' ? sfx.win : sfx.lose)(); break;
         case 'bell': // 18:00 下班鐘：畫面凍結、鏡頭拉遠、沒做完的工作冒煙退場（單人送醫也走這裡，提早收工）
-          if (e.hospital) { sfx.lose(); this.showBanner(`🚑 體力耗盡，送醫院！${g.backDay.name}回來上班`, 0xff8a80, 2.6); }
-          else { sfx.bell(); this.showBanner('🔔 18:00 下班了！', 0xffd54f, 2.6); }
+          if (e.hospital) { sfx.lose(); this.showBanner('送醫院！', 0xff6054, 2.6, `體力耗盡，${g.backDay.name}回來上班`); }
+          else { sfx.bell(); this.showBanner('下班了！', 0xffc52f, 2.6, '18:00'); }
           this.shake = 0.3;
           this.smokeT = 0;
           this.bellDust = e.left;
           break;
         case 'hospital': // 多人：送醫院，今天剩下的時間觀戰，明天回來
           sfx.lose();
-          this.showBanner('🚑 體力耗盡，送醫院！明天回來上班', 0xff8a80, 2.6);
+          this.showBanner('送醫院！', 0xff6054, 2.6, '體力耗盡，明天回來上班');
           break;
         case 'hint':
           if (g.mode === 'shop') { this.shopMsg = `⚠️ ${e.text}`; this.showShop(); break; }
@@ -2204,7 +2229,7 @@ export class View3D {
         case 'tip': this.tutorQueue.push({ id: e.id, name: e.name, text: this.tipText(e.id, e.name), label: /^(cw|ev)_/.test(e.id) ? '同事個性' : '新人教學' }); break;
         case 'bought': sfx.good(); this.shopMsg = `✔ 買了 ${e.effect.icon} ${e.effect.name}（-${e.price}）`; this.showShop(); break;
         case 'reroll': sfx.good(); this.shopMsg = '🔄 重新進貨了'; this.showShop(); break;
-        case 'quotaMet': sfx.win(); this.showBanner('✅ 今日業績達標！', 0x9ccc65, 1.8); break;
+        case 'quotaMet': sfx.win(); this.showBanner('業績達標！', 0x35d9ea, 1.8); break;
       }
     }
   }
@@ -2379,7 +2404,7 @@ export class View3D {
     const pos = new THREE.Vector3(wx(x), 0, wz(y));
     const d = pos.clone().sub(c.root.position);
     if (c.mixer) {
-      setCharAnim(c, pose ?? (down ? 'down' : moving ? (running ? 'run' : 'walk')
+      setCharAnim(c, pose ?? (down ? 'down' : working === 'pet' ? 'pet' : moving ? (running ? 'run' : 'walk')
         : working === 'drink' ? 'drink' : working === 'phone' ? 'phone' : working === 'typing' ? 'work' : 'idle'));
       if (poseProgress != null && c.animState === pose) {
         const action = c.actions[pose];
@@ -2488,7 +2513,7 @@ export class View3D {
       moving: p.moving,
       running: p.running,
       // 電腦 = 坐下打字（彈鋼琴）；印表機、交給老闆 = 站著（模型版不坐，方塊版照樣擺手）
-      working: working === 'cooler' || working === 'coffee' ? 'drink' : working === 'phone' ? 'phone' : working === 'pc' ? 'typing' : working ? 'stand' : null,
+      working: this.workAnim(working),
       face: working === 'pet' ? Math.atan2(cat.x - p.x, cat.y - p.y) : working ? FACE[working] : null,
     });
     P.root.visible = g.mode !== 'hospital'; // 多人住院中：人在醫院，辦公室裡看不到自己
@@ -2568,14 +2593,14 @@ export class View3D {
       const seated = !!c.seat && !c.remote && !c.trip && !down;
       if (live) {
         // 其他玩家上班中：角色跟著他真正的位置走、在工作站做事
-        this.animChar(v, live.x, live.y, dt, { moving: live.m > 0, running: live.m === 2, working: this.workAnim(live.w), face: live.w ? FACE[live.w] : null });
+        this.animChar(v, live.x, live.y, dt, { moving: live.m > 0, running: live.m === 2, working: this.workAnim(live.w), face: live.w === 'pet' ? Math.atan2(cat.x - live.x, cat.y - live.y) : FACE[live.w] });
       } else {
         if (seated && v.actions?.work) v.actions.work.timeScale = load ? 1 : 0.18;
         this.animChar(v, c.x, c.y, dt, {
           moving: !!c.moving && !down,
           running: !!c.running && !down,
           working: seated ? 'typing' : c.working ?? (c.remote && !isNear && !down && load ? 'typing' : null),
-          face: seated ? FACE.pc : c.moving ? null : c.trip ? (c.trip.phase === 'use' ? FACE[c.trip.station] ?? null : null) : face, down,
+          face: c.working === 'pet' ? Math.atan2(cat.x - c.x, cat.y - c.y) : seated ? FACE.pc : c.moving ? null : c.trip ? (c.trip.phase === 'use' ? FACE[c.trip.station] ?? null : null) : face, down,
         });
         if (seated && !v.model) {
           v.legL.rotation.x = v.legR.rotation.x = -1.25;
@@ -2926,9 +2951,6 @@ export class View3D {
     if (this.bannerLife > 0) {
       this.bannerLife -= dt;
       this.bannerEl.style.opacity = Math.min(1, this.bannerLife * 2);
-      this.bannerEl.style.transform = this.bannerEl.classList.contains('promotion')
-        ? 'translate(-50%, -50%)'
-        : `translate(-50%, -50%) scale(${1 + Math.max(0, this.bannerLife - 1.3) * 1.5})`;
     } else this.bannerEl.style.opacity = 0;
 
     // 暗角 + TOO MUCH
