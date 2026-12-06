@@ -18,10 +18,7 @@ export function createMenu({ net, onSolo, onEnter }) {
     let h = '';
     if (screen === 'main') {
       h = `<section class="mode-sheet" aria-labelledby="mode-title" tabindex="-1">
-        <h1 id="mode-title" aria-label="TOO MUCH 社畜的一天">
-          <span class="mode-logo" aria-hidden="true"><b>TOO</b><b>MUCH</b></span>
-          <span class="mode-ribbon">社畜的一天</span>
-        </h1>
+        <h1 id="mode-title"><img class="mode-wordmark" src="./assets/ui/comic/overworked-logo.png" alt="OVERWORKED! 能力越大，工作量越大"></h1>
         <div class="mode-choices" role="group" aria-label="選擇遊戲模式">
           <button class="mode-ticket" data-act="solo">
             <span class="mode-stub" aria-hidden="true">1P</span>
