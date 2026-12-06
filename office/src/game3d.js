@@ -499,7 +499,7 @@ export class Game {
 
   leaveShop() {
     if (this.stage !== 'shop') return;
-    if (this.rewardNext) { this.rollUpgrades(); this.stage = 'reward'; } // 週五 → 升級拉霸
+    if (this.rewardNext) { this.rollUpgrades(); this.stage = 'reward'; this.tipOnce('reward'); } // 週五 → 升級拉霸
     else this.nextDay();
   }
 
@@ -1292,6 +1292,8 @@ export class Game {
       } else if (cfg) {
         if (!this.workRetryLock && !((cfg.mash || cfg.sort) && this.seniorQuiet > 0) && task.timeLeft > dt) {
           this.workGames.startMinigame(task, here, input.work, input.dx);
+          // 升職後解鎖的新小遊戲（按住 / 連按 / 分類）：第一次玩各教一次怎麼操作
+          if (cfg.hold || cfg.mash || cfg.sort) this.tipOnce(`mg_${task.type}`);
           if (cfg.mash && input.workPressCount > 1) {
             this.workGames.updateMashMinigame(this.minigame, cfg, 0, input.workPressCount - 1);
           }
@@ -1625,5 +1627,9 @@ export class Game {
 
   skipBell() { if (this.stage === 'bell') this.toBill(); }
 
-  leaveBill() { if (this.stage === 'bill') this.stage = 'shop'; }
+  leaveBill() {
+    if (this.stage !== 'bill') return;
+    this.stage = 'shop';
+    this.tipOnce('shop'); // 第一次進商店：說明花錢不會扣升職用的累積 KPI
+  }
 }

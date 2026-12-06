@@ -239,8 +239,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'F3' && !net) { e.preventDefault(); game.debugFinishDay(); return; }
   if (e.code === 'F4' && !net) { e.preventDefault(); game.debugCompleteAll(); return; }
   // 教學提示顯示中（遊戲暫停）：空白鍵 / Enter / 工作鍵關掉提示，其他按鍵不動到遊戲
-  if (view.tutorOpen && game.mode === 'play') {
-    if (WORK_KEYS.includes(e.code)) view.dismissTutor();
+  if (view.tutorOpen) { // 上班、商店、週五升級都一樣：提示開著時按鍵只拿來關提示，不會誤買 / 直接離開商店
+    if (WORK_KEYS.includes(e.code) || e.code === 'Space' || e.code === 'Enter') view.dismissTutor();
     return;
   }
   if (game.mode !== 'play') {

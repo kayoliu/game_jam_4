@@ -1073,6 +1073,14 @@ export class View3D {
       phone: '📞 電話響了！走過去接，是很快就能做完的小任務',
       pass: `🙋 工作太多就甩給同事：按住「甩鍋」往外拖，把地上的圈圈拖到同事身上（變金色）再放開${touch ? '' : '（Q 選要甩哪份）'}。老闆在看時，沒有甩鍋券就會被抓；甩完要等 5 秒。`,
       mp_pass: `🎯 甩鍋給其他玩家：按住「🎯 甩鍋」往外拖，角色身上會拉出一條拋物線，把地上的圈圈拖到那個人身上（變金色）再放開。圈圈裡沒人不會丟出去。老闆在看時甩會被抓，甩完要等 5 秒`,
+      mg_documentReport: `📄 製作報告：按住 ${key} 打字推進度，溫度條會跟著上升　太燙就先放開冷卻，過熱當機就失敗`,
+      mg_printData: `🖨️ 列印資料：按住 ${key} 份數會一直往上加，數到目標份數的那一刻放開`,
+      mg_expense: `🧾 核銷費用：按住 ${key} 金額會往上跳，快到目標時會變慢　剛好跳到目標金額時放開`,
+      mg_clearBugs: `🐛 清除 BUG：連按 ${key} 一隻一隻刪掉 BUG　跳出正常程式（STOP）時先停手，誤刪會多出 BUG`,
+      mg_reviseAgain: `↻ 再改一版：連按 ${key} 把進度條灌滿，停手就會往回掉　改好之後拿去給老闆`,
+      mg_stampFiles: `📑 處理文件：${touch ? '搖桿左右' : '← → 方向鍵'}選分類（人事 / 財務 / 行政），對上文件的分類再按 ${key} 歸檔`,
+      shop: `🛒 下班商店：用今天賺的 KPI 買能力或明天的道具　花掉的只扣「餘額」，升職看的「累積 KPI」不會減少，放心買！`,
+      reward: '🎰 週五升級：免費挑一個永久升級帶走，不花 KPI　每個都有好處和代價，看清楚再選',
       mp_bounce: `↩ 別人甩過來時，畫面中間會跳出「彈回」按鈕：等圈圈縮到對齊、按鈕變金色的瞬間按下去 = 彈回給他。按歪了會更慘`,
     }[id] ?? '';
   }
@@ -1080,14 +1088,20 @@ export class View3D {
   // 一次顯示一則；顯示中遊戲暫停（main3d.js 看 tutorOpen），按 空白鍵 / Enter / 工作鈕 / 點畫面 關掉
   updateTutor(dt) {
     const playing = this.game.mode === 'play' && !this.game.over;
-    if (!playing) { this.tutorQueue.length = 0; this.tutorOpen = null; }
+    // 商店 / 週五升級也會出教學（各自只認自己的提示，離開畫面就收掉）
+    const screenTip = { shop: 'shop', reward: 'reward' }[this.game.mode];
+    if (!playing && !screenTip) { this.tutorQueue.length = 0; this.tutorOpen = null; }
+    if (screenTip) {
+      this.tutorQueue = this.tutorQueue.filter((t) => t.id === screenTip);
+      if (this.tutorOpen && this.tutorOpen.id !== screenTip) this.tutorOpen = null;
+    }
     if (!this.tutorOpen && this.tutorQueue.length) {
       const t = this.tutorQueue.shift();
       this.tutorOpen = t;
       this.tutorT = 0;
       this.tutorKey = null; // 新提示：重新挑位置
       const touch = COARSE.matches;
-      this.tutorEl.innerHTML = `<small>${t.label}・遊戲暫停</small>${t.text}<em>${touch ? '點一下畫面' : '按 空白鍵 / Enter'} 繼續</em><button class="skip" type="button">⏭ 跳過教學</button>`;
+      this.tutorEl.innerHTML = `<small>${t.label}${playing ? '・遊戲暫停' : ''}</small>${t.text}<em>${touch ? '點一下畫面' : '按 空白鍵 / Enter'} 繼續</em><button class="skip" type="button">⏭ 跳過教學</button>`;
       sfx.step();
     }
     const open = !!this.tutorOpen;
@@ -1170,6 +1184,7 @@ export class View3D {
     const cwByName = () => g.coworkers.filter((c) => c.name === t.name).map((c) => this.coworkerBox(c));
     if (t.id.startsWith('cw_')) return g.coworkers.filter((c) => `cw_${c.trait}` === t.id && (!t.name || c.name === t.name)).map((c) => this.coworkerBox(c));
     if (t.id.startsWith('ev_')) return cwByName();
+    if (t.id.startsWith('mg_')) return [this.domBox(this.workGames.workGame), this.charBox(this.player)];
     switch (t.id) {
       case 'move': return [this.charBox(this.player), ...busy(), tickets()];
       case 'meter': return [this.domBox(this.meterEl), this.charBox(this.player)];
@@ -1181,6 +1196,8 @@ export class View3D {
       case 'slack': return [this.station('cooler'), this.station('coffee'), meterHud('m-stamina')];
       case 'boss': return [this.station('boss'), this.charBox(this.boss), this.domBox(this.doorWarn)];
       case 'phone': return [this.station('phone')];
+      case 'shop': return [this.domBox(this.cardsEl.querySelector('.comic-shop-heading strong')), this.domBox(this.cardsEl.querySelector('.shop-shelf'))];
+      case 'reward': return [this.domUnion(this.rewardCards ?? [])];
       case 'mp_pass': return [this.domBox(document.getElementById('passFab')), ...g.coworkers.filter((c) => c.remote && !c.remote.out).map((c) => this.coworkerBox(c))];
       case 'pass': return [this.domBox(document.getElementById('passFab')), ...g.coworkers.filter((c) => !(c.remote?.out)).map((c) => this.coworkerBox(c)), tickets()];
       default: return [this.charBox(this.player)];
@@ -1194,6 +1211,7 @@ export class View3D {
     const w = el.offsetWidth, h = el.offsetHeight;
     const SW = this.SW, M = 16;
     const rows = [H - h - 96, 196, (H - h) / 2 + 40];
+    if (this.game.mode !== 'play') rows.unshift(H - h - 12, 12); // 商店 / 升級畫面：貼最下或最上，別蓋到貨架
     const cols = [SW / 2, M + w / 2, SW - M - w / 2];
     const boxes = avoid.filter(Boolean).map((b) => ({ x: b.x - 12, y: b.y - 12, w: b.w + 24, h: b.h + 24 }));
     const overlap = (x, y) => boxes.reduce((s, b) => {
@@ -1218,7 +1236,7 @@ export class View3D {
     this.tutorDim.setAttribute('height', H);
     if (key === this.tutorKey) return;
     this.tutorKey = key;
-    this.placeTutor([...list, this.charBox(this.player)]);
+    this.placeTutor([...list, this.game.mode === 'play' ? this.charBox(this.player) : null]); // 商店 / 升級畫面不用閃主角
     const rect = (b, extra) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="14" ${extra}/>`;
     this.tutorDim.querySelector('.holes').innerHTML = list.map((b) => rect(b, 'fill="#000"')).join('');
     this.tutorDim.querySelector('.rings').innerHTML = list.map((b) => rect(b, 'fill="none" stroke="#ffd54f" stroke-width="3" stroke-dasharray="10 6"')).join('');
@@ -2219,7 +2237,7 @@ export class View3D {
           this.shake = Math.max(this.shake, 0.2);
           this.floatAt(this.pHead(P, 1.0), '彈歪了！時限縮短', 0xef5350);
           break;
-        case 'tip': this.tutorQueue.push({ id: e.id, name: e.name, text: this.tipText(e.id, e.name), label: /^(cw|ev)_/.test(e.id) ? '同事個性' : '新人教學' }); break;
+        case 'tip': this.tutorQueue.push({ id: e.id, name: e.name, text: this.tipText(e.id, e.name), label: /^(cw|ev)_/.test(e.id) ? '同事個性' : /^mg_/.test(e.id) ? '新工作' : '新人教學' }); break;
         case 'bought': sfx.good(); this.shopMsg = `✔ 買了 ${e.effect.icon} ${e.effect.name}（-${e.price}）`; this.showShop(); break;
         case 'reroll': sfx.good(); this.shopMsg = '🔄 重新進貨了'; this.showShop(); break;
         case 'quotaMet': sfx.win(); this.showBanner('✅ 今日業績達標！', 0x9ccc65, 1.8); break;
