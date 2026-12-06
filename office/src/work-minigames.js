@@ -11,6 +11,8 @@ export const MINIGAME_TASKS = {
   stampFiles: { name: '處理文件', icon: '📑', steps: ['cabinet'], hits: [1], pay: 300, deadline: 35 },
 };
 
+export const LEAD_TASKS = ['standup'];
+
 export const OFFICE_TASK_TYPES = { code: 'email', report: 'filing', call: 'client' };
 export const PROBATION_TASKS = Object.values(OFFICE_TASK_TYPES);
 
@@ -86,7 +88,9 @@ export const LEGACY_TASK_FOR = {
   expense: 'code', clearBugs: 'code', reviseAgain: 'report', stampFiles: 'report',
 };
 
-export function availableWorkTasks(rank) {
+export function availableWorkTasks(rank, management = false) {
+  if (rank >= 4 && management) return [...availableWorkTasks(3), 'assignWork', ...(rank >= 5 ? ['bossConference'] : [])];
+  if (rank >= 3) return [...PROBATION_TASKS, ...STAFF_TASKS, ...SENIOR_TASKS, ...LEAD_TASKS];
   if (rank >= 2) return [...PROBATION_TASKS, ...STAFF_TASKS, ...SENIOR_TASKS];
   if (rank === 1) return [...PROBATION_TASKS, ...STAFF_TASKS];
   return PROBATION_TASKS;

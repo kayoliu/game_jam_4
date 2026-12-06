@@ -70,10 +70,11 @@ export class Bot {
   }
 
   // 其他玩家（真人和 AI）依座位坐進同事的位置，跟前端 main3d.js 的 syncSeats 一樣
-  setOthers(others) {
+  setOthers(others, mySeat = 0) {
     const map = {};
-    others.sort((a, b) => a.seat - b.seat).slice(0, COWORKERS.length)
-      .forEach((p, i) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out, bot: p.bot, off: !!p.offline }; });
+    // 座位號碼 0–3 扣掉自己那一格，剩下三格依序對到三張同事桌（跟前端同一套算法）
+    others.map((p) => [p, p.seat < mySeat ? p.seat : p.seat - 1]).filter(([, i]) => COWORKERS[i])
+      .forEach(([p, i]) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out, bot: p.bot, off: !!p.offline }; });
     this.game.setRemoteSeats(map);
   }
 

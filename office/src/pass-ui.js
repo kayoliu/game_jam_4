@@ -11,7 +11,7 @@ import { TASK_TYPES, TUNE, URGENCY, W, H } from './game3d.js';
 
 const AIM_DEAD = 14;    // 拖不到這麼遠（螢幕像素）= 還沒開始瞄準，放開算取消
 const AIM_DRAG = 100;   // 拖這麼遠 = 丟到最遠（手指可以拖出外圈，圓鈕停在圈邊）
-const KNOB_R = 34;      // 圓鈕在外圈裡最多移動多遠（螢幕像素）
+const KNOB_R = 34;      // 圓鈕在外圈裡最多移動多遠（螢幕像素；外圈 140px 時的值，外圈縮小就等比例縮）
 const AIM_RANGE = 1000; // 最遠丟多遠（遊戲座標；辦公室寬約 1300）
 const AIM_HIT = 80;     // 落點圈圈的半徑：人在圈圈裡就算中
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -22,7 +22,10 @@ const CSS = `
 /* 甩鍋搖桿：外圈（#passFab）＋ 中間的圓鈕（.k）。按住圓鈕往外拖，圓鈕跟著手指在外圈裡移動，放開彈回中間。手機、電腦同一個樣子 */
 #passFab { right: 34px; bottom: 96px; width: 140px; height: 140px; border-radius: 50%; box-sizing: border-box; cursor: grab;
   background: rgba(255,255,255,.1); border: 3px solid rgba(255,255,255,.4); }
-html.touch #passFab { right: calc(158px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); }
+/* 手機：縮成原本的 70%（外圈 98、圓鈕 54），貼著「工作」鈕左邊 */
+html.touch #passFab { width: 98px; height: 98px; right: calc(144px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); }
+html.touch #passFab .k { width: 54px; height: 54px; margin: -27px 0 0 -27px; font-size: 16px; border-width: 2px; }
+html.touch #passFab .cd { font-size: 18px; }
 #passFab .k { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; box-sizing: border-box;
   display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.15; font-size: 22px; color: #fff;
   background: rgba(142,36,170,.9); border: 3px solid #e1bee7; box-shadow: 0 4px 0 rgba(0,0,0,.45);
@@ -111,7 +114,7 @@ export function createPassUi(game, view) {
   // 可以甩的對象：其他玩家（出局、住院中的不算）和 AI 同事。單人、多人都用同一個搖桿
   const seats = () => game.coworkers.filter((c) => c.remote ? !c.remote.out && !c.remote.hosp : !c.leftOffice && c.trip?.kind !== 'leave');
   const nameOf = (c) => c.remote?.name ?? c.name;
-  const jobs = () => game.candidatesAt('coworker');
+  const jobs = () => game.passCandidates();
   // 要甩哪一份：工作列選中的那份（鍵盤 Q 切換）；它被鎖住（甩鍋券丟來的）或不能甩，就自動拿第一份能甩的
   // ——手機沒有「換一份」按鈕，不能卡在一份甩不掉的工作上
   const curTask = () => {
@@ -165,7 +168,7 @@ export function createPassUi(game, view) {
     const on = !!aim?.point;
     svg.style.display = aim ? '' : 'none';
     // 圓鈕跟著手指走，最遠到外圈邊；放開（aim = null）彈回中間
-    const kl = aim ? Math.hypot(aim.dx, aim.dy) : 0, kk = kl > KNOB_R ? KNOB_R / kl : 1;
+    const kl = aim ? Math.hypot(aim.dx, aim.dy) : 0, kr = KNOB_R * (aim?.w || 140) / 140, kk = kl > kr ? kr / kl : 1;
     fab.style.setProperty('--kx', `${aim ? (aim.dx * kk).toFixed(1) : 0}px`);
     fab.style.setProperty('--ky', `${aim ? (aim.dy * kk).toFixed(1) : 0}px`);
     if (!aim) return;
@@ -213,7 +216,7 @@ export function createPassUi(game, view) {
     const w = game.passBlockReason(curTask(), true);
     if (w) { game.emit('hint', { text: w }); return; }
     // 按下的位置當搖桿中心（按在圓鈕邊邊也不會一按就偏一邊）
-    aim = { id: e.pointerId, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0, target: null, point: null };
+    aim = { id: e.pointerId, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0, target: null, point: null, w: fab.offsetWidth }; // w：外圈現在多大（手機比較小），圓鈕移動範圍跟著縮
     try { fab.setPointerCapture(e.pointerId); } catch { /* 合成事件沒有真的指標 */ }
   });
   fab.addEventListener('pointermove', (e) => {
@@ -254,7 +257,7 @@ export function createPassUi(game, view) {
     const pc = desktop();
     fab.hidden = !can || pc;
     // 教學提示開著（遊戲暫停）時也留著，甩鍋教學才圈得到它
-    keyTip.hidden = !pc || !(can || (view.tutorOpen && game.mode === 'play' && !game.over));
+    keyTip.hidden = !pc || !(can || (lastTip && view.tutorOpen && game.mode === 'play' && !game.over)); // lastTip：還沒填過字的空框不要露出來
     if (!can && !keyTip.hidden) keyTip.classList.remove('off', 'aim'); // 教學圈著它時要亮著，不要半透明
     // 冷卻剛結束（從有倒數變成 0）：閃一下提醒可以再甩
     const cool = game.passCool > 0;

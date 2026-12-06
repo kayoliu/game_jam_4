@@ -9,7 +9,7 @@ html.touch, html.touch body { overscroll-behavior: none; touch-action: manipulat
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #touch { position: fixed; inset: 0; z-index: 50; pointer-events: none;
   font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; font-weight: 700; }
-#touch .zone { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; touch-action: none; display: none; }
+ #touch .zone { position: absolute; left: 0; top: var(--touch-zone-top, 0px); bottom: 0; width: 50%; touch-action: none; display: none; }
 #touch.playing .zone { pointer-events: auto; display: block; }
 #touch .base { position: absolute; width: 128px; height: 128px; margin: -64px 0 0 -64px; border-radius: 50%;
   background: rgba(255,255,255,.12); border: 3px solid rgba(255,255,255,.45); display: none; }
