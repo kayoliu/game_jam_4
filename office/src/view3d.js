@@ -2863,7 +2863,7 @@ export class View3D {
     for (const c of g.coworkers) {
       const v = this.coworkerViews[c.id];
       v.root.visible = v.stack.visible = !c.leftOffice;
-      v.ring.visible = !c.leftOffice && c.trip?.kind !== 'leave';
+      v.ring.visible = false; // 甩鍋改用 G 鍵 / 甩鍋搖桿，同事座位地上不畫圈（建立時也是 false，這裡別再打開）
       if (c.leftOffice) {
         this.cwLabels[c.id].style.display = 'none';
         this.cwMoods[c.id].style.display = 'none';
