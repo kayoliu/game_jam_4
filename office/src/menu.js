@@ -36,19 +36,20 @@ export function createMenu({ net, onSolo, onEnter }) {
         </div>
       </section>`;
     } else if (screen === 'join') {
-      h = `<div class="mbox wide">
-        <div class="mhead"><button class="mback" data-act="back">←</button><div class="mtitle">👥 多人</div></div>
+      h = `<div class="mbox wide lobby-sheet">
+        <div class="mhead"><button class="mback" data-act="back" aria-label="返回模式選擇"><span class="ui-direction" aria-hidden="true">◀</span></button><div class="mtitle">揪團上班</div><div class="msub">多人辦公室 · 最多 4 人</div></div>
         <div class="mcols">
-          <div class="mcol">
-            <div class="mlabel">名字</div>
+          <div class="mcol lobby-create">
+            <h2 class="lobby-heading">你的員工證</h2>
+            <label class="mlabel" for="mName">同事怎麼稱呼你？</label>
             <input id="mName" maxlength="12" placeholder="社畜" enterkeyhint="done" value="${esc(localStorage.getItem(NAME_KEY) || '')}">
-            <div class="mlabel">建立新房間</div>
-            <input id="mRoom" maxlength="24" placeholder="房號" enterkeyhint="go" value="${esc(localStorage.getItem('tooMuch.room') || '')}">
-            <button class="mbtn go full" data-act="join">建立 / 進入 ▶</button>
-            <div id="mErr" class="merr"></div>
+            <label class="mlabel" for="mRoom">房間名稱 / 房號</label>
+            <input id="mRoom" maxlength="24" placeholder="例如：今天不加班" enterkeyhint="go" value="${esc(localStorage.getItem('tooMuch.room') || '')}">
+            <button class="mbtn go full" data-act="join">建立 / 加入房間 <span class="ui-direction" aria-hidden="true">▶</span></button>
+            <div class="lobby-note">輸入新名稱開房；同名則加入現有房間。</div><div id="mErr" class="merr" role="alert"></div>
           </div>
           <div class="mcol">
-            <div class="mlabel">已建立的房間（點一下加入）</div>
+            <div class="lobby-list-head"><h2 class="lobby-heading">選一間辦公室</h2><span>自動更新</span></div>
             <div id="mRooms" class="mrooms"><div class="mempty">讀取中…</div></div>
           </div>
         </div>
@@ -86,13 +87,13 @@ export function createMenu({ net, onSolo, onEnter }) {
           <button class="mbtn" data-act="removeBot"${hasBot ? '' : ' disabled'}>－ AI 玩家</button>
         </div>
         ${test ? '<div class="mhint">🔁 甩鍋測試房：AI 一拿到工作就甩給你，也會把你甩的彈回來。工作飛過來、圈圈對齊時按工作鍵 = 已讀不回</div>' : ''}
-        <div class="mhint">朋友用同一個網路開：${esc(lan)}/3d.html?room=${esc(n.room)}（或開 3d.html → 多人 → 點房間）</div>`;
+        <div class="mhint">朋友用同一個網路開：${esc(lan)}/3d.html?room=${esc(n.room)}（或開 3d.html <span class="ui-direction" aria-hidden="true">▶</span> 多人 <span class="ui-direction" aria-hidden="true">▶</span> 點房間）</div>`;
     return `<div class="mbox">
       <div class="mtitle">🌐 房間「${esc(n.room)}」</div>
       ${body}
       <div class="mrow">
-        <button class="mbtn" data-act="leave">← 離開房間</button>
-        ${n.errorCode === 'name' ? '<button class="mbtn go" data-act="leave">換個名字 ▶</button>' : n.error || !n.id ? '' : '<button class="mbtn go" data-act="enter">進入辦公室 ▶</button>'}
+        <button class="mbtn" data-act="leave"><span class="ui-direction" aria-hidden="true">◀</span> 離開房間</button>
+        ${n.errorCode === 'name' ? '<button class="mbtn go" data-act="leave">換個名字 <span class="ui-direction" aria-hidden="true">▶</span></button>' : n.error || !n.id ? '' : '<button class="mbtn go" data-act="enter">進入辦公室 <span class="ui-direction" aria-hidden="true">▶</span></button>'}
       </div>
     </div>`;
   }
@@ -111,11 +112,11 @@ export function createMenu({ net, onSolo, onEnter }) {
         const why = rm.started ? '進行中' : full ? '滿了' : '';
         const names = rm.players.map((p) => `${p.bot ? '🤖' : '🎮'}${esc(p.name)}`).join('　');
         return `<button class="mroom" data-act="pick" data-room="${esc(rm.name)}"${why ? ' disabled' : ''}>
-          <b>🌐 ${esc(rm.name)}</b><span class="mcount">${rm.players.length}/${max}</span>${why ? `<span class="mtag">${why}</span>` : ''}
+          <b>🌐 ${esc(rm.name)}</b><span class="mcount">${rm.players.length}/${max}</span><span class="mtag">${why || '加入 <span class="ui-direction" aria-hidden="true">▶</span>'}</span>
           <div class="mnames">${names}</div></button>`;
       }).join('') : '<div class="mempty">還沒有人開房，自己建一間吧</div>';
     } catch {
-      h = '<div class="mempty">讀不到房間列表（要用 node server/server.mjs 開的網址）</div>';
+      h = '<div class="mempty">暫時無法取得房間，正在重試…</div>';
     }
     if (screen !== 'join') return;
     if (h !== roomsHtml) { document.getElementById('mRooms').innerHTML = h; roomsHtml = h; }

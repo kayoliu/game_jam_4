@@ -622,6 +622,7 @@ export class View3D {
     this.bannerLife = 0;
     this.bannerEl.style.opacity = 0;
     this.tooMuchEl.style.opacity = 0;
+    this.tooMuchEl.classList.remove('is-overloaded');
     this.cardsEl.innerHTML = '';
     this.overTitle.style.marginTop = `${top - 60}px`;
     this.overTitle.textContent = title;
@@ -1287,11 +1288,12 @@ export class View3D {
     this.darkV.style.opacity = tired * (0.7 + 0.3 * Math.sin(now * 3));
     if (g.tooMuch && g.started && !g.over) {
       this.tooMuchPop = Math.max(0, (this.tooMuchPop ?? 0) - dt);
-      const pop = this.tooMuchPop;
-      this.tooMuchEl.style.opacity = Math.min(1, 0.35 + 0.25 * Math.sin(now * 10) + pop);
-      this.tooMuchEl.style.transform = `translate(-50%, -50%) scale(${1 + pop * 1.2 + 0.04 * Math.sin(now * 14)}) rotate(${Math.sin(now * 7) * 0.04}rad)`;
+      // Enter from the left once, then brake and hold the warning.
+      this.tooMuchEl.classList.add('is-overloaded');
+      this.tooMuchEl.style.opacity = 0.9 + 0.1 * Math.sin(now * 4);
       this.ticketsEl.style.transform = `translate(${(Math.random() - 0.5) * 4}px, ${(Math.random() - 0.5) * 4}px)`;
     } else {
+      this.tooMuchEl.classList.remove('is-overloaded');
       this.tooMuchEl.style.opacity = Math.max(0, (+this.tooMuchEl.style.opacity || 0) - dt * 3);
       this.ticketsEl.style.transform = '';
     }
