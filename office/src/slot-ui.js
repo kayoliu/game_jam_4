@@ -1,10 +1,56 @@
 // Presentation data for daily rewards; derived from the actual applied values.
 export const dailyIcon = id => `assets/ui/comic/reward-${id}-v2.png`;
 
+
+// 拉霸圖示先畫進記憶體裡的 canvas（kayo）：之後轉輪和結果卡片都從這裡「複製畫面」，同步完成、不用再跟伺服器要圖。
+// 原本每次都是新的 <img src>：手機上每換一張就重新下載 / 解碼一次（轉輪每 70ms 換一張 × 3 格），
+// 結果卡片的圖排在後面，要等一陣子才出現。
+const ICON_IDS = ['pass', 'stress', 'stamina', 'speed'];
+const ICON_PX = 256;
+const masters = {};
+let preloading = null;
+export function preloadDailyIcons() {
+  preloading ??= Promise.all(ICON_IDS.map((id) => new Promise((res) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = c.height = ICON_PX;
+      c.getContext('2d').drawImage(img, 0, 0, ICON_PX, ICON_PX);
+      masters[id] = c;
+      res();
+    };
+    img.onerror = () => res(); // 載不到：之後退回 <img>
+    img.src = dailyIcon(id);
+  })));
+  return preloading;
+}
+// 把圖示畫到 el 裡的那一格（canvas）；圖還沒準備好就退回 <img>，載好後自己補上
+function paintIcon(holder, id, cls = '') {
+  const m = masters[id];
+  if (!m) {
+    preloadDailyIcons().then(() => { if (masters[id] && holder.dataset.icon === id) paintIcon(holder, id, cls); });
+    holder.dataset.icon = id;
+    let img = holder.querySelector(':scope > img.icon-img');
+    if (!img) { img = document.createElement('img'); img.alt = ''; img.className = `icon-img ${cls}`; holder.querySelector(':scope > canvas.icon-img')?.remove(); holder.prepend(img); }
+    img.src = dailyIcon(id);
+    return;
+  }
+  holder.dataset.icon = id;
+  let c = holder.querySelector(':scope > canvas.icon-img');
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = c.height = ICON_PX;
+    c.className = `icon-img ${cls}`;
+    holder.querySelector(':scope > img.icon-img')?.remove();
+    holder.prepend(c);
+  }
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, ICON_PX, ICON_PX);
+  ctx.drawImage(m, 0, 0);
+}
+
 export function setDailyReel(reel, id) {
-  let img = reel.querySelector('img');
-  if (!img) { img = document.createElement('img'); img.alt = ''; reel.replaceChildren(img); }
-  img.src = dailyIcon(id);
+  paintIcon(reel, id);
   reel.setAttribute('aria-label', { pass: '甩鍋券', stress: '壓力上限', stamina: '體力上限', speed: '移動速度' }[id]);
 }
 
@@ -17,7 +63,7 @@ export function dailyRewardCards(game) {
       case 'speed': return { icon: '👟', title: '移動速度', value: `+${Math.round(value * 100)}%`, lines: ['走、跑皆加速'] };
       default: throw new Error(`Unknown daily reward: ${id}`);
     }
-  }).map((reward, i) => ({ ...reward, image: dailyIcon(Object.keys(game.slot.values)[i]) }));
+  }).map((reward, i) => ({ ...reward, id: Object.keys(game.slot.values)[i], image: dailyIcon(Object.keys(game.slot.values)[i]) }));
 }
 
 export function renderDailyRewards(view) {
@@ -33,11 +79,10 @@ export function renderDailyRewards(view) {
     card.className = 'daily-effect';
     const title = document.createElement('h3');
     title.textContent = reward.title;
-    const icon = document.createElement('img');
-    icon.className = 'daily-icon'; icon.src = reward.image; icon.alt = '';
     const value = document.createElement('strong');
     value.textContent = reward.value;
-    card.append(icon, title, value);
+    card.append(title, value);
+    paintIcon(card, reward.id, 'daily-icon'); // 放在卡片最前面
     for (const line of reward.lines) {
       const text = document.createElement('p'); text.textContent = line; card.append(text);
     }
@@ -68,7 +113,7 @@ export function updateDailyAction(view) {
   const waiting = !!view.netWaiting;
   button.disabled = waiting || !!(view.net && !view.net.connected);
   const label = document.createElement('span');
-  label.textContent = view.net ? (waiting ? '等待隊友' : '準備上班') : '▶ 開始上班';
+  label.innerHTML = view.net ? (waiting ? '等待隊友' : '準備上班') : '<span class="ui-direction" aria-hidden="true">▶</span> 開始上班';
   button.replaceChildren(label);
   if (!waiting) { const key = document.createElement('kbd'); key.textContent = 'SPACE'; button.append(key); }
   view.cardsEl.querySelector('.daily-net').textContent = view.net ? view.netReadyLine() : '';

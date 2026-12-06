@@ -1,5 +1,5 @@
 /* Full-screen translucent HUD. Game values and text remain live DOM. */
-#stage.playing-layout canvas { inset:0; width:100%!important; height:100%!important; }
+#stage.playing-layout canvas:not(.icon-img) { inset:0; width:100%!important; height:100%!important; }
 #queueRail { position:absolute; inset:0; pointer-events:none; background:linear-gradient(to bottom,rgba(0,0,0,.82) 0,rgba(0,0,0,.5) 70px,rgba(0,0,0,.24) 160px,transparent 250px),linear-gradient(to top,rgba(0,0,0,.72),transparent 120px); }
 #queueRail[hidden],#tickets[hidden],#queueHeading[hidden],#gameActions[hidden] { display:none; }
 #hud { height:64px; padding:10px 24px; gap:22px; background:transparent; border:0; color:#f7f8fa; text-shadow:0 2px 4px #000; }

@@ -1,4 +1,4 @@
-// 多人甩鍋的按鈕（kayo）：
+// 甩鍋的按鈕（kayo）：單人（甩給 AI 同事）、多人（甩給其他玩家或 AI 同事）共用
 //   1. 「🎯 甩鍋」搖桿（外圈 ＋ 中間圓鈕，手機、電腦同一個樣子）：按住往外拖 = 瞄準，圓鈕跟著手指在外圈裡移動。角色身上拉出一條拋物線、地上出現落點圈圈，
 //      圈圈罩到其他玩家（看他的人現在站哪，不是座位）就亮起來；放開 = 甩給他。
 //      圈圈裡沒人時放開不會丟出去、也不進冷卻。拖得越遠丟得越遠，拖回按鈕上放開 = 取消。
@@ -75,8 +75,9 @@ export function createPassUi(game, view) {
   let lastFab = '', lastBounce = '', lastCool = false;
   let aim = null; // 瞄準中：{ id（pointerId）, ox, oy（按下的位置）, dx, dy（拖了多少）, target（圈圈罩到的同事）, point（落點） }
 
-  // 可以甩的對象：其他玩家（出局、住院中的不算）
-  const seats = () => game.coworkers.filter((c) => c.remote && !c.remote.out && !c.remote.hosp);
+  // 可以甩的對象：其他玩家（出局、住院中的不算）和 AI 同事。單人、多人都用同一個搖桿
+  const seats = () => game.coworkers.filter((c) => c.remote ? !c.remote.out && !c.remote.hosp : true);
+  const nameOf = (c) => c.remote?.name ?? c.name;
   const jobs = () => game.candidatesAt('coworker');
   // 要甩哪一份：工作列選中的那份（鍵盤 Q 切換）；它被鎖住（甩鍋券丟來的）或不能甩，就自動拿第一份能甩的
   // ——手機沒有「換一份」按鈕，不能卡在一份甩不掉的工作上
@@ -141,7 +142,7 @@ export function createPassUi(game, view) {
     // 字不要跑出螢幕左右邊
     labelEl.setAttribute('x', Math.max(150, Math.min(innerWidth - 150, ls.x))); labelEl.setAttribute('y', ls.y + 44);
     const job = curTask();
-    labelEl.textContent = !hit ? '圈圈裡沒有人' : warn ? `⚠ 老闆在看！甩給 ${t.remote.name} 會被抓` : `放開 → 甩給 ${t.remote.name}${job ? `　${taskText(job)}` : ''}`;
+    labelEl.textContent = !hit ? '圈圈裡沒有人' : warn ? `⚠ 老闆在看！甩給 ${nameOf(t)} 會被抓` : `放開 → 甩給 ${nameOf(t)}${job ? `　${taskText(job)}` : ''}`;
   }
 
   const stop = (e) => { e.preventDefault(); e.stopPropagation(); };

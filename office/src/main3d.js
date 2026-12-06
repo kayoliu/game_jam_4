@@ -8,6 +8,8 @@ import { createMenu } from './menu.js';
 import { createGameSkin } from './ui-skin.js';
 import { createPassUi } from './pass-ui.js';
 import { createLoading } from './loading.js';
+import { preloadDailyIcons } from './slot-ui.js';
+import { preloadUpgradeIcons } from './upgrade-icons.js';
 import { quality } from './quality.js';
 import { PROBATION_TASKS, STAFF_TASKS, SENIOR_TASKS } from './work-minigames.js';
 import { RANKS } from './progress3d.js';
@@ -86,8 +88,9 @@ view.init(document.getElementById('stage'));
 // 開場載入畫面：3D 模型 + 進遊戲馬上會用到的介面圖都載完才收起來
 const loading = createLoading();
 loading.wait(view.modelsReady);
+loading.wait(preloadUpgradeIcons()); // 週五升級卡片的圖示
+loading.wait(preloadDailyIcons()); // 拉霸圖示：載好並畫進 canvas，之後顯示不用再等
 loading.images([
-  ...['pass', 'stress', 'stamina', 'speed'].map((id) => `assets/ui/comic/reward-${id}-v2.png`),
   'assets/ui/comic/mode-selection-office.jpg', 'assets/ui/comic/loss-fired.jpg', 'assets/ui/comic/loss-hospital.jpg',
   'assets/ui/calendar/hero-portrait.webp',
   ...['ball', 'bento', 'breath', 'chocolate', 'coupon', 'drink', 'proud', 'skill', 'slides', 'sofa', 'tea', 'timebox', 'todo', 'walk'].map((n) => `assets/ui/shop/${n}.svg`),
@@ -98,7 +101,7 @@ if (crewPreview) {
   view.modelsReady.then(() => {
     const missing = game.coworkers.filter(c => !view.coworkerViews[c.id].model).map(c => c.name);
     if (!view.player.model) missing.push('主角');
-    hint.textContent = missing.length ? `模型載入失敗：${missing.join('、')}` : 'WASD 或方向鍵移動　・　按住 Shift 跑步　・　C 切換遠近　・　P 切換像素效果';
+    hint.textContent = missing.length ? `模型載入失敗：${missing.join('、')}` : 'WASD 或方向鍵移動　・　按住 Shift 跑步　・　P 切換像素效果';
   });
 }
 // 調參面板從 CDN 載入 lil-gui；載不到也不影響遊戲
@@ -213,7 +216,6 @@ window.addEventListener('keydown', (e) => {
   if (net && passUi.handleKey(e)) return;
   const workWasHeld = keyboardWorkHeld() || touchWorkHeld || skin.held;
   keys.add(e.code);
-  if (e.code === 'KeyC') view.toggleCamera();
   if (e.code === 'KeyP') view.togglePixel();
   if (crewPreview) return;
   if (e.code === 'KeyR' && !net) { restartRun(); return; } // R 一律從第 1 週週一重來；多人不能自己重來
@@ -252,23 +254,20 @@ window.addEventListener('blur', () => {
 });
 
 // 手機觸控（kayo）：左半邊虛擬搖桿，右下按鈕；非上班畫面點一下 = 空白鍵（商店 / 升級要點卡片）
-// 工作（大）、跑（工作正上方，大拇指往上就按得到）。「換一份」「鏡頭」兩顆拿掉了（鍵盤 Q / C 還在）；
-// 角色預覽頁（?preview=crew）沒有別的操作，只留鏡頭
-const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'run', label: '🏃跑', slot: 2 }];
+// 只剩「工作」一顆大按鈕。「跑」（改成搖桿推到底）、「換一份」拿掉了（鍵盤 Shift / Q 還在）；
+// 鏡頭遠近切換整個取消（按鈕和 C 鍵都沒有了）。角色預覽頁（?preview=crew）沒有按鈕
+const BUTTONS = [{ key: 'work', label: '工作' }];
 const touch = createTouchControls({
-  buttons: crewPreview ? [{ key: 'cam', label: '鏡頭' }] : BUTTONS,
+  buttons: crewPreview ? [] : BUTTONS,
   isPlaying: () => game.mode === 'play',
   canTap: () => !menu.isOpen && (['map', 'daySlot', 'lose', 'bell', 'bill'].includes(game.mode) || (game.mode === 'reward' && !view.rewardDone)),
   onTap: () => { unlockAudio(); onSpace(); },
 });
 function readTouch() {
   const tc = touch.poll();
-  // 工作鈕的字跟著情境換：工作飛過來 = 彈回；單人站在同事旁邊 = 甩鍋（多人不變，甩鍋用搖桿）
+  // 工作鈕的字跟著情境換：工作飛過來 = 彈回（甩鍋一律用搖桿）
   if (game.mode === 'play') {
-    const p = game.player;
-    const near = game.deskPass && !game.minigame && !game.meter && game.coworkerAt(p.x, p.y) && !game.stationAt(p.x, p.y);
     if (game.incoming?.length) touch.setLabel('work', '↩彈回', 'bounce');
-    else if (near) touch.setLabel('work', '甩鍋', 'pass');
     else touch.setLabel('work', '工作');
   }
   touchWorkHeld = tc.held.has('work');
@@ -281,7 +280,6 @@ function readTouch() {
     if (tc.pressed.has('cycle') && !view.tutorOpen) game.cycleFocus();
   }
   if (view.tutorOpen && tc.pressed.has('work')) view.dismissTutor(); // 點畫面其他地方：壓黑那層自己會關
-  if (tc.pressed.has('cam')) view.toggleCamera();
   return tc;
 }
 
@@ -293,7 +291,6 @@ const skin = createGameSkin(game, view, document.getElementById('stage'), {
   },
   releaseWork: () => { if (!keyboardWorkHeld() && !touchWorkHeld) workReleased = true; },
   cycle: () => game.cycleFocus(),
-  camera: () => view.toggleCamera(),
 });
 
 const practiceCards = [PROBATION_TASKS, STAFF_TASKS, SENIOR_TASKS];
@@ -364,8 +361,8 @@ function frame(now) {
     workReleased = false;
   } else if (view.hitstop > 0) view.hitstop -= dt;
   else {
-    // 跑步：按住 Shift；手機按住右邊的「跑」按鈕（搖桿推到底不再自動跑，免得不小心耗體力）
-    const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || tc.held.has('run');
+    // 跑步：按住 Shift；手機把移動搖桿推到底就自動跑（「跑」按鈕拿掉了），輕推 = 走路
+    const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || tc.run;
     game.update(dt, { dx, dy, work: !crewPreview && work, workPressed: workPressCount > 0,
       workPressCount, workReleased, run, pocket: skin.pocketHeld, exploreOnly: crewPreview });
     if (crewPreview) updateCrewPatrol(dt);

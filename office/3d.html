@@ -20,7 +20,7 @@
     html, body { margin: 0; height: 100%; background: #0b0c12; overflow: hidden; touch-action: manipulation; -webkit-text-size-adjust: 100%; }
     body { font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; font-weight: 700; color: #fff; }
     #stage { position: fixed; left: 50%; top: 50%; width: 1376px; height: 768px; transform-origin: 0 0; overflow: hidden; }
-    #stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; }
+    #stage canvas:not(.icon-img) { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; }
     #stage canvas.pixel { image-rendering: pixelated; }
     .layer { position: absolute; inset: 0; pointer-events: none; }
     .stroke { paint-order: stroke fill; -webkit-text-stroke: 5px #111; }
@@ -368,7 +368,7 @@
     <div class="layer">
       <div id="redV" class="vignette"></div>
       <div id="darkV" class="vignette"></div>
-      <div id="tooMuch">TOO MUCH!</div>
+      <div id="tooMuch" aria-label="TOO MUCH!!"><span data-text="TOO MUCH!!">TOO MUCH!!</span></div>
       <div id="hud">
         <div id="clock">09:00</div>
         <div class="hm">體力<div class="bar" id="m-stamina"><div class="fill"></div></div><span class="num" id="staminaNum"></span></div>
@@ -382,7 +382,7 @@
       <div id="tickets"></div>
       <div id="combo"><div id="comboText"></div><div id="comboSub"></div><div id="comboBar"><div></div></div></div>
       <div id="banner"></div>
-      <div id="camHint">C 切換鏡頭　P 像素濾鏡　F1 調參　F3 直接下班　F4 完成手上任務</div>
+      <div id="camHint">P 像素濾鏡　F1 調參　F3 直接下班　F4 完成手上任務</div>
       <div id="overlay"><div id="overTitle"></div><div id="overBody"></div><div id="cards"></div></div>
       <div id="mapScreen"></div>
     </div>
