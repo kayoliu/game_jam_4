@@ -1,5 +1,5 @@
 // 3D 版入口：規則在 game3d.js（2D 版仍用 game.js），畫面是 View3D，F1 開調參面板。
-import { Game, COWORKERS } from './game3d.js';
+import { Game, COWORKERS, TUNE } from './game3d.js';
 import { View3D } from './view3d.js';
 import { unlockAudio } from './sfx.js';
 import { createTouchControls } from './touch.js';
@@ -7,6 +7,7 @@ import { netFromUrl } from './net.js';
 import { createMenu } from './menu.js';
 import { createGameSkin } from './ui-skin.js';
 import { createPassUi } from './pass-ui.js';
+import { createLoading } from './loading.js';
 import { quality } from './quality.js';
 
 // 手機：連點 / 雙指不要放大頁面（iOS Safari 不理 viewport 的 user-scalable=no，要自己擋）
@@ -72,6 +73,15 @@ function updateCrewPatrol(dt) {
 const view = new View3D(game);
 if (crewPreview) view.pixel = false;
 view.init(document.getElementById('stage'));
+// 開場載入畫面：3D 模型 + 進遊戲馬上會用到的介面圖都載完才收起來
+const loading = createLoading();
+loading.wait(view.modelsReady);
+loading.images([
+  ...['pass', 'stress', 'stamina', 'speed'].map((id) => `assets/ui/comic/reward-${id}-v2.png`),
+  'assets/ui/comic/mode-selection-office.jpg', 'assets/ui/comic/loss-fired.jpg', 'assets/ui/comic/loss-hospital.jpg',
+  'assets/ui/calendar/hero-portrait.webp',
+  ...['ball', 'bento', 'breath', 'chocolate', 'coupon', 'drink', 'proud', 'skill', 'slides', 'sofa', 'tea', 'timebox', 'todo', 'walk'].map((n) => `assets/ui/shop/${n}.svg`),
+]);
 if (crewPreview) {
   const hint = document.getElementById('camHint');
   hint.textContent = '角色載入中…';
@@ -87,6 +97,7 @@ import('./tunepanel3d.js').then((m) => m.initTunePanel(game)).catch((err) => con
 // ---------- 多人（網址有 ?room= 才啟用） ----------
 // 其他玩家依座位順序坐進同事的位置（阿明 → 小美 → 小陳），站過去按工作鍵 = 甩鍋給他
 const net = netFromUrl();
+if (net && (params.get('room') ?? '').startsWith('甩鍋測試')) game.drainScale = TUNE.passTestDrain; // 測試房：體力掉慢一點，才練得到彈回
 game.multi = !!net; // 多人：送醫院 = 住院觀戰一天，隔天回來上班（被開除才真的出局）
 view.net = net;
 view.netWaiting = false;
@@ -142,7 +153,8 @@ const keys = new Set();
 let workPressCount = 0;
 let workReleased = false;
 let touchWorkHeld = false;
-const WORK_KEYS = ['Enter', 'NumpadEnter', 'Space', 'KeyE', 'KeyJ'];
+const WORK_KEYS = ['Enter', 'NumpadEnter', 'Space', 'KeyJ'];
+if (!net) WORK_KEYS.push('KeyE');
 const keyboardWorkHeld = () => WORK_KEYS.some((k) => keys.has(k));
 
 // 非上班畫面的空白鍵：地圖 → 拉霸（轉動中再按 = 直接停）→ 上班；商店 → 下班回家；
@@ -187,6 +199,7 @@ window.addEventListener('keydown', (e) => {
     if (menu.screen === 'room' && (e.code === 'KeyB' || e.code === 'KeyN')) net.send(e.code === 'KeyB' ? 'addBot' : 'removeBot');
     return;
   }
+  if (net && passUi.handleKey(e)) return;
   const workWasHeld = keyboardWorkHeld() || touchWorkHeld || skin.held;
   keys.add(e.code);
   if (e.code === 'KeyC') view.toggleCamera();
@@ -211,10 +224,12 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'F2') view.debug = !view.debug;
+  if (e.code === 'KeyF') skin.holdPocket('keyboard');
   if (e.code === 'KeyQ' || e.code === 'Tab') game.cycleFocus();
   if (WORK_KEYS.includes(e.code) && !workWasHeld) workPressCount++;
 });
 window.addEventListener('keyup', (e) => {
+  if (e.code === 'KeyF') skin.releasePocket('keyboard');
   if (keys.delete(e.code) && WORK_KEYS.includes(e.code) && !keyboardWorkHeld() && !touchWorkHeld && !skin.held) {
     workReleased = true;
   }
@@ -296,7 +311,7 @@ function frame(now) {
     // 跑步：按住 Shift；手機按住右邊的「跑」按鈕（搖桿推到底不再自動跑，免得不小心耗體力）
     const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || tc.held.has('run');
     game.update(dt, { dx, dy, work: !crewPreview && work, workPressed: workPressCount > 0,
-      workPressCount, workReleased, run, exploreOnly: crewPreview });
+      workPressCount, workReleased, run, pocket: skin.pocketHeld, exploreOnly: crewPreview });
     if (crewPreview) updateCrewPatrol(dt);
     workPressCount = 0;
     workReleased = false;

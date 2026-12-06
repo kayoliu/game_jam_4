@@ -48,6 +48,7 @@ export class Bot {
     this.game = new Game();
     this.game.multi = true;  // 多人規則：送醫院 = 住院一天，隔天回來
     this.cfg = opts.passTest ? PASS_TEST : EASY;
+    if (opts.passTest) this.game.drainScale = TUNE.passTestDrain; // 測試房：AI 也別太快住院，不然沒人甩鍋
     this.target = null;      // { x, y, kind: 'station' | 'coworker', id, hold }
     this.thinkT = 0;
     this.workT = 0;          // 小遊戲還要多久出手
@@ -110,6 +111,15 @@ export class Bot {
         this.flowT -= dt;
         if (this.flowT <= 0 && !this.readySent) { this.readySent = true; this.send('ready'); }
         break;
+      case 'bell': // 18:00 鐘響：畫面凍結幾秒，時間到 game3d 自己進帳單
+        g.update(dt, { dx: 0, dy: 0, work: false, workPressed: false, workPressCount: 0, workReleased: false, run: false });
+        g.drainEvents();
+        this.flowT = rand(1, 2);
+        break;
+      case 'bill': // 今日帳單：看一下就去商店
+        this.flowT -= dt;
+        if (this.flowT <= 0) { g.leaveBill(); this.flowT = rand(1, 2); }
+        break;
       case 'shop': // 下班商店：隨便買買得起的，然後回家
         this.flowT -= dt;
         if (this.flowT <= 0) { this.shop(); this.flowT = rand(1, 2); }
@@ -164,7 +174,11 @@ export class Bot {
     if (inc && inc.t / TUNE.bounceWindow >= inc.plan) { input.workPressed = true; input.workPressCount = 1; }
     const t = this.target;
     this.walking = false;
-    if (g.minigame) {
+    const usePocket = !g.minigame && (g.pocket === 'chocolate'
+      ? g.boss.state === 'inside' && g.staminaRatio < 0.55
+      : g.pocket === 'ball' && g.stress > g.stressMax * 0.4);
+    if (usePocket) input.pocket = true;
+    else if (g.minigame) {
       // 做小遊戲中：手慢，時間到才出手（不按 = 讓 game3d 自己倒數）
       this.workT -= dt;
       if (this.workT <= 0) this.resolveMinigame();

@@ -15,7 +15,7 @@
 #mapScreen .done .p-head { background-image:url(assets/ui/calendar/day-header-complete.svg); }
 #mapScreen .p-num { color:#253449; font-size:48px; line-height:62px; }
 #mapScreen .p-body { color:#344257; font-size:17px; line-height:25px; }
-#mapScreen .p-token { width:60px; height:60px; right:2px; top:-58px; font-size:0; background:url(assets/ui/calendar/icon-employee-marker.svg) center/contain no-repeat; }
+#mapScreen .p-token { width:60px; height:60px; right:2px; top:-58px; font-size:0; background:url(assets/ui/calendar/hero-portrait.webp) center/contain no-repeat; }
 #mapScreen .p-promo { color:#a06434; font-size:14px; }
 #mapScreen .mp-bottom { margin-top:26px; gap:22px; }
 #mapScreen .mp-box { border:16px solid transparent; border-image:url(assets/ui/calendar/rank-panel.svg) 20 fill / 16px / 0 stretch; border-radius:0; background:transparent; box-shadow:none; padding:8px 12px; box-sizing:border-box; min-height:170px; }

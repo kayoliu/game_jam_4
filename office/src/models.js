@@ -4,21 +4,29 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { quality } from './quality.js';
 
 const BASE = './assets/models/';
 const loader = new GLTFLoader();
 const cache = new Map();
 const fbxLoader = new FBXLoader();
 const fbxCache = new Map();
+// 載入進度（給開場載入畫面用）：total = 已經要求的檔案數，done = 載完（或失敗）的數量
+export const loadProgress = { total: 0, done: 0, onChange: null };
+function track(p) {
+  loadProgress.total++;
+  loadProgress.onChange?.();
+  return p.finally(() => { loadProgress.done++; loadProgress.onChange?.(); });
+}
 
 // 單獨的動畫檔（Mixamo FBX）：只拿動畫，模型本身不用
 function loadFbx(file) {
   const url = /^(https?:)?\/\//.test(file) ? file : BASE + file;
   if (!fbxCache.has(url)) {
-    fbxCache.set(url, fbxLoader.loadAsync(url).catch((e) => {
+    fbxCache.set(url, track(fbxLoader.loadAsync(url).catch((e) => {
       console.warn(`[models] 動畫載入失敗：${url}`, e);
       return null;
-    }));
+    })));
   }
   return fbxCache.get(url);
 }
@@ -76,6 +84,11 @@ function fitClip(fbx, model, name) {
   return new THREE.AnimationClip(name, src.duration, tracks);
 }
 
+// 先把動畫檔排進去下載（不用等角色模型載完才一個一個要），進度條的總數也才會一開始就對
+export function preloadAnims(spec) {
+  for (const file of Object.values(spec?.animFiles ?? {})) loadFbx(file);
+}
+
 export async function loadManifest() {
   try {
     const res = await fetch(BASE + 'models.json', { cache: 'no-store' });
@@ -87,13 +100,48 @@ export async function loadManifest() {
   }
 }
 
+// 貼圖太大就縮小（quality.maxTexture）：角色原檔是 4096×4096，畫面上角色才幾十像素高，
+// 四張就吃掉 300MB 以上顯示記憶體 → iPhone 會整個畫面黑掉（WebGL context lost）、過燙、圖片消失。
+// 同一個模型的所有實例共用同一張貼圖，所以載入後縮一次就好。
+function shrinkTextures(gltf) {
+  const max = quality.maxTexture;
+  if (!max) return;
+  const seen = new Set();
+  gltf.scene.traverse((o) => {
+    for (const m of [].concat(o.material ?? [])) {
+      for (const k in m) {
+        const t = m[k];
+        if (!t?.isTexture || seen.has(t.source)) continue;
+        seen.add(t.source);
+        const img = t.image;
+        const w = img?.width ?? 0, h = img?.height ?? 0;
+        if (Math.max(w, h) <= max) continue;
+        const s = max / Math.max(w, h);
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(w * s));
+        cv.height = Math.max(1, Math.round(h * s));
+        const ctx = cv.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+        t.image = cv;
+        t.needsUpdate = true;
+        img.close?.(); // ImageBitmap：馬上還記憶體
+      }
+    }
+  });
+}
+
+// 一次只解一個模型：四張 4096 貼圖同時解碼，手機記憶體瞬間就滿
+let loadChain = Promise.resolve();
 function loadGltf(file) {
   const url = /^(https?:)?\/\//.test(file) ? file : BASE + file;
   if (!cache.has(url)) {
-    cache.set(url, loader.loadAsync(url).catch((e) => {
+    const p = loadChain.then(() => loader.loadAsync(url)).then((gltf) => { shrinkTextures(gltf); return gltf; }).catch((e) => {
       console.warn(`[models] 載入失敗：${url}`, e);
       return null;
-    }));
+    });
+    loadChain = p;
+    cache.set(url, track(p));
   }
   return cache.get(url);
 }

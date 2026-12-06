@@ -122,6 +122,7 @@
     #tutor { position: absolute; left: 50%; top: 196px; transform: translateX(-50%); width: max-content; max-width: 820px; padding: 10px 22px; border-radius: 12px; background: rgba(20,24,40,.88); border: 2px solid #ffd54f; color: #fff; font-size: 24px; text-align: center; pointer-events: none; opacity: 0; transition: opacity .2s; z-index: 5; }
     .wui.flyer { font-size: 44px; pointer-events: none; z-index: 6; filter: drop-shadow(0 3px 0 #0008); }
     .wui.flyer span { display: inline-block; }
+    .wui.flyer.assignment { font-size: clamp(16px, 2.2vw, 28px); }
     #bounceRing { display: none; width: 0; height: 0; pointer-events: none; z-index: 6; }
     #bounceRing .b-target, #bounceRing .b-ring { position: absolute; left: 0; top: 0; width: 92px; height: 92px; border-radius: 50%; box-sizing: border-box; }
     #bounceRing .b-target { transform: translate(-50%, -50%); border: 5px solid rgba(255,255,255,.85); background: rgba(255,255,255,.08); }
@@ -225,11 +226,8 @@
     #menu .mpractice { display: inline-block; margin-top: 14px; color: #ffdf7d; text-underline-offset: 4px; }
     #menu button:disabled { opacity: .35; cursor: default; }
     #menu button:active:not(:disabled) { transform: translateY(3px); }
-    #menu .mback:active { transform: translateY(calc(-50% + 3px)); }
-    #menu .mbig { padding: 20px 0 16px; font-size: 52px; line-height: 1; background: #3949ab; box-shadow: 0 6px 0 #1a237e; }
-    #menu .mbig:nth-child(2) { background: #00897b; box-shadow: 0 6px 0 #004d40; }
-    #menu .mbig span { display: block; margin-top: 10px; font-size: 30px; }
-    #menu .mbig small { display: block; margin-top: 6px; font-size: 15px; color: #e3e6f5; }
+    #menu .mback { z-index: 1; }
+    #menu .mback:active:not(:disabled) { transform: translateY(calc(-50% + 3px)); }
     #menu .mbtn { min-height: 54px; padding: 10px 16px; font-size: 21px; background: #3a3e52; box-shadow: 0 4px 0 #111; }
     #menu .mbtn.go { background: #f9a825; color: #2a1d00; }
     #menu .mbtn.full { width: 100%; margin-top: 14px; }
@@ -268,9 +266,6 @@
       #menu .msub { margin-top: 2px; font-size: 14px; }
       #menu .mback { width: 44px; height: 44px; font-size: 22px; }
       #menu .mrow { margin-top: 12px; }
-      #menu .mbig { padding: 12px 0 10px; font-size: 38px; }
-      #menu .mbig span { margin-top: 6px; font-size: 24px; }
-      #menu .mbig small { font-size: 13px; }
       #menu .mbtn { min-height: 46px; font-size: 18px; padding: 6px 12px; }
       #menu .mbtn.full { margin-top: 10px; }
       #menu input { min-height: 44px; font-size: 18px; }
@@ -303,8 +298,36 @@
   <link rel="stylesheet" href="./ui-comic.css" />
   <link rel="stylesheet" href="./ui-comic-screens.css" />
   <link rel="stylesheet" href="./ui-daily-comic.css" />
+  <link rel="stylesheet" href="./ui-mode-select.css" />
+  <link rel="stylesheet" href="./ui-loss.css" />
 </head>
 <body>
+  <!-- 開場載入畫面：寫在最前面，主程式還沒下載完就先顯示；背景從 assets/ui/loading/ 隨機挑一張（src/loading.js 負責進度和收起） -->
+  <style>
+    #loading { position:fixed; inset:0; z-index:3000; background:#0b0c12; overflow:hidden; transition:opacity .4s; font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif; }
+    #loading.ld-out { opacity:0; pointer-events:none; }
+    #loading .ld-blur, #loading .ld-art { position:absolute; inset:0; background-position:center; background-repeat:no-repeat; }
+    #loading .ld-blur { background-size:cover; filter:blur(24px) brightness(.45); transform:scale(1.15); }
+    #loading .ld-art { background-size:contain; }
+    #loading .ld-bar { position:absolute; left:50%; bottom:calc(22px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(520px,72vw); text-align:center; }
+    #loading .ld-track { height:14px; border-radius:9px; background:rgba(12,14,22,.78); border:2px solid #ffe3ac; box-shadow:0 3px 0 rgba(0,0,0,.5); overflow:hidden; }
+    #loading .ld-fill { height:100%; width:0; background:linear-gradient(#ffd54f,#ff9d2e); transition:width .25s; }
+    #loading .ld-text { margin-top:8px; font-size:16px; font-weight:700; color:#fff; text-shadow:0 2px 4px #000, 0 0 8px #000; }
+  </style>
+  <div id="loading">
+    <div class="ld-blur"></div><div class="ld-art"></div>
+    <div class="ld-bar"><div class="ld-track"><div class="ld-fill"></div></div><div class="ld-text">載入中…</div></div>
+  </div>
+  <script>
+    (function () {
+      var COUNT = 4; // assets/ui/loading/loading-1.jpg … loading-N.jpg，加圖就改這個數字
+      var el = document.getElementById('loading');
+      if (new URLSearchParams(location.hash.slice(1)).has('practice')) { el.remove(); return; } // 練習頁不走這套
+      var url = 'url(./assets/ui/loading/loading-' + (1 + Math.floor(Math.random() * COUNT)) + '.jpg)';
+      el.querySelector('.ld-blur').style.backgroundImage = url;
+      el.querySelector('.ld-art').style.backgroundImage = url;
+    })();
+  </script>
   <div id="stage">
     <div id="worldUi" class="layer"></div>
     <div class="layer">

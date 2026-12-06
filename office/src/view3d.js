@@ -5,12 +5,12 @@ import * as THREE from 'three';
 import { buildCopier, buildCooler, buildCoffeeBar, buildFileCabinet, buildSupplyShelf, buildTelephoneDesk, buildOfficeChair, buildPlanter, buildWastebasket, buildExecutiveDesk, buildExecutiveBookcase } from './service-furniture.js';
 import { makeOfficeBoss, updateBossPose } from './boss-look.js';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, COWORKERS, TRAITS, DAY_NAMES } from './game3d.js';
-import { RANKS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, effectText } from './progress3d.js';
+import { RANKS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, POCKET_ITEMS, effectText } from './progress3d.js';
 import { renderDailyRewards, updateDailyAction, setDailyReel } from './slot-ui.js';
 import { sfx } from './sfx.js';
 import { WorkGameView } from './work-game-view.js';
 import { isWorkDelivery } from './work-minigames.js';
-import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance } from './models.js';
+import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance, preloadAnims } from './models.js';
 import { quality } from './quality.js';
 
 const S = 40;
@@ -310,7 +310,7 @@ export class View3D {
     for (const [id, c] of Object.entries(chars)) {
       const isCoworker = id in this.coworkerViews;
       const spec = c.modelSpec ?? ch[id] ?? (isCoworker ? ch.coworker : null);
-      if (spec) jobs.push(attachCharacter(c, spec));
+      if (spec) { preloadAnims(spec); jobs.push(attachCharacter(c, spec)); }
     }
     for (const [kind, spec] of Object.entries(man.replace ?? {})) {
       const heights = { plant: 1.9, chair: 1.6, trash: 0.8 };
@@ -364,6 +364,23 @@ export class View3D {
     addEventListener('orientationchange', () => setTimeout(fit, 300)); // iOS 轉向後 safe-area 晚一點才更新
 
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: false });
+    // 手機記憶體吃緊時瀏覽器會把 WebGL 整個收走（畫面變黑）：擋掉預設行為才有機會自己復原；
+    // 幾秒內沒回來就顯示「點一下重新載入」
+    r.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      console.warn('[view] WebGL context lost');
+      this.glLost = true;
+      clearTimeout(this.glLostTimer);
+      this.glLostTimer = setTimeout(() => { if (this.glLost) this.showGlLost(); }, 4000);
+    });
+    r.domElement.addEventListener('webglcontextrestored', () => {
+      console.warn('[view] WebGL context restored');
+      this.glLost = false;
+      clearTimeout(this.glLostTimer);
+      this.glLostEl?.remove();
+      this.glLostEl = null;
+      r.shadowMap.needsUpdate = true;
+    });
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     stage.prepend(r.domElement);
@@ -403,7 +420,7 @@ export class View3D {
       v.root.position.set(wx(c.x), 0, wz(c.y));
       const ring = new THREE.Mesh(new THREE.RingGeometry(c.r / S - 0.07, c.r / S, 40), new THREE.MeshBasicMaterial({ color: 0xce93d8, transparent: true, opacity: 0.35, depthWrite: false }));
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(wx(c.x), 0.02, wz(c.y));
+      ring.position.set(wx(c.hx ?? c.x), 0.02, wz(c.hy ?? c.y));
       scene.add(v.root, ring);
       v.ring = ring;
       this.coworkerViews[c.id] = v;
@@ -431,6 +448,16 @@ export class View3D {
     this.onChoose = null; // main3d.js 設定：點卡片時呼叫
     this.onSpace = null;  // main3d.js 設定：點按鈕時呼叫（等同空白鍵）
     this.shownMode = null; // 目前畫面顯示的是哪個階段（main3d.js 發現不一樣就呼叫 showStage）
+  }
+
+  // WebGL 被收走又沒自己回來：蓋一層提示，點一下重新載入（這一輪的進度不會留下來）
+  showGlLost() {
+    if (this.glLostEl) return;
+    const el = this.glLostEl = document.createElement('div');
+    el.style.cssText = 'position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;background:rgba(10,12,18,.92);color:#fff;font:700 22px "PingFang TC","Microsoft JhengHei",sans-serif;text-align:center;padding:24px;';
+    el.textContent = '📱 手機記憶體不足，畫面被系統收走了。點一下重新載入';
+    el.addEventListener('pointerup', () => location.reload());
+    document.body.appendChild(el);
   }
 
   applyPixel() {
@@ -743,12 +770,10 @@ export class View3D {
     // 中排兩張
     this.desk(68, 372, 202, 112, { binders: [0xc0392b, 0x2e8b57, 0x1e5aa8], papers: 3 });
     this.desk(276, 372, 202, 112, { papers: 6 });
-    this.chair(170, 258);
+    for (const { seat: [x, y] } of COWORKERS) this.chair(x, y + 6).scale.y = 0.75;
     this.myChair = this.chair(448, 270, Math.PI + 0.7); // 你的椅子被推開了（坐下寫程式時會滑過來）
     this.myChair.userData.home = { pos: this.myChair.position.clone(), rot: this.myChair.rotation.y };
-    this.chair(585, 258);
     this.chair(170, 520);
-    this.chair(375, 522);
 
     // 你桌上的工作堆：工作越多疊越高
     this.stack = new THREE.Group();
@@ -781,7 +806,7 @@ export class View3D {
     buildSupplyShelf(stationGroup('PaperShelf', 396, 675), 2.20, false);
     buildSupplyShelf(stationGroup('BinderShelf', 496, 675), 2.50, true);
     this.jug = buildCooler(stationGroup('WaterCooler', 1071, 398));
-    this.coffeeLight = buildCoffeeBar(stationGroup('CoffeeBar', 1239, 400));
+    buildCoffeeBar(stationGroup('CoffeeBar', 1239, 400));
     this.phone = buildTelephoneDesk(stationGroup('TelephoneStation', 1000, 528));
     this.chair(1160, 640, Math.PI * 0.85);
   }
@@ -909,6 +934,9 @@ export class View3D {
     };
     this.holdEl = el('', '<div></div>');
     this.holdEl.id = 'hold';
+    this.pocketProp = el('pocket-prop', '<img width="28" height="28" alt="">');
+    this.statPops = el('stat-pops');
+    this.statChips = new Map();
     this.qHint = el('', 'Q 換一份');
     this.qHint.id = 'qHint';
     this.doorWarn = el('stroke', '❗');
@@ -976,17 +1004,21 @@ export class View3D {
   jobIcon(job) { return job.mess ? '🔥' : TASK_TYPES[job.type]?.icon ?? '📄'; }
 
   // 一張工作從 a 飛到 b（拋物線）
-  fly(a, b, dur, icon, arc = 1.6) {
-    const e = this.el('flyer', `<span>${icon}</span>`);
-    this.flyers.push({ el: e, a, b, t: 0, dur, arc });
+  fly(a, b, dur, icon, arc = 1.6, delivery = null) {
+    const e = this.el(delivery ? 'flyer assignment' : 'flyer', `<span>${icon}</span>`);
+    this.flyers.push({ el: e, a, b, t: 0, dur, arc, delivery });
   }
 
   updateFlyers(dt) {
     this.flyers = this.flyers.filter((f) => {
-      f.t += dt;
+      if (f.delivery && (this.game.boss.delivery !== f.delivery || this.game.mode !== 'play')) {
+        f.el.remove();
+        return false;
+      }
+      f.t = f.delivery ? f.delivery.elapsed : f.t + dt;
       const k = Math.min(1, f.t / f.dur);
-      const v = f.a.clone().lerp(f.b, k);
-      v.y += Math.sin(Math.PI * k) * f.arc;
+      const v = f.a.clone().lerp(typeof f.b === 'function' ? f.b() : f.b, k);
+      v.y += 4 * k * (1 - k) * f.arc;
       this.place(f.el, v, -50, -50);
       f.el.firstChild.style.transform = `rotate(${k * 540}deg) scale(${1 + Math.sin(Math.PI * k) * 0.5})`;
       if (k >= 1) { f.el.remove(); return false; }
@@ -1029,11 +1061,11 @@ export class View3D {
       filing: '📁 整理資料要去檔案櫃，等移動的文件對齊虛線再按',
       many: `📚 手上越多份，壓力漲越快；壓力高會一直扣體力　${touch ? '「換一份」' : 'Q'} 切換要做的`,
       combo: '🔥 連續完成「不同種類」的工作才會累積連擊，同一種做再多也不加；KPI 和減壓都會加倍',
-      slack: `💧 體力變少了：到飲水機按住 ${key} 摸魚，或去 ☕ 咖啡機喝一杯`,
+      slack: `💧 到飲水機按住 ${key} 可回體力、降壓力。☕ 在咖啡機按一下 ${key} 可立即減壓。`,
       boss: '❗ 老闆要出來了！摸魚被看到會加壓力',
       phone: '📞 電話響了！走過去接，是很快就能做完的小任務',
-      pass: `🙋 忙不過來？站到同事旁邊按 ${key} 甩鍋（甩出去的沒有 KPI）`,
-      mp_pass: `🎯 想甩鍋給其他玩家：按右邊的「🎯 甩鍋」${touch ? '' : '（或 E 鍵）'}，再點要甩給誰（老闆不在時才能甩，每 5 秒一次）。也可以走到藍色光圈的位子按 ${key}`,
+      pass: `🙋 到同事桌旁，${touch ? '點「換一份」選工作，再點「甩鍋」' : '按 Q 選工作，再按空白鍵甩鍋'}。老闆在看時，沒有甩鍋券就會被抓。`,
+      mp_pass: `🎯 到玩家的藍圈座位，${touch ? '點「換一份」選工作，再點「甩鍋」' : '按 Q 選工作，再按空白鍵甩鍋'}。也可以${touch ? '點「🎯 甩鍋」' : '按 E'}遠端選人。老闆在看時，沒有甩鍋券就會被抓。`,
       mp_bounce: `↩ 別人甩過來時，畫面中間會跳出「彈回」按鈕：等圈圈縮到對齊、按鈕變金色的瞬間按下去 = 彈回給他。按歪了會更慘`,
     }[id] ?? '';
   }
@@ -1244,7 +1276,7 @@ export class View3D {
     if (c.out > 0) return `💥 崩潰中 ${Math.ceil(c.out)}s`;
     const grudge = c.grudgeMax === Infinity ? '' : (c.grudge > 0 ? '😠'.repeat(c.grudge) + '·'.repeat(c.grudgeMax - c.grudge) : '');
     const pile = c.pile.length ? `📄${c.pile.length}${c.tr.breakAt ? `/${c.tr.breakAt}` : ''}` : '';
-    return [grudge, pile].filter(Boolean).join(' ');
+    return [grudge, pile, c.bossJobs ? `📋${c.bossJobs}` : ''].filter(Boolean).join(' ');
   }
 
   // 週五升級的圖示列（✨ = 大獎拿到、免代價）
@@ -1274,13 +1306,6 @@ export class View3D {
     return next ? `${g.rankName}　累積 KPI ${g.kpi} / ${next.kpi}（再 ${next.kpi - g.kpi} 升 ${next.name}）` : `${g.rankName}（最高職級）　累積 KPI ${g.kpi}`;
   }
 
-  // 業績目標的一句話
-  quotaLine() {
-    const g = this.game;
-    if (!g.quota) return g.rank === 0 ? '試用期：沒有業績目標，先熟悉工作' : '';
-    return `今日目標 KPI ${g.quota}　本週警告 ${g.strikes}/${TUNE.strikesMax}（滿了會被開除）`;
-  }
-
   // 關卡地圖：獨立的行事曆畫面，以星期排成一條路
   showMap() {
     const g = this.game;
@@ -1300,20 +1325,11 @@ export class View3D {
       return `<div class="page ${state}${r?.absent ? ' absent' : ''}"><div class="p-head">${name}</div><div class="p-num">${lv + 1}</div>${state === 'now' ? '<div class="p-token">🧑‍💼</div>' : ''}<div class="p-body">${body}</div></div>`;
     }).join('<div class="path"></div>');
 
-    // 職級階梯
-    const next = g.nextRank, cur = RANKS[g.rank];
-    const ratio = next ? Math.min(1, (g.kpi - cur.kpi) / (next.kpi - cur.kpi)) : 1;
-    const ladder = RANKS.map((r, i) => `<div class="rung ${i < g.rank ? 'done' : i === g.rank ? 'now' : ''}"><b>${r.name}</b><span>${r.kpi}</span></div>`).reverse().join('');
-
-    // 永久加成：抽卡同一種能力值合併成總和，週五升級另外列
+    const next = g.nextRank;
+    const progress = next ? `再 ${next.kpi - g.kpi} KPI 升${next.name}` : '最高職級';
     const byStat = new Map();
-    for (const e of g.perma) {
-      const s = byStat.get(e.stat) ?? { value: 0, icons: [] };
-      s.value += e.value;
-      s.icons.push(e.icon);
-      byStat.set(e.stat, s);
-    }
-    const cards = [...byStat].map(([stat, s]) => `<div class="pm"><b>${effectText(stat, s.value)}</b><span>${s.icons.join(' ')}</span></div>`);
+    for (const e of g.perma) byStat.set(e.stat, (byStat.get(e.stat) ?? 0) + e.value);
+    const cards = [...byStat].map(([stat, value]) => `<div class="pm">${effectText(stat, value)}</div>`);
     const free = [...g.freeUpgrades];
     const ups = g.upgrades.map((id) => {
       const u = UPGRADES[id];
@@ -1322,7 +1338,7 @@ export class View3D {
       if (isFree) free.splice(k, 1);
       return `<div class="pm up"><b>${u.icon} ${u.name}${isFree ? ' ✨' : ''}</b><span>✔ ${u.good}${isFree ? '' : `　✘ ${u.bad}`}</span></div>`;
     });
-    const perma = cards.length || ups.length ? [...ups, ...cards].join('') : '<div class="pm empty">還沒有。下班用 KPI 在商店買、週五升級拉霸可以拿到。</div>';
+    const perma = [...ups, ...cards].join('');
 
     // 之前幾週的總結
     const weeks = [];
@@ -1335,22 +1351,16 @@ export class View3D {
       <div class="mp-top"><div class="mp-title">第 ${wk} 週 行事曆</div><div class="mp-sub">${weeks.length ? weeks.join('　') : '新人報到第一週'}</div></div>
       <div class="mp-week">${days}</div>
       <div class="mp-bottom">
-        <div class="mp-box mp-rank"><div class="mp-h"><img alt="" src="assets/ui/calendar/icon-id-card.svg">職級　<b>${g.rankName}</b></div>
-          <div class="mp-kpi"><i style="width:${ratio * 100}%"></i></div>
-          <div class="mp-kpit">${next ? `累積 KPI ${g.kpi} / ${next.kpi}　再 ${next.kpi - g.kpi} 升「${next.name}」` : `累積 KPI ${g.kpi}　已是最高職級`}　💰 錢包 ${g.wallet}</div>
-          <div class="mp-kpit">${this.quotaLine()}</div>
-          <div class="ladder">${ladder}</div></div>
-        <div class="mp-box mp-perma"><div class="mp-h"><img alt="" src="assets/ui/calendar/icon-sparkles.svg">永久加成</div><div class="pm-list">${perma}</div></div>
+        <div class="mp-box mp-rank">
+          <div class="mp-h"><img alt="" src="assets/ui/calendar/icon-id-card.svg">職級 <b>${g.rankName}</b><span class="mp-value">${progress}</span></div>
+          ${g.strikes ? `<div class="mp-warning">本週警告 ${g.strikes}/${TUNE.strikesMax}</div>` : ''}
+        </div>
+        <div class="mp-box mp-perma">
+          <div class="mp-h"><img alt="" src="assets/ui/calendar/icon-sparkles.svg">永久加成${perma ? '' : '<span class="mp-value">尚無</span>'}</div>
+          ${perma ? `<div class="pm-list">${perma}</div>` : ''}
+        </div>
       </div>
       <button type="button" class="mp-go">▶ 開始 ${g.dayName} 的工作<small>${g.quota ? `今日目標 KPI ${g.quota}　` : ''}${g.today.length ? `道具 ${g.today.map((e) => e.icon).join('')} 生效　` : ''}空白鍵　先拉霸抽今天的好運</small></button>`;
-    const empty = this.mapEl.querySelector('.pm.empty');
-    if (empty) {
-      const slots = document.createElement('div');
-      slots.className = 'empty-slots';
-      slots.setAttribute('aria-hidden', 'true');
-      slots.innerHTML = '<span class="empty-slot"><img alt="" src="assets/ui/calendar/icon-plus.svg"></span>'.repeat(3);
-      empty.prepend(slots);
-    }
     // Native button keyboard activation must not also trigger the global Space handler.
     this.mapEl.querySelector('.mp-go').addEventListener('keydown', e => {
       if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation();
@@ -1518,62 +1528,50 @@ export class View3D {
   // 下班：結算 + 業績考核 + 商店（用 KPI 買）
   showShop() {
     const g = this.game, v = g.verdict;
-    const tier = CARD_TIERS[g.offer[0]?.tier ?? 0];
-    const more = TUNE.cardMoreDone.filter((d) => g.doneCount < d)[0];
-    const verdict = !v?.quota ? '（試用期沒有業績目標）'
-      : v.met ? `✅ 業績達標（${g.kpiDay} / ${v.quota}）`
-      : v.excused ? `🏥 業績 ${g.kpiDay} / ${v.quota}　送醫不記警告（本週警告 ${v.strikes}/${TUNE.strikesMax}）`
-      : `⚠️ 業績沒達標（${g.kpiDay} / ${v.quota}）　警告 ${v.strikes}/${TUNE.strikesMax}，再 ${TUNE.strikesMax - v.strikes} 次就開除`;
-    const firstQuota = g.promotions.length && g.history.filter((h) => h.quota).length === 0;
-    const title = g.skipTomorrow ? `🚑 ${g.dayName}送醫｜${g.tomorrowName}住院一天，${g.backDay.name}回來上班（壓力降到 ${Math.round(TUNE.hospitalStress * 100)}% 以下）`
-      : g.hospitalDay ? `🏥 ${g.dayName}在醫院躺了一天｜明天出院：體力 ${Math.round(TUNE.hospitalStamina * 100)}%、壓力降到 ${Math.round(TUNE.hospitalStress * 100)}% 以下`
-      : g.friday ? '🎉 撐過一整週了！' : `🎉 ${g.dayName} 18:00 下班！`;
-    this.setOverlay(title, [
-      `完成 ${g.doneCount} 份　甩鍋 ${g.passed} 份　搞砸 ${g.failed} 份　最高連擊 ${g.maxCombo}　PERFECT ${g.perfects}`,
-      `今天 KPI +${g.kpiDay}　${verdict}`,
-      g.promotions.length ? `🎊 升職了！→ ${g.promotions.join(' → ')}${firstQuota ? '　從明天起每天有業績目標' : ''}` : this.rankLine(),
-      `貨色：${tier.name}${more ? ` · 完成 ${more} 份多上架 1 個` : ''}${g.rewardNext ? ' · 逛完還有升級拉霸' : ''}`,
-      ...(this.net ? [this.passKingLine()] : []),
-      this.shopMsg || '',
-    ], 90);
+    const notices = [];
+    if (g.skipTomorrow) notices.push(`${g.tomorrowName}住院 · ${g.backDay.name}回來上班`);
+    else if (g.hospitalDay) notices.push('明天出院');
+    if (v?.quota && !v.met) notices.push(v.excused ? '業績未達標 · 送醫不記警告' : `業績未達標 · 警告 ${v.strikes}/${TUNE.strikesMax}`);
+    if (g.promotions.length) notices.push(`升職至${g.promotions.at(-1)}`);
+    this.setOverlay('', [], 60);
     this.overlay.classList.add('comic-shop');
-    const summaryLines = this.overBody.textContent.split('\n');
-    this.overBody.replaceChildren(...summaryLines.map((line, i) => {
-      const row = document.createElement('div');
-      row.className = i === 0 ? 'shop-summary' : 'shop-detail';
-      row.textContent = line;
-      if (i === summaryLines.length - 1) row.setAttribute('aria-live', 'polite');
-      return row;
-    }));
-    this.cardsEl.className = g.offer.length > 3 ? 'many' : '';
-    const shopHeading = document.createElement('div');
-    shopHeading.className = 'comic-shop-heading';
-    shopHeading.innerHTML = `<span>花費不影響升職</span><h2>下班商店</h2><strong>💰 錢包 ${g.wallet} KPI</strong>`;
-    this.cardsEl.append(shopHeading);
+
+    const heading = document.createElement('header');
+    heading.className = 'comic-shop-heading';
+    heading.innerHTML = `<h2>下班商店</h2><span></span><strong>餘額 ${g.wallet} KPI</strong>`;
+    heading.querySelector('span').textContent = notices.join('　');
+    const shelf = document.createElement('div');
+    shelf.className = 'shop-shelf';
+    this.cardsEl.append(heading, shelf);
     g.offer.forEach((o, i) => {
       const e = g.cardEffect(o);
       const t = CARD_TIERS[o.tier];
       const price = g.priceOf(o);
-      const c = document.createElement('div');
-      c.className = `card${o.sold ? ' sold' : g.wallet < price ? ' poor' : ''}`;
-      c.style.borderColor = o.kind === 'item' ? '#2e7d32' : hex(t.color);
-      const badge = o.kind === 'item' ? '<div class="tier temporary">明天限定</div>' : `<div class="tier">永久加成 · ${t.name}</div>`;
-      c.innerHTML = `<div class="key">${i + 1}</div>${badge}<div class="icon">${e.icon}</div><div class="name">${e.name}</div>`
-        + `<div class="good">✔ ${effectText(e.stat, e.value)}</div>`
-        + `<div class="price">${o.sold ? '已購買' : `${price} KPI${g.wallet < price ? ' · 不足' : ''}`}</div>`;
-      c.setAttribute('role', 'button');
-      c.tabIndex = o.sold || g.wallet < price ? -1 : 0;
-      c.setAttribute('aria-disabled', String(o.sold || g.wallet < price));
+      const c = document.createElement('button');
+      c.type = 'button';
+      const pocket = o.kind === 'pocket';
+      const full = pocket && !!g.nextPocket;
+      const disabled = o.sold || full || g.wallet < price;
+      c.className = `card${o.sold || full ? ' sold' : g.wallet < price ? ' poor' : ''}`;
+      const duration = pocket ? '明日口袋 · 二選一' : o.kind === 'item' ? '明天限定' : '永久';
+      const badge = o.tier > 0 ? `${duration} · ${t.name}` : duration;
+      c.innerHTML = `<span class="key">${i + 1}</span><span class="tier${pocket ? ' pocket-tier' : ''}">${badge}</span>`
+        + `<span class="shop-product"><img src="assets/ui/shop/${o.id}.svg" width="48" height="48" alt=""><span class="name">${e.name}</span></span>`
+        + `<span class="good">${pocket ? e.description : effectText(e.stat, e.value)}</span>`
+        + `<span class="price">${o.sold ? '已購買' : full ? '口袋已滿' : `${price} KPI${g.wallet < price ? ' · 不足' : ''}`}</span>`;
+      c.disabled = disabled;
       c.addEventListener('keydown', e => {
-        if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); e.stopPropagation(); c.click(); }
+        if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation();
       });
-      c.addEventListener('click', () => { if (!o.sold && g.wallet >= price) this.onChoose?.(i); });
-      this.cardsEl.appendChild(c);
+      c.addEventListener('click', () => this.onChoose?.(i));
+      shelf.appendChild(c);
     });
     const bar = document.createElement('div');
     bar.className = 'shop-bar';
-    bar.innerHTML = `<button class="reroll"${g.wallet < TUNE.shopReroll ? ' disabled' : ''}>🔄 重新進貨 💰${TUNE.shopReroll}<small>0</small></button>`
-      + `<button class="leave">${g.rewardNext ? '🎰 升級拉霸' : g.skipTomorrow ? '🏥 去住院' : '🏠 下班回家'}<small>空白鍵</small></button>`;
+    bar.innerHTML = `<button class="reroll"${g.wallet < TUNE.shopReroll ? ' disabled' : ''}>重新進貨 · ${TUNE.shopReroll} KPI <small>0</small></button>`
+      + '<span class="shop-feedback" role="status"></span>'
+      + `<button class="leave">${g.rewardNext ? '升級拉霸' : g.skipTomorrow ? '去住院' : '下班回家'} <small>空白鍵</small></button>`;
+    bar.querySelector('.shop-feedback').textContent = this.shopMsg || '';
     bar.querySelector('.reroll').addEventListener('click', () => this.onReroll?.());
     bar.querySelector('.leave').addEventListener('click', () => this.onSpace?.());
     bar.addEventListener('keydown', e => {
@@ -1722,20 +1720,30 @@ export class View3D {
     this.overBody.textContent = lines.join(String.fromCharCode(10));
   }
 
-  // 送醫院：整輪結束
+  // 單人重新開始；多人被開除後繼續觀戰。
   showLose() {
-    const g = this.game;
-    const fired = g.over === 'fired';
-    this.setOverlay(fired ? `📦 一週 ${TUNE.strikesMax} 次業績沒達標，被開除了` : '🚑 體力耗盡，被送進醫院', [
-      fired ? `第 ${g.week} 週 ${g.dayName}　本週第 ${g.strikes} 次沒達標（${g.kpiDay} / ${g.quota}）　總共撐過 ${g.level + 1} 天`
-        : `倒在第 ${g.week} 週 ${g.dayName} ${g.clock()}　　總共撐過 ${g.level} 天`,
-      `職級：${this.rankLine()}`,
-      `今天完成 ${g.doneCount} 份　最高連擊 ${g.maxCombo}　壓力 ${Math.round(g.stress)}`,
-      `永久加成：${this.permaIcons()}`,
-      ...(this.net ? [this.netRankLine(), this.passKingLine()] : []),
-      '',
-      this.net ? '你出局了：按 空白鍵 / 點畫面 收起結算、繼續觀戰（全員出局後整間房從週一重新開始）' : '按 空白鍵 或 R 從第 1 週週一重新開始',
-    ]);
+    const fired = this.game.over === 'fired';
+    this.setOverlay('', []);
+    const notice = document.createElement('dialog');
+    notice.className = 'loss-notice';
+    notice.setAttribute('aria-labelledby', 'loss-title');
+    notice.setAttribute('aria-describedby', 'loss-reason');
+    notice.innerHTML = `
+      <img class="loss-art" src="./assets/ui/comic/loss-${fired ? 'fired' : 'hospital'}.jpg" alt="">
+      <div class="loss-copy">
+        <p id="loss-reason">${fired ? '業績未達標' : '體力耗盡'}</p>
+        <h2 id="loss-title">${fired ? '被開除了' : '住院休養'}</h2>
+        <button type="button">${this.net ? '繼續觀戰' : '從第一週重來'}</button>
+      </div>`;
+    const action = notice.querySelector('button');
+    // 觸控版已將點畫面綁到空白鍵，按鈕只走原生 click。
+    action.addEventListener('pointerup', (e) => e.stopPropagation());
+    // 保留按鈕的原生 click，避免全頁防雙點縮放取消第二次觸控。
+    action.addEventListener('touchend', (e) => e.stopPropagation());
+    action.addEventListener('click', () => this.onSpace?.());
+    notice.addEventListener('cancel', (e) => e.preventDefault());
+    this.cardsEl.append(notice);
+    notice.showModal();
   }
 
   // 多人被開除：結算畫面可以收起來，繼續看大家上班（空白鍵 / 點畫面 / 點上方橫條 切換）
@@ -1810,6 +1818,45 @@ export class View3D {
   }
   pHead(c, extra = 0) { return c.root.position.clone().add(new THREE.Vector3(0, c.height + extra, 0)); }
 
+  showStatChange({ stat, amount, continuous }) {
+    const sign = amount > 0 ? '+' : '−';
+    const key = `${stat}${sign}${continuous ? 'hold' : 'hit'}`;
+    let chip = this.statChips.get(key);
+    if (!chip) {
+      const el = document.createElement('span');
+      const name = stat === 'stamina' ? '體力' : '壓力';
+      el.innerHTML = `<img src="assets/ui/comic/icon-${stat}.svg" alt="${name}"><b></b>`;
+      this.statPops.appendChild(el);
+      chip = { el, number: el.lastElementChild, total: 0, last: -Infinity };
+      this.statChips.set(key, chip);
+    }
+    // 持續恢復時，在同一顆圖示上累加數字。
+    const now = this.game.time;
+    if (!continuous || now - chip.last > 0.1) chip.total = 0;
+    chip.total += amount;
+    chip.last = now;
+    chip.life = 1.1;
+    const rounded = Number(Math.abs(chip.total).toFixed(1));
+    const label = sign + (rounded || '');
+    if (chip.number.textContent !== label) chip.number.textContent = label;
+  }
+
+  drawStatChanges(dt, head) {
+    for (const [key, chip] of this.statChips) {
+      chip.life -= dt;
+      if (chip.life <= 0 || this.game.mode !== 'play' || this.game.over) {
+        chip.el.remove();
+        this.statChips.delete(key);
+      } else {
+        chip.el.style.opacity = Math.min(1, chip.life * 4);
+      }
+    }
+    if (!this.statChips.size) return;
+    const left = this.project(head)[0] > this.SW / 2;
+    this.statPops.style.marginLeft = left ? '-24px' : '24px';
+    this.place(this.statPops, head, left ? -100 : 0, -50);
+  }
+
   say(who, text, color, textColor) {
     const c = who === 'boss' ? this.boss : who === 'player' ? this.player : this.coworkerViews[who];
     if (!c) return;
@@ -1871,7 +1918,7 @@ export class View3D {
           sfx.done(e.mult);
           this.burst(this.pHead(P, -1), 0xffffff, 16, 7);
           this.hitstop = 0.08;
-          this.floatAt(this.pHead(P, 1.4), `+${e.kpi} KPI${e.mult > 1 ? ` (×${e.mult})` : ''}  壓力↓`, 0x9ccc65);
+          this.floatAt(this.pHead(P, 1.4), `+${e.kpi} KPI${e.mult > 1 ? ` (×${e.mult})` : ''}`, 0x9ccc65);
           if (e.combo >= 2) this.comboPop = 0.25;
           if (e.same) this.floatAt(this.pHead(P, 2.0), '同類 連擊沒增加，換一種！', 0xb0bec5);
           else if (e.combo >= 2) this.floatAt(this.pHead(P, 2.0), `換種類 COMBO ${e.combo}`, 0xffee58);
@@ -1879,12 +1926,11 @@ export class View3D {
         case 'stressHigh':
           sfx.warn();
           this.showBanner(`😰 壓力過高！腳步變慢 -${Math.round((1 - TUNE.stressHighSpeed) * 100)}%`, 0xff5252, 1.6);
-          this.floatAt(this.pHead(P, 1.6), '壓力過高，走不動了…', 0xff8a80);
           break;
         case 'overflow':
           sfx.tooMuch();
           this.shake = Math.max(this.shake, 0.3);
-          this.floatAt(this.pHead(this.boss, 1.4), `桌上放不下！${e.phone ? '電話' : `${e.count} 份`}被退回 壓力↑`, 0xff5252);
+          this.floatAt(this.pHead(this.boss, 1.4), `桌上放不下！${e.phone ? '電話' : `${e.count} 份`}被退回`, 0xff5252);
           break;
         case 'stepDone':
           sfx.step();
@@ -1892,7 +1938,7 @@ export class View3D {
           break;
         case 'taskFailed':
           sfx.fail();
-          this.floatScreen(this.SW / 2, 200, `${TASK_TYPES[e.task.type].icon} 搞砸了！壓力 +${e.stress}`, 0xef5350);
+          this.floatScreen(this.SW / 2, 200, `${TASK_TYPES[e.task.type].icon} 搞砸了！`, 0xef5350);
           this.shake = 0.3;
           break;
         case 'comboTier':
@@ -1910,11 +1956,9 @@ export class View3D {
           this.setExpr(this.boss, 'angry', 1.5);
           this.showBanner(`任務清空 → 老闆馬上加碼 +${TUNE.refillExtra}！`, 0xff7043, 1.8);
           break;
+        case 'recovery': this.showStatChange(e); break;
         case 'stressTick':
-          if (e.amount >= 0.5) {
-            this.floatAt(this.pHead(P, 0.6), `壓力 -${e.amount.toFixed(1)} 體力`, 0xff8a80);
-            this.drainFlash = 0.35;
-          }
+          if (e.amount - TUNE.baseDrain >= 0.5) this.drainFlash = 0.35;
           break;
         case 'promote':
           sfx.win();
@@ -1923,14 +1967,22 @@ export class View3D {
           this.showBanner(`🎊 升職！${e.rank}`, 0xffd54f, 2.4);
           this.burst(this.pHead(P, 0.2), 0xffd54f, 30, 8);
           break;
-        case 'bossSay':
+        case 'bossSay': {
+          const { delivery } = e;
+          const hand = this.boss.model?.getObjectByName('mixamorigRightHand');
+          const origin = hand?.getWorldPosition(new THREE.Vector3()) ?? this.pHead(this.boss, -0.8);
+          const send = (type, target, arc) => this.fly(origin, () => this.pHead(target, -0.5),
+            delivery.duration, TASK_TYPES[type].icon, arc, delivery);
+          delivery.playerJobs.forEach((type, i) => send(type, P, 1.6 + i * 0.6));
+          delivery.staff.forEach(({ type, coworker }, i) => send(type, this.coworkerViews[coworker.id], 1.2 + i * 0.55));
           this.boss.squashT = 0.15;
           sfx.bossDrop();
           this.say('boss', e.text, 0xffffff, 0x111111);
           this.floatAt(this.pHead(this.boss, 0.8), `${e.refill ? '加碼 ' : `第 ${e.wave} 波 `}+${e.count} 份`, e.refill ? 0xff7043 : 0xffa726);
-          this.burst(this.pHead(this.boss, -0.6), 0xf5ecd2, 6 + e.count * 3, 6);
+          this.burst(origin, 0xf5ecd2, 4, 3);
           this.shake = Math.max(this.shake, 0.18);
           break;
+        }
         case 'focus': {
           const t = g.focusTask();
           if (t) this.say('player', `先做 ${URGENCY[t.urgency].icon}${TASK_TYPES[t.type].name}`, 0xe3f2fd, 0x0d47a1);
@@ -1980,7 +2032,6 @@ export class View3D {
           this.bossAngryT = 1.2;
           sfx.caught();
           this.say(e.coworker.id, e.text, 0xfff9c4, 0x6d4c41);
-          this.floatAt(this.pHead(cv, 1.5), `🤭 被告狀！壓力 +${e.stress}  連擊中斷`, 0xffb74d);
           this.showBanner(`🤭 ${e.coworker.name} 跟老闆告狀了！`, 0xffb74d, 1.6);
           break;
         }
@@ -2053,7 +2104,6 @@ export class View3D {
           this.setExpr(P, 'panic', 1.5);
           sfx.caught();
           this.say('boss', '自己的工作自己做！', 0xffcdd2, 0x8b0000);
-          this.floatAt(this.pHead(P, 0.9), `甩鍋被抓 壓力 +${e.stress}`, 0xef5350);
           this.shake = 0.25;
           break;
         case 'caught':
@@ -2061,10 +2111,15 @@ export class View3D {
           this.bossPointT = 1.1;
           this.setExpr(P, 'panic', 1.5);
           sfx.caught();
-          this.say('boss', '又在摸魚？', 0xffcdd2, 0x8b0000);
-          this.floatAt(this.pHead(P, 0.4), `被抓到摸魚 壓力 +${e.stress}`, 0xef5350);
+          this.say('boss', e.snack ? '我聽到拆包裝的聲音了！' : '又在摸魚？', 0xffcdd2, 0x8b0000);
           break;
-        case 'coffee': sfx.coffee(); this.floatAt(this.pHead(P, 0.4), `☕ 體力 +${e.heal}`, 0xffcc80); break;
+        case 'pocketDone':
+          this.floatAt(this.pHead(P, 1.0), e.name === POCKET_ITEMS.chocolate.name ? '巧克力吃完了' : '紓壓球用完了', 0xffdf9e);
+          break;
+        case 'coffee':
+          this.coffeeServedAt = performance.now() / 1000;
+          sfx.coffee();
+          break;
         case 'phoneRing': sfx.phone(); this.floatAt(this.gp(STATIONS.phone.x + 100, STATIONS.phone.y - 50, 2), '📞 鈴鈴鈴！', 0x81c784); break;
         case 'gameOver': (e.result === 'win' ? sfx.win : sfx.lose)(); break;
         case 'bell': // 18:00 下班鐘：畫面凍結、鏡頭拉遠、沒做完的工作冒煙退場（單人送醫也走這裡，提早收工）
@@ -2098,7 +2153,7 @@ export class View3D {
         case 'bounceMiss':
           sfx.miss();
           this.shake = Math.max(this.shake, 0.2);
-          this.floatAt(this.pHead(P, 1.0), '彈歪了！時限縮短、壓力上升', 0xef5350);
+          this.floatAt(this.pHead(P, 1.0), '彈歪了！時限縮短', 0xef5350);
           break;
         case 'tip': this.tutorQueue.push({ id: e.id, name: e.name, text: this.tipText(e.id, e.name), label: /^(cw|ev)_/.test(e.id) ? '同事個性' : '新人教學' }); break;
         case 'bought': sfx.good(); this.shopMsg = `✔ 買了 ${e.effect.icon} ${e.effect.name}（-${e.price}）`; this.showShop(); break;
@@ -2144,32 +2199,41 @@ export class View3D {
       }
     }
     const focus = g.focusTask();
-    const ordered = [...g.tasks].sort((a, b) => (b.mess ? 1 : 0) - (a.mess ? 1 : 0) || b.urgency - a.urgency || a.timeLeft - b.timeLeft);
-    const mostUrgent = ordered.find((t) => !t.mess && t.urgency > 0);
+    const byPriority = (a, b) => b.urgency - a.urgency || a.timeLeft - b.timeLeft;
+    let mostUrgent;
     const blink = Math.floor(performance.now() / 200) % 2;
     // 同種類 + 同一站的工作疊成一落（像牌下有牌）：最上面是焦點 / 最急的，其他往右下偏移
     const groups = new Map();
-    for (const t of ordered) {
+    for (const t of g.tasks) {
+      if (!t.mess && t.urgency > 0 && (!mostUrgent || byPriority(t, mostUrgent) < 0)) mostUrgent = t;
       const key = t.mess ? `mess${t.id}` : `${t.type}:${t.step}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(t);
     }
     const layout = new Map(); // task id -> { slotX, layer, size }
-    const step = 194; // 184px card + 10px gap
+    const cardWidth = 184, gap = 10;
     let slotX = 0;
     for (const list of groups.values()) {
+      list.sort(byPriority);
       const fi = focus ? list.findIndex((t) => t.id === focus.id) : -1;
       if (fi > 0) list.unshift(list.splice(fi, 1)[0]);
       list.forEach((t, k) => layout.set(t.id, { slotX, layer: k, size: list.length }));
-      slotX += step + Math.min(list.length - 1, 3) * 10;
+      slotX += cardWidth + gap + Math.min(list.length - 1, 3) * 10;
     }
-    ordered.forEach((t, i) => {
-      let c = this.tickets.get(t.id);
-      if (!c) { c = this.makeTicket(t); this.tickets.set(t.id, c); }
-      c.alpha = Math.min(1, c.alpha + dt * 5);
+    const rowWidth = slotX - gap;
+    const rowLeft = Math.max(0, (this.ticketsEl.clientWidth - rowWidth) / 2);
+    g.tasks.forEach((t) => {
       const L = layout.get(t.id);
       const lay = Math.min(L.layer, 3);
-      const tx = L.slotX + lay * 10, ty = lay * 8;
+      const tx = rowLeft + L.slotX + lay * 10, ty = lay * 8;
+      let c = this.tickets.get(t.id);
+      if (!c) {
+        c = this.makeTicket(t);
+        c.x = tx + (L.slotX > 0 ? cardWidth / 2 : 0);
+        c.y = ty;
+        this.tickets.set(t.id, c);
+      }
+      c.alpha = Math.min(1, c.alpha + dt * 5);
       c.e.style.zIndex = 100 - L.layer;
       // 最上面那張才顯示：疊了幾份、這份完成後連擊會不會增加
       const top = L.layer === 0;
@@ -2230,10 +2294,9 @@ export class View3D {
 
   drawHudMeter(el, value, opts = {}) {
     const fill = el.querySelector('.fill');
-    const blink = opts.danger && Math.floor(performance.now() / 160) % 2;
+    el.classList.toggle('meter-danger', !!opts.danger);
     fill.style.width = `calc(${value}% - ${value / 100 * 4}px)`;
-    fill.style.background = blink ? '#fff' : hex(opts.color);
-    el.style.borderColor = blink ? '#ff5252' : '#3a3e52';
+    fill.style.background = hex(opts.color);
   }
 
   // ---------- 表情 ----------
@@ -2264,13 +2327,18 @@ export class View3D {
   }
 
   // ---------- 角色動作 ----------
-  animChar(c, x, y, dt, { moving, running, working, face, down, heavy, pose }) {
+  animChar(c, x, y, dt, { moving, running, working, face, down, heavy, pose, poseProgress }) {
     // 有 .glb 模型且帶動畫：播模型自己的動畫（下面的方塊四肢擺動照算，但方塊已隱藏）
     const pos = new THREE.Vector3(wx(x), 0, wz(y));
     const d = pos.clone().sub(c.root.position);
     if (c.mixer) {
       setCharAnim(c, pose ?? (down ? 'down' : moving ? (running ? 'run' : 'walk')
         : working === 'drink' ? 'drink' : working === 'phone' ? 'phone' : working === 'typing' ? 'work' : 'idle'));
+      if (poseProgress != null && c.animState === pose) {
+        const action = c.actions[pose];
+        action.paused = true;
+        action.time = action.getClip().duration * poseProgress;
+      }
       // 走路 / 跑步動畫速度跟著實際移速（累了變慢、加速升級變快），腳才不會在地上滑
       const act = moving && c.actions[c.animState];
       if (act && dt > 0 && (c.animState === 'walk' || c.animState === 'run')) {
@@ -2394,17 +2462,17 @@ export class View3D {
     this.bossPointT = Math.max(0, (this.bossPointT ?? 0) - dt);
     this.bossAngryT = Math.max(0, (this.bossAngryT ?? 0) - dt);
     const bossMoving = (b.state === 'out' || b.state === 'back' || !!b.moving) && !(b.react > 0);
-    const nearBossDoor = Math.abs(b.x - BOSS_DOOR.x) < 20 && b.y <= BOSS_DOOR.y + 4;
-    const openingDoor = nearBossDoor && (b.state === 'inside' && b.warned || b.state === 'out');
-    const bossPose = this.bossPointT > 0 ? 'point'
+    const openingDoor = b.state === 'inside' && b.doorProgress > 0;
+    const bossPose = openingDoor ? 'door'
+      : this.bossPointT > 0 ? 'point'
       : b.state === 'drop' ? 'throw'
-      : openingDoor ? 'door'
       : !bossMoving && (this.bossAngryT > 0 || g.tooMuch) ? 'angry'
       : !bossMoving && b.state === 'inside' ? 'look' : null;
     if (B.actions?.throw) B.actions.throw.timeScale = B.actions.throw.getClip().duration / 1.35;
-    if (B.actions?.door) B.actions.door.timeScale = B.actions.door.getClip().duration / 2.2;
     if (B.actions?.point) B.actions.point.timeScale = B.actions.point.getClip().duration / 1.1;
-    this.animChar(B, b.x, b.y, dt, { moving: bossMoving, face: b.state === 'drop' ? 0 : null, heavy: true, pose: bossPose });
+    const bossFace = openingDoor ? 0 : b.state === 'drop' ? Math.atan2(p.x - b.x, p.y - b.y) : null;
+    this.animChar(B, b.x, b.y, dt, { moving: bossMoving, face: bossFace, heavy: true, pose: bossPose,
+      poseProgress: openingDoor ? b.doorProgress : null });
     updateBossPose(B, b, p, dt);
     // 你手上工作爆量、或任務清空要加碼時：臉紅、頭頂冒蒸氣
     this.faceFor(B, dt, g.tooMuch || g.refillPending ? 'angry' : 'stern');
@@ -2427,22 +2495,27 @@ export class View3D {
       const pile = c.pile ?? [];
       // 坐在這個位子的玩家：桌上工作堆、表情跟著他手上的份數
       const rst = c.remote && !c.remote.out ? this.net?.status[c.remote.id] : null;
-      const load = rst ? rst.tasks ?? 0 : pile.length;
+      const load = rst ? rst.tasks ?? 0 : pile.length + (c.bossJobs ?? 0);
       const face = isNear && !out ? Math.atan2(wx(p.x) - wx(c.x), wz(p.y) - wz(c.y)) : (c.restHeading ?? Math.PI);
       const hosp = !!c.remote?.hosp && !c.remote.out; // 這位玩家住院中：在座位上躺平、不收甩鍋
       const down = out || hosp;
       const live = this.remoteLive(c, dt);
+      const seated = !!c.seat && !c.remote && !c.trip && !down;
       if (live) {
         // 其他玩家上班中：角色跟著他真正的位置走、在工作站做事
         this.animChar(v, live.x, live.y, dt, { moving: live.m > 0, running: live.m === 2, working: this.workAnim(live.w), face: live.w ? FACE[live.w] : null });
       } else {
-        // c.moving / c.working：有人在外面驅動同事（目前是 ?preview=crew 的巡走）時才會有
+        if (seated && v.actions?.work) v.actions.work.timeScale = load ? 1 : 0.18;
         this.animChar(v, c.x, c.y, dt, {
           moving: !!c.moving && !down,
           running: !!c.running && !down,
-          working: c.working !== undefined ? c.working : isNear || down || !load ? null : 'typing',
-          face: c.moving ? null : c.trip ? (c.trip.phase === 'use' ? FACE[c.trip.station] ?? null : null) : face, down,
+          working: seated ? 'typing' : c.working ?? (c.remote && !isNear && !down && load ? 'typing' : null),
+          face: seated ? FACE.pc : c.moving ? null : c.trip ? (c.trip.phase === 'use' ? FACE[c.trip.station] ?? null : null) : face, down,
         });
+        if (seated && !v.model) {
+          v.legL.rotation.x = v.legR.rotation.x = -1.25;
+          v.head.rotation.x = load ? 0.28 : 0.1;
+        }
       }
       // 頭上的小圖示
       const mood = this.cwMoods[c.id];
@@ -2472,7 +2545,8 @@ export class View3D {
         : c.grudge >= (c.grudgeMax ?? TUNE.grudgeMax) - 1 || (c.tr?.breakAt && pile.length >= c.tr.breakAt - 1));
       v.body.position.x = full || out ? (Math.random() - 0.5) * (out ? 0.1 : 0.06) : 0;
       // 崩潰中 / 住院中：整個人垮掉、低頭
-      v.body.rotation.x += ((down ? 0.35 : 0) - v.body.rotation.x) * Math.min(1, dt * 6);
+      const lean = down ? 0.35 : seated && load ? 0.12 : 0;
+      v.body.rotation.x += (lean - v.body.rotation.x) * Math.min(1, dt * 6);
       if (down) v.head.rotation.x = 0.5;
       v.mats.forEach((m) => m.emissive.setHex(down ? 0x202040 : 0x000000));
       this.faceFor(v, dt, down ? 'dizzy' : full ? 'angry' : load >= (rst ? 3 : 2) ? 'sweat' : 'normal');
@@ -2496,9 +2570,10 @@ export class View3D {
       this.place(lab, this.gp(c.x, c.y + 18), -50, 0);
     }
 
-    // 門：預告時開一條縫，老闆出來時大開
-    const doorTarget = b.state !== 'inside' ? -1.5 : b.warned ? -0.45 + Math.sin(now * 20) * 0.05 : 0;
-    this.doorAngle += (doorTarget - this.doorAngle) * Math.min(1, dt * 8);
+    // 推門手勢和門板跟著同一個進度；回到辦公室才關門。
+    const open = b.state === 'inside' ? b.doorProgress : 1;
+    const doorTarget = -1.5 * open * open * (3 - 2 * open);
+    this.doorAngle = Math.min(doorTarget, this.doorAngle + dt * 5);
     this.door.rotation.y = this.doorAngle;
 
     // 桌上的工作堆
@@ -2529,7 +2604,6 @@ export class View3D {
     const calls = g.pendingAt('phone');
     this.phone.rotation.z = calls > 0 ? Math.sin(now * 50) * 0.08 * (Math.floor(now * 2) % 2) : 0;
     this.printerLight.material.color.setHex(working === 'printer' && Math.floor(now * 10) % 2 ? 0xffee58 : 0x66bb6a);
-    this.coffeeLight.material.color.setHex(g.coffeeCd > 0 ? 0x555555 : 0x66bb6a);
 
     // 工作站
     const here = g.here();
@@ -2603,6 +2677,14 @@ export class View3D {
 
     // ----- 投影到 3D 的 DOM -----
     const head = this.pHead(P, 0.25);
+    this.pocketProp.hidden = !g.pocketActive;
+    if (g.pocketActive) {
+      const propIcon = this.pocketProp.firstElementChild;
+      const src = `assets/ui/shop/${g.pocket}.svg`;
+      if (propIcon.getAttribute('src') !== src) propIcon.setAttribute('src', src);
+      this.place(this.pocketProp, this.pHead(P, -0.55), 0, -50);
+    }
+    this.drawStatChanges(dt, head);
     this.workGames.drawWorkGame(dt, head);
     const m = g.meter;
     this.meterEl.style.display = m ? 'block' : 'none';
@@ -2619,13 +2701,15 @@ export class View3D {
       [...mp.pips.children].forEach((sp, i) => sp.classList.toggle('on', t && i < t.progress));
       this.place(this.meterEl, head);
     }
-    const hold = working === 'coffee' || working === 'cooler';
-    this.holdEl.style.display = hold ? 'block' : 'none';
-    if (hold) {
-      const prog = working === 'coffee' ? g.coffeeProgress / TUNE.coffeeHold : 1;
+    const atCoffee = here === 'coffee' && g.mode === 'play' && g.started && !g.hogAt(here);
+    const showRecoveryBar = atCoffee || working === 'cooler';
+    this.holdEl.style.display = showRecoveryBar ? 'block' : 'none';
+    if (showRecoveryBar) {
+      const elapsed = now - (this.coffeeServedAt ?? -Infinity);
+      const fill = atCoffee && elapsed < 0.5 ? Math.min(1, elapsed / 0.08) : 0;
       const bar = this.holdEl.firstElementChild;
-      bar.style.width = `${Math.min(1, prog) * 100}%`;
-      bar.style.background = working === 'coffee' ? '#ffcc80' : '#90caf9';
+      bar.style.width = atCoffee ? `${fill * 100}%` : '100%';
+      bar.style.background = atCoffee ? '#ffcc80' : '#90caf9';
       this.place(this.holdEl, head);
     }
     const showQ = !!here && !g.minigame && g.candidatesAt(here).length > 1;
@@ -2643,7 +2727,7 @@ export class View3D {
 
     // 同事占著你站的工作站：提示推開他
     const hog = here && !g.minigame && g.started && !g.over ? g.hogAt(here) : null;
-    const showPass = (!!near || !!hog) && g.started && !g.over;
+    const showPass = (here === 'coworker' || !!hog) && !g.minigame && g.started && !g.over;
     this.passHint.style.display = showPass ? 'block' : 'none';
     if (hog) {
       const key = matchMedia('(pointer: coarse)').matches ? '按「工作」' : '空白鍵';
@@ -2654,14 +2738,18 @@ export class View3D {
       const ft = g.focusTask();
       const key = matchMedia('(pointer: coarse)').matches ? '按「甩鍋」' : '空白鍵';
       const r = near.remote;
-      const who = r ? ` 給 ${r.bot ? '🤖' : '🎮'}${r.name}` : '';
+      const who = r ? `${r.bot ? '🤖' : '🎮'}${r.name}` : near.name;
       this.passHint.classList.toggle('remote', !!r);
-      this.passHint.textContent = near.out > 0 ? `💥 ${near.name}崩潰中，不收` : r?.out ? `💀 ${r.name} 已經出局了` : r?.hosp ? `🏥 ${r.name} 住院中，今天不收`
+      const blocked = near.out > 0 ? `💥 ${near.name}崩潰中，不收` : r?.out ? `💀 ${r.name} 已經出局了` : r?.hosp ? `🏥 ${r.name} 住院中，今天不收`
         : near.trip ? `🚶 ${near.name}${g.tripText(near)}，等他回座位`
-        : !ft ? '手上沒工作可以甩' : g.boss.state !== 'inside' ? '⚠ 老闆在看！現在甩會被抓'
-        : r && g.passCool > 0 ? `⏳ ${Math.ceil(g.passCool)} 秒後才能再甩${who}`
-        : ft.locked ? '🔒 這份是甩鍋券丟來的，甩不掉'
-        : ft.mess ? `${key} 甩爛攤子${who} 🔥${TASK_TYPES[ft.type].name}${r ? '' : `（怨氣 +${TUNE.messGrudge}）`}` : `${key} 甩鍋${who} ${URGENCY[ft.urgency].icon}${TASK_TYPES[ft.type].name}`;
+        : g.passBlockReason(ft, !!r);
+      if (blocked) this.passHint.textContent = blocked;
+      else {
+        const job = `${ft.mess ? '🔥爛攤子・' : URGENCY[ft.urgency].icon}${TASK_TYPES[ft.type].name}`;
+        const grudge = ft.mess && !r && !g.buff.pass && near.grudgeMax !== Infinity ? `（怨氣 +${TUNE.messGrudge}）` : '';
+        const notice = g.passWarning || (g.buff.pass > 0 ? '🎫 自動用券' : grudge);
+        this.passHint.textContent = `${key} 把${job}甩給${who}${notice ? `　${notice}` : ''}`;
+      }
       this.place(this.passHint, head, -50, -100, showQ ? -46 : -6);
     }
 
@@ -2669,7 +2757,7 @@ export class View3D {
       if (!c.bubble) continue;
       c.bubbleLife -= dt;
       if (c.bubbleLife <= 0 || !c.root.visible) { c.bubble.remove(); c.bubble = null; continue; }
-      this.place(c.bubble, this.pHead(c, 0.3), -50, -100, c === P && (m || hold) ? -60 : -10);
+      this.place(c.bubble, this.pHead(c, 0.3), -50, -100, c === P && (m || showRecoveryBar) ? -60 : -10);
     }
 
     for (const f of [...this.floats]) {
@@ -2717,14 +2805,14 @@ export class View3D {
     this.drawHudMeter(this.hud.stamina, g.staminaRatio * 100, { danger: low || this.drainFlash > 0, color: low ? 0xef5350 : 0x4fc3f7 });
     this.hud.staminaNum.textContent = `${Math.ceil(g.stamina)}/${g.staminaMax}`;
     this.drawHudMeter(this.hud.stress, g.stress / g.stressMax * 100, { danger: g.stress >= g.stressMax * 0.75, color: 0xef5350 });
-    this.hud.stressNum.textContent = g.stressMax > 100 ? `${Math.round(g.stress)}/${g.stressMax}` : Math.round(g.stress);
+    this.hud.stressNum.textContent = `${Math.round(g.stress)}/${g.stressMax}`;
     this.hud.buff.textContent = this.slotSummary();
     this.hud.drain.textContent = g.mode === 'hospital' ? '🏥 住院休養中，明天回來上班'
       : low ? '🚑 體力快沒了！去茶水間'
       : g.player.running ? `🏃 跑步中 體力 -${TUNE.runStamina}/秒`
       : g.player.winded ? '😮‍💨 喘不過氣，跑不動'
       : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}　Shift 跑步`;
-    this.hud.drain.style.color = g.drainPerTick >= TUNE.stressDrainMax * 0.6 || low ? '#ff8a80' : '#c9cbd6';
+    this.hud.drain.style.color = g.drainPerTick - TUNE.baseDrain >= TUNE.stressDrainMax * 0.6 || low ? '#ff8a80' : '#c9cbd6';
     const next = g.nextRank, cur = RANKS[g.rank];
     this.hud.rank.textContent = g.rankName;
     this.hud.kpiNum.textContent = next ? `${g.kpi}/${next.kpi}` : String(g.kpi);
