@@ -294,6 +294,38 @@
     .ticket .t-mess { position: absolute; left: 8px; top: 31px; font-size: 15px; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 4px #b71c1c; display: none; }
     .ticket.mess { background: #bcaaa4; border-color: #b71c1c !important; }
     .ticket.mess.blink { background: #ff8a80; }
+    .lead-panel { padding: 6px 10px; color: #fff4d5; background: #202432; border: 1px solid #a99adf; border-radius: 6px; text-align: center; font-size: 15px; white-space: nowrap; }
+    .lead-panel progress { display: block; width: 100%; height: 8px; margin-top: 4px; accent-color: #a9ecd6; }
+    .lead-ticket-status { position: absolute; left: 62px; bottom: 20px; font-size: 13px; color: #fff4d5; white-space: nowrap; }
+    #tickets .management-timed-card .lead-ticket-status { right: 60px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+    html.tutor-active #touch.playing .zone { pointer-events: none; }
+    .management-npc { font-size: 13px; pointer-events: none; }
+    .management-npc small { display: block; margin-top: 4px; color: #fff; }
+    .management-npc small[hidden], .lead-panel progress[hidden] { display: none; }
+    .conference-panel { z-index: 3; min-width: 155px; pointer-events: none; }
+    .conference-speech { max-width: 230px; white-space: normal; }
+    .conference-speech b:not([hidden]) { display: inline-block; margin: 3px 0 0 4px; color: #ffe18e; font-size: 21px; }
+    .conference-duel { position: absolute; z-index: 18; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: max-content; min-width: 380px; max-width: calc(100% - 48px); padding: 20px 26px;
+      color: #fff4d5; background: #202432; border: 2px solid #ffe098; border-radius: 10px;
+      box-shadow: 0 8px 24px #0008; text-align: center; pointer-events: none; font-size: 28px; }
+    .conference-duel > strong { display: block; padding-bottom: 12px; border-bottom: 1px solid #ffe09855; }
+    .conference-duel-scores { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 16px; }
+    .conference-duel-scores > div { display: grid; min-width: 0; justify-items: center; align-content: start; gap: 5px; }
+    .conference-duel-scores > div:first-child { border-right: 1px solid #ffe09855; }
+    .conference-duel-scores span { font-size: 24px; }
+    .conference-duel-scores b { color: #ffe098; font-size: 38px; font-variant-numeric: tabular-nums; }
+    .conference-boss-quote { position: relative; margin: 5px 8px 0; padding: 5px 10px; border-radius: 8px;
+      background: #fff1ce; color: #36262b; font-size: 22px; line-height: 1.25; }
+    .conference-boss-quote::before { content: ''; position: absolute; bottom: 100%; left: 50%; margin-left: -6px;
+      border: 6px solid transparent; border-top: 0; border-bottom-color: #fff1ce; }
+    .conference-die { --die-size: 64px; --die-half: 32px; width: var(--die-size); height: var(--die-size); perspective: 260px; }
+    .conference-die > div { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transform: rotateX(var(--die-x, 0deg)) rotateY(var(--die-y, 0deg)); }
+    .conference-die .die-face { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center; padding: 5px; box-sizing: border-box; background: #fff1ce; border: 2px solid #dcb675; border-radius: 6px; backface-visibility: hidden; }
+    .conference-die .pip { width: 7px; height: 7px; border-radius: 50%; background: #452928; }
+    .ticket.management-pickable { cursor: pointer; }
+    #tickets .ticket.management-selected { border-color: #ffe098 !important; box-shadow: inset 0 0 0 2px #ffe098; }
+    #queueHeading.management-guide { color: #ffe098; font-size: 15px; font-weight: 750; }
     #rankControls {
       position: fixed; z-index: 55; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%);
       display: flex; gap: 4px; padding: 4px; border: 2px solid #d5b68b; border-radius: 10px; background: #271d24;

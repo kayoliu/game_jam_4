@@ -11,6 +11,8 @@ import { preloadUpgradeIcons, upgradeIconHtml } from './upgrade-icons.js';
 import { renderDailyRewards, updateDailyAction, setDailyReel } from './slot-ui.js';
 import { sfx } from './sfx.js';
 import { WorkGameView } from './work-game-view.js';
+import { isLeadWork, leadWorkStatus } from './lead-work.js';
+import { isManagementCard, MANAGEMENT } from './management-practice.js';
 import { isWorkDelivery } from './work-minigames.js';
 import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance, preloadAnims, limitFurnitureShadows } from './models.js';
 import { quality } from './quality.js';
@@ -27,15 +29,23 @@ const PROMOTION_ART = {
   '正職員工': 'staff-green',
   '資深專員': 'senior',
   '組長': 'lead-purple',
-  '資深主管': 'director-orange',
   '經理': 'manager-gold',
 };
 // 升職橫幅：用縮過的 900px 版（原檔 1774px、每張 1.1–1.5MB，橫幅只顯示 2.8 秒，手機上來不及載）
 const promotionSrc = (art) => 'assets/ui/comic/promotion-title-' + art + '-v1-900.png';
 const lerp = (a, b, t) => a + (b - a) * t;
 const WORK_ICON = {
-  pc: 'computer', cabinet: 'cabinet', printer: 'printer', phone: 'phone', boss: 'boss-desk',
+  pc: 'computer', cabinet: 'cabinet', printer: 'printer', phone: 'phone', boss: 'boss-desk', meeting: 'target', coworker: 'target',
 };
+const DIE_FACES = [
+  { turn: [0, 0], dots: [4] }, { turn: [0, 90], dots: [0, 8] },
+  { turn: [90, 0], dots: [0, 4, 8] }, { turn: [-90, 0], dots: [0, 2, 6, 8] },
+  { turn: [0, -90], dots: [0, 2, 4, 6, 8] }, { turn: [0, 180], dots: [0, 2, 3, 5, 6, 8] },
+];
+const playerDieHtml = DIE_FACES.map(({ turn: [x, y], dots }) =>
+  `<span class="die-face" style="transform:rotateX(${x}deg) rotateY(${y}deg) translateZ(var(--die-half))">` +
+    Array.from({ length: 9 }, (_, i) => `<i${dots.includes(i) ? ' class="pip"' : ''}></i>`).join('') +
+  '</span>').join('');
 const workIcon = (station) => `assets/ui/lowpoly/icon-${WORK_ICON[station]}.svg`;
 const ROOM = { x0: 62, x1: 1313, y0: 90, y1: 722 };
 const WALL_H = 3.2;
@@ -950,6 +960,22 @@ export class View3D {
     };
     this.holdEl = el('', '<div></div>');
     this.holdEl.id = 'hold';
+    this.meetingPanel = el('lead-panel', '<strong></strong><progress max="1"></progress>');
+    this.conferencePanel = el('lead-panel conference-panel', '<strong></strong><progress max="1"></progress>');
+    this.conferenceSpeech = el('lead-panel conference-speech', '<span></span><b></b>');
+    this.conferenceDuel = document.createElement('div');
+    this.conferenceDuel.className = 'conference-duel';
+    this.conferenceDuel.hidden = true;
+    this.conferenceDuel.innerHTML = `<strong></strong><div class="conference-duel-scores">
+      <div><span>老闆</span><b class="conference-boss-score"></b><div class="conference-boss-quote" hidden></div></div>
+      <div><span>你</span><div class="conference-die"><div>${playerDieHtml}</div></div>
+      <b class="conference-player-score"></b></div>
+      </div>`;
+    this.conferenceDie = this.conferenceDuel.querySelector('.conference-die');
+    this.conferenceBossQuote = this.conferenceDuel.querySelector('.conference-boss-quote');
+    this.stage.append(this.conferenceDuel);
+    this.managementLabels = Object.fromEntries(this.game.coworkers.map(c => [c.id,
+      el('lead-panel management-npc', '<strong></strong><progress max="100"></progress><small></small>')]));
     this.pocketProp = el('pocket-prop', '<img width="28" height="28" alt="">');
     this.statPops = el('stat-pops');
     this.statChips = new Map();
@@ -1081,6 +1107,12 @@ export class View3D {
       move: touch ? '🕹️ 左半邊拖曳移動，走到頭上有工作單的工作站' : '🕹️ 方向鍵 / WASD 移動，走到頭上有工作單的工作站',
       meter: `⏱ 指針進到綠區按 ${key}，金色 PERFECT 一次算兩下`,
       workGame: `🎯 到對應工作站按 ${key} 開始，再跟著頭頂提示操作`,
+      workStandup: `💬 走到站立會議區按 ${key} 召集同事。等大家站好，會議開 5 秒就會自動結算。`,
+      workAssign: `📋 看同事頭上的忙碌度。有空的同事做得快。走到選好的同事身邊按 ${key} 指派，等他完成後再回來領取。`,
+      workPickup: `✅ ${name} 做完了！到他身邊按 ${key} 領取成果，再到老闆辦公室門口按一下回報。`,
+      workDelegate: `🙌 先點選一張尚未開始的普通工作卡，再到同事身邊按 ${key} 委派。同事做完會自動結算 70% 的 KPI，連擊維持原值。`,
+      workConference: `🚪 走到老闆辦公室門口按 ${key}，角色會進去開會。老闆提新想法時，就用骰子決定能不能散會。`,
+      workDice: `🎲 先看老闆頭上的點數，再按 ${key} 擲骰。點數比老闆大就散會，比他小就延長，平手可以再擲。`,
       done: '✅ 完成！KPI ↑、壓力 ↓　KPI 是錢，下班可以在商店買能力',
       filing: '📁 整理資料要去檔案櫃，等移動的文件對齊虛線再按',
       many: `📚 手上越多份，壓力漲越快；壓力高會一直扣體力　${touch ? '' : 'Q 切換要做的'}`,
@@ -1126,15 +1158,19 @@ export class View3D {
     this.tutorEl.style.opacity = open ? Math.min(1, this.tutorT * 6) : 0;
     this.tutorEl.classList.toggle('open', open);
     this.tutorDim.style.display = open ? 'block' : 'none';
+    document.documentElement.classList.toggle('tutor-active', open);
     if (open) this.drawSpotlight(this.tutorTargets(this.tutorOpen));
   }
 
   // 跳過教學：關掉目前提示、清掉排隊中的、之後都不再出現（記在 localStorage）
   skipTutorial() {
-    this.game.noTips = true;
+    if (this.game.practiceRank !== null) this.game.skipPracticeTips = true;
+    else {
+      this.game.noTips = true;
+      try { localStorage.setItem('office.skipTips', '1'); } catch {}
+    }
     this.tutorQueue.length = 0;
     this.tutorOpen = null;
-    try { localStorage.setItem('office.skipTips', '1'); } catch {}
   }
 
   // 關掉目前的提示（剛跳出來的 0.35 秒內不收，免得正在按工作鍵就直接被跳過）
@@ -1199,6 +1235,8 @@ export class View3D {
     const meterHud = (id) => this.domBox(byId(id)?.closest('.hm') ?? byId(id));
     const busy = () => Object.keys(STATIONS).filter((id) => g.pendingAt(id) > 0).map((id) => this.station(id));
     const cwByName = () => g.coworkers.filter((c) => c.name === t.name).map((c) => this.coworkerBox(c));
+    const workCard = type => this.domBox(this.tickets.get(g.tasks.find(task => !task.mess && task.type === type)?.id)?.e);
+    const coworkerPrompts = () => g.coworkers.flatMap(c => [this.coworkerBox(c), this.domBox(this.managementLabels[c.id])]);
     if (t.id.startsWith('cw_')) return g.coworkers.filter((c) => `cw_${c.trait}` === t.id && (!t.name || c.name === t.name)).map((c) => this.coworkerBox(c));
     if (t.id.startsWith('ev_')) return cwByName();
     if (t.id.startsWith('mg_')) return [this.domBox(this.workGames.workGame), this.charBox(this.player)];
@@ -1206,6 +1244,12 @@ export class View3D {
       case 'move': return [this.charBox(this.player), ...busy(), tickets()];
       case 'meter': return [this.domBox(this.meterEl), this.charBox(this.player)];
       case 'workGame': return [this.domBox(this.workGames.workGame), this.charBox(this.player)];
+      case 'workStandup': return [workCard('standup'), this.station('meeting')];
+      case 'workAssign': return [workCard('assignWork'), ...coworkerPrompts()];
+      case 'workPickup': return [workCard('assignWork'), ...cwByName(), this.station('boss')];
+      case 'workDelegate': return [tickets(), ...coworkerPrompts()];
+      case 'workConference': return [workCard('bossConference'), this.station('boss')];
+      case 'workDice': return [this.domBox(this.conferenceSpeech), this.domBox(this.conferenceDuel)];
       case 'done': return [this.domBox(byId('kpiBox')), meterHud('m-stress')];
       case 'filing': return [this.station('cabinet'), tickets()];
       case 'many': return [tickets(), meterHud('m-stress'), meterHud('m-stamina')];
@@ -2043,16 +2087,22 @@ export class View3D {
           break;
         }
         case 'taskDone':
-          P.jumpT = JUMP_T;
-          this.setExpr(P, 'happy', 1.0);
+          if (isLeadWork(e.task) || isManagementCard(e.task) || e.delegated) {
+            const ticket = this.tickets.get(e.task.id);
+            if (ticket?.delivery) ticket.delivery.textContent = '已完成';
+          }
+          if (!e.delegated) {
+            P.jumpT = JUMP_T;
+            this.setExpr(P, 'happy', 1.0);
+          }
           sfx.done(e.mult);
           if (Math.random() < 0.35) sfx.voice('player', 'done', 0.15); // 每次都喊太吵
           this.burst(this.pHead(P, -1), 0xffffff, 16, 7);
           this.hitstop = 0.08;
           this.floatAt(this.pHead(P, 1.4), `+${e.kpi} KPI${e.mult > 1 ? ` (×${e.mult})` : ''}`, 0x9ccc65);
           if (e.combo >= 2) this.comboPop = 0.25;
-          if (e.same) this.floatAt(this.pHead(P, 2.0), '同類 連擊沒增加，換一種！', 0xb0bec5);
-          else if (e.combo >= 2) this.floatAt(this.pHead(P, 2.0), `換種類 COMBO ${e.combo}`, 0xffee58);
+          if (!e.delegated && e.same) this.floatAt(this.pHead(P, 2.0), '同類 連擊沒增加，換一種！', 0xb0bec5);
+          else if (!e.delegated && e.combo >= 2) this.floatAt(this.pHead(P, 2.0), `換種類 COMBO ${e.combo}`, 0xffee58);
           break;
         case 'stressHigh':
           sfx.warn();
@@ -2335,14 +2385,115 @@ export class View3D {
     }
   }
 
+  drawMeeting(head) {
+    const { leadWork: { meeting }, stage, over } = this.game;
+    const panel = this.meetingPanel;
+    panel.hidden = !meeting || stage !== 'play' || !!over;
+    if (panel.hidden) return;
+    const { text, progress } = leadWorkStatus(meeting.task, meeting);
+    panel.firstElementChild.textContent = text;
+    panel.lastElementChild.value = progress;
+    this.placeWorkPanel(panel, head);
+  }
+
+  placeWorkPanel(panel, head) {
+    const [x, y] = this.project(head);
+    const margin = panel.offsetWidth / 2 + 12;
+    const safeX = Math.max(margin, Math.min(this.SW - margin, x));
+    const safeY = Math.max(panel.offsetHeight + 12, Math.min(H - 14, y - 12));
+    const transform = `translate(${safeX}px, ${safeY}px) translate(-50%, -100%)`;
+    if (panel.style.transform !== transform) panel.style.transform = transform;
+  }
+
+  drawManagementPractice(head) {
+    const g = this.game;
+    const management = g.management;
+    const playing = management.enabled && g.stage === 'play' && !g.over;
+    const data = playing ? management.presentation : null;
+    const panel = this.conferencePanel;
+    const dice = data?.dice;
+    const bossWon = dice?.[1] != null && !data.rollId && dice[0] > dice[1];
+    const quote = bossWon ? data.line : '';
+    this.conferenceBossQuote.hidden = !quote;
+    if (quote && this.conferenceBossQuote.textContent !== quote) this.conferenceBossQuote.textContent = quote;
+    panel.hidden = !data || !!dice;
+    this.conferenceDuel.hidden = !dice;
+    this.conferenceSpeech.hidden = !data?.line && !dice?.[0];
+    const playerDie = dice?.[1];
+    this.conferenceDie.hidden = !playerDie;
+    if (data) {
+      if (dice) {
+        this.conferenceDuel.firstElementChild.textContent = data.title;
+        this.conferenceDuel.querySelector('.conference-boss-score').textContent = dice[0] + ' 點';
+        const score = this.conferenceDuel.querySelector('.conference-player-score');
+        score.textContent = data.rollId ? '擲骰中' : playerDie ? playerDie + ' 點' : '待擲';
+      } else {
+        const [title, progress] = panel.children;
+        title.textContent = data.title;
+        progress.hidden = data.progress == null;
+        progress.value = data.progress ?? 0;
+        this.placeWorkPanel(panel, head);
+      }
+      if (!this.conferenceSpeech.hidden) {
+        const [line, bossDie] = this.conferenceSpeech.children;
+        line.textContent = data.line && !quote ? `老闆：「${data.line}」` : '';
+        bossDie.hidden = !data.dice?.[0];
+        bossDie.textContent = data.dice?.[0] ? `🎲 ${data.dice[0]} 點` : '';
+        this.placeWorkPanel(this.conferenceSpeech, this.pHead(this.boss, 0.85));
+      }
+      if (playerDie) {
+        const cube = this.conferenceDie.firstElementChild;
+        const [x, y] = DIE_FACES[playerDie - 1].turn;
+        cube.style.setProperty('--die-x', `${-x}deg`);
+        cube.style.setProperty('--die-y', `${-y}deg`);
+        if (data.rollId && this.conferenceDie.rollId !== data.rollId) {
+          cube.getAnimations().forEach(animation => animation.cancel());
+          cube.animate([
+            { transform: 'translate(-54px, -48px) scale(.75) rotateX(0deg) rotateY(0deg)' },
+            { offset: .72, transform: `translate(6px, 7px) rotateX(${590 - x}deg) rotateY(${605 - y}deg)` },
+            { transform: `rotateX(${720 - x}deg) rotateY(${720 - y}deg)` },
+          ], { duration: MANAGEMENT.conference.rollSeconds * 1000, easing: 'cubic-bezier(.22,.65,.42,1)' });
+          this.conferenceDie.rollId = data.rollId;
+        } else if (!data.rollId) cube.getAnimations().forEach(animation => animation.cancel());
+      } else this.conferenceDie.rollId = null;
+    }
+    const showLoad = playing && !g.workLocked && !g.minigame &&
+      g.tasks.some(task => !task.mess && (task.type === 'assignWork' && !task.step || task.background || management.canSelect(task)));
+    const near = showLoad ? management.coworkerAtPlayer() : null;
+    for (const coworker of g.coworkers) {
+      const label = this.managementLabels[coworker.id];
+      label.hidden = !showLoad || !!coworker.remote || coworker.out > 0;
+      if (label.hidden) continue;
+      const [title, progress, detail] = label.children;
+      const busy = management.busy(coworker);
+      const job = management.jobFor(coworker);
+      title.textContent = `${coworker.name}・${busy.text} ${busy.value}%`;
+      progress.value = busy.value;
+      progress.style.accentColor = busy.color;
+      const atCoworker = near === coworker && g.here() === 'coworker';
+      if (job) {
+        detail.textContent = job.background.remaining <= 0 ? (atCoworker ? '按工作鍵領取成果' : '✓ 成果待領取') :
+          `執行中・${Math.ceil(job.background.remaining)}s`;
+      } else if (atCoworker) {
+        const task = g.focusTask();
+        detail.textContent = task?.type === 'assignWork' ? '按工作鍵指派給這位同事' :
+          task && g.focusId === task.id ? `按工作鍵委派「${TASK_TYPES[task.type].name}」` :
+          management.canDelegate ? '先點選工作卡，再按工作鍵委派' : '';
+      } else detail.textContent = '';
+      detail.hidden = !detail.textContent;
+      this.placeWorkPanel(label, this.pHead(this.coworkerViews[coworker.id], 0.14));
+    }
+  }
+
   // ---------- 工作單 ----------
   makeTicket(task) {
     const def = TASK_TYPES[task.type];
-    const practice = this.game.practiceRank !== null;
+    const g = this.game;
+    const practice = g.practiceRank !== null && !isLeadWork(task) && !isManagementCard(task);
     const e = document.createElement('div');
     e.className = `ticket u${task.urgency}`;
     const steps = def.steps.map((s, i) => {
-      return `<span class="st"><img alt="${STATIONS[s].name}" src="${workIcon(s)}"></span>${i < def.steps.length - 1 ? '<span class="ar">›</span>' : ''}`;
+      return `<span class="st"><img alt="${STATIONS[s]?.name ?? '同事'}" src="${workIcon(s)}"></span>${i < def.steps.length - 1 ? '<span class="ar">›</span>' : ''}`;
     }).join('');
     e.innerHTML = `<span class="t-main"><img src="${workIcon(def.steps[task.step])}" alt=""></span>`
       + `<div class="t-title">${def.name}</div><div class="t-place"></div>`
@@ -2351,11 +2502,16 @@ export class View3D {
       + `<div class="t-pause">⏸</div><div class="t-mess"></div><div class="t-prog"></div><div class="t-time"${practice ? ' hidden' : ''}><i></i></div>`
       + '<span class="t-stack"></span><span class="t-chip"></span>';
     let delivery;
-    if (task.type === 'reviseAgain') {
+    if (task.type === 'reviseAgain' || isLeadWork(task) || g.management.enabled) {
       delivery = document.createElement('small');
-      delivery.className = 'delivery-status';
-      e.querySelector('.t-steps').append(delivery);
+      const inCard = task.type !== 'reviseAgain';
+      delivery.className = inCard ? 'lead-ticket-status' : 'delivery-status';
+      if (inCard) e.append(delivery);
+      else e.querySelector('.t-steps').append(delivery);
     }
+    if (g.management.canDelegate) e.addEventListener('click', () => {
+      if (!g.workLocked && !g.minigame && g.management.canPick(task) && g.tasks.includes(task)) g.focusId = task.id;
+    });
     e.style.opacity = 0;
     this.ticketsEl.appendChild(e);
     return { e, delivery, stack: e.querySelector('.t-stack'), chip: e.querySelector('.t-chip'), x: 0, y: 0, alpha: 0, main: e.querySelector('.t-main img'), place: e.querySelector('.t-place'), steps: [...e.querySelectorAll('.st')], pause: e.querySelector('.t-pause'), mess: e.querySelector('.t-mess'), stepsEl: e.querySelector('.t-steps'), prog: e.querySelector('.t-prog'), time: e.querySelector('.t-time i') };
@@ -2429,24 +2585,36 @@ export class View3D {
       const def = TASK_TYPES[t.type];
       c.steps.forEach((st, k) => { st.className = 'st ' + (k < t.step ? 'done' : k === t.step ? 'cur' : 'next'); });
       const delivering = isWorkDelivery(t);
+      const status = leadWorkStatus(t, g.leadWork.meeting) ?? g.management.taskStatus(t);
+      const delegated = !!t.background && t.type !== 'assignWork';
+      c.e.classList.toggle('management-timed-card', isManagementCard(t) || delegated);
+      if (delegated) {
+        c.e.querySelector('.t-countdown').hidden = false;
+        c.time.parentElement.hidden = false;
+      }
       if (c.delivery) {
-        const text = delivering ? '等待交付' : '';
+        const text = status?.text ?? (delivering ? '等待交付' : '');
         if (c.delivery.textContent !== text) c.delivery.textContent = text;
+        const detail = status?.detail ?? text;
+        if (c.delivery.title !== detail) c.delivery.title = detail;
         c.steps[0].classList.toggle('delivery-done', delivering);
       }
       const ratio = Math.max(0, t.timeLeft / t.deadline);
       const station = def.steps[t.step];
-      const iconSrc = t.mess ? 'assets/ui/lowpoly/icon-mess.svg' : workIcon(station);
+      const iconSrc = t.mess ? 'assets/ui/lowpoly/icon-mess.svg' : workIcon(t.background ? 'coworker' : station);
       if (c.main.getAttribute('src') !== iconSrc) c.main.src = iconSrc;
-      c.place.textContent = t.mess ? '找同事甩鍋' : `去${STATIONS[station].name}`;
+      c.place.textContent = t.mess ? '找同事甩鍋' : (status?.text ?? `去${STATIONS[station]?.name ?? '同事身邊'}`);
       c.e.classList.toggle('urgent-shake', mostUrgent?.id === t.id);
       c.e.classList.toggle('urgent-fast', ratio < 0.25);
       (c.countdown ??= c.e.querySelector('.t-countdown')).textContent = `${Math.ceil(Math.max(0, t.mess ? t.messLeft : t.timeLeft))}s`;
       c.time.style.width = `${Math.min(1, ratio) * 100}%`;
       c.time.style.background = hex(ratio > 0.5 ? 0x66bb6a : ratio > 0.25 ? 0xffca28 : 0xef5350);
       const need = t.step < def.steps.length ? g.needHits(t) : 0;
-      c.prog.style.width = `${Math.min(1, delivering ? 1 : need ? t.progress / need : 0) * 100}%`;
-      const isFocus = focus && focus.id === t.id;
+      c.prog.style.width = `${Math.min(1, status?.progress ?? (delivering ? 1 : need ? t.progress / need : 0)) * 100}%`;
+      const selectedForCoworker = g.management.canPick(t) && g.focusId === t.id;
+      const isFocus = focus?.id === t.id || selectedForCoworker;
+      c.e.classList.toggle('management-selected', selectedForCoworker);
+      c.e.classList.toggle('management-pickable', !g.workLocked && g.management.canPick(t));
       c.e.classList.toggle('focus', !!isFocus);
       c.e.classList.toggle('blink', ratio < 0.25 && !!blink);
       c.pause.style.display = !isFocus && !t.mess && !delivering && (t.progress > 0 || t.step > 0) ? 'block' : 'none';
@@ -2621,13 +2789,14 @@ export class View3D {
     // 玩家
     const P = this.player;
     const working = p.working;
+    const conferencing = g.management.meeting && g.management.meeting.phase !== 'entering';
     const atKeyboard = this.creamDesk && working === 'pc' && P.actions?.work;
     this.animChar(P, atKeyboard ? 377 : p.x, atKeyboard ? 235 : p.y, dt, {
       moving: p.moving,
       running: p.running,
       // 電腦 = 坐下打字（彈鋼琴）；印表機、交給老闆 = 站著（模型版不坐，方塊版照樣擺手）
       working: this.workAnim(working),
-      face: working === 'pet' ? Math.atan2(cat.x - p.x, cat.y - p.y) : working ? FACE[working] : null,
+      face: conferencing ? Math.atan2(b.x - p.x, b.y - p.y) : working === 'pet' ? Math.atan2(cat.x - p.x, cat.y - p.y) : working ? FACE[working] : null,
     });
     P.root.visible = g.mode !== 'hospital'; // 多人住院中：人在醫院，辦公室裡看不到自己
     // 寫程式坐下（彈鋼琴動畫是坐姿）：椅子滑到身體下面，椅面壓低一點配合坐姿；離開就滑回去
@@ -2673,7 +2842,7 @@ export class View3D {
       : !bossMoving && b.state === 'inside' ? 'look' : null;
     if (B.actions?.throw) B.actions.throw.timeScale = B.actions.throw.getClip().duration / 1.35;
     if (B.actions?.point) B.actions.point.timeScale = B.actions.point.getClip().duration / 1.1;
-    const bossFace = openingDoor ? 0 : b.state === 'drop' ? Math.atan2(p.x - b.x, p.y - b.y) : null;
+    const bossFace = openingDoor ? 0 : conferencing || b.state === 'drop' ? Math.atan2(p.x - b.x, p.y - b.y) : null;
     this.animChar(B, b.x, b.y, dt, { moving: bossMoving, face: bossFace, heavy: true, pose: bossPose,
       poseProgress: openingDoor ? b.doorProgress : null });
     updateBossPose(B, b, p, dt);
@@ -2701,17 +2870,20 @@ export class View3D {
         continue;
       }
       this.cwLabels[c.id].style.display = '';
-      const isNear = near && near.id === c.id && !c.trip;
+      const meetingRoute = g.leadWork.walkers.get(c);
+      const isNear = near && near.id === c.id && !c.trip && !meetingRoute;
       const out = c.out > 0;
       const pile = c.pile ?? [];
       // 坐在這個位子的玩家：桌上工作堆、表情跟著他手上的份數
       const rst = c.remote && !c.remote.out ? this.net?.status[c.remote.id] : null;
       const load = rst ? rst.tasks ?? 0 : pile.length + (c.bossJobs ?? 0);
-      const face = isNear && !out ? Math.atan2(wx(p.x) - wx(c.x), wz(p.y) - wz(c.y)) : (c.restHeading ?? Math.PI);
+      const facesPlayer = !out && (isNear || (meetingRoute && !meetingRoute.returning));
+      const face = facesPlayer ? Math.atan2(wx(p.x) - wx(c.x), wz(p.y) - wz(c.y)) : (c.restHeading ?? Math.PI);
+      const errandFace = c.trip && !meetingRoute ? (c.trip.phase === 'use' ? FACE[c.trip.station] ?? null : null) : face;
       const hosp = !!c.remote?.hosp && !c.remote.out; // 這位玩家住院中：在座位上躺平、不收甩鍋
       const down = out || hosp;
       const live = this.remoteLive(c, dt);
-      const seated = !!c.seat && !c.remote && !c.trip && !down;
+      const seated = !!c.seat && !c.remote && !c.trip && !meetingRoute && !down;
       if (live) {
         // 其他玩家上班中：角色跟著他真正的位置走、在工作站做事
         this.animChar(v, live.x, live.y, dt, { moving: live.m > 0, running: live.m === 2, working: this.workAnim(live.w), face: live.w === 'pet' ? Math.atan2(cat.x - live.x, cat.y - live.y) : FACE[live.w] });
@@ -2721,7 +2893,7 @@ export class View3D {
           moving: !!c.moving && !down,
           running: !!c.running && !down,
           working: seated ? 'typing' : c.working ?? (c.remote && !isNear && !down && load ? 'typing' : null),
-          face: c.working === 'pet' ? Math.atan2(cat.x - c.x, cat.y - c.y) : seated ? FACE.pc : c.moving ? null : c.trip ? (c.trip.phase === 'use' ? FACE[c.trip.station] ?? null : null) : face, down,
+          face: c.working === 'pet' ? Math.atan2(cat.x - c.x, cat.y - c.y) : seated ? FACE.pc : c.moving ? null : errandFace, down,
         });
         if (seated && !v.model) {
           v.legL.rotation.x = v.legR.rotation.x = -1.25;
@@ -2782,7 +2954,7 @@ export class View3D {
     }
 
     // 推門手勢和門板跟著同一個進度；回到辦公室才關門。
-    const open = b.state === 'inside' ? b.doorProgress : 1;
+    const open = g.management.officeOccupied ? 1 : b.state === 'inside' ? b.doorProgress : 1;
     const doorTarget = -1.5 * open * open * (3 - 2 * open);
     this.doorAngle = Math.min(doorTarget, this.doorAngle + dt * 5);
     this.door.rotation.y = this.doorAngle;
@@ -2830,6 +3002,11 @@ export class View3D {
       v.ring.material.opacity = active ? 1 : 0.7;
       v.ring.scale.setScalar(active ? 1.04 : 1);
       const lab = this.labels[id];
+      if (id === 'meeting') {
+        const visible = cnt > 0;
+        lab.hidden = !visible;
+        v.fill.visible = v.ring.visible = visible;
+      }
       lab.classList.toggle('near-player', active);
       const stationTasks = pending.filter((t) => TASK_TYPES[t.type].steps[t.step] === id);
       lab.classList.toggle('has-work', stationTasks.length > 0);
@@ -2904,6 +3081,8 @@ export class View3D {
     }
     this.drawStatChanges(dt, head);
     this.workGames.drawWorkGame(dt, head);
+    this.drawMeeting(head);
+    this.drawManagementPractice(head);
     const m = g.meter;
     this.meterEl.style.display = m ? 'block' : 'none';
     if (m) {
@@ -2930,7 +3109,7 @@ export class View3D {
       bar.style.background = atCoffee ? '#ffcc80' : '#90caf9';
       this.place(this.holdEl, head);
     }
-    const showQ = !!here && !g.minigame && g.candidatesAt(here).length > 1;
+    const showQ = !!here && !g.minigame && !g.workLocked && g.candidatesAt(here).length > 1;
     this.qHint.style.display = showQ ? 'block' : 'none';
     if (showQ) this.place(this.qHint, head, -50, -100, m ? -62 : -22);
 

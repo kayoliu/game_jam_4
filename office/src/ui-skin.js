@@ -157,9 +157,11 @@ export function createGameSkin(game, view, stage, { work, releaseWork, cycle }) 
       // 「能不能捲」只在工作數量變了才重量一次（量寬度會強迫瀏覽器重排版面）
       if (queue._n !== game.tasks.length) { queue._n = game.tasks.length; queue._scroll = null; }
       else queue._scroll ??= queue.scrollWidth > queue.clientWidth;
-      heading.textContent = game.tasks.length ? `工作 ${game.tasks.length}/${TUNE.taskCap}${queue._scroll ? '　↔ 捲動' : ''}` : '暫無工作';
+      const guide = playing ? game.management.guide : '';
+      heading.classList.toggle('management-guide', !!guide);
+      heading.textContent = guide || (game.tasks.length ? `工作 ${game.tasks.length}/${TUNE.taskCap}${queue._scroll ? '　↔ 捲動' : ''}` : '暫無工作');
       // 工作鈕的字跟著情境換：工作飛過來 = 彈回、站在同事 / 玩家旁邊 = 甩鍋
-      const workLabel = game.incoming?.length ? '↩ 彈回去' : '工作 / 長按休息';
+      const workLabel = game.incoming?.length ? '↩ 彈回去' : game.management.action || '工作 / 長按休息';
       const span = actions.children[0].lastElementChild;
       if (span.textContent !== workLabel) span.textContent = workLabel;
     },
