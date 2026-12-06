@@ -106,6 +106,7 @@ if (typeof WebSocket === 'function') {
     a.send('start');
     await sleep(150);
     check(a.last('enter') && b.last('enter') && b.last('roster')?.entered === true, '大家都準備好、房主按開始 → 所有人收到 enter');
+    { const seats = b.last('roster').players.map((p) => p.seat); check(new Set(seats).size === seats.length, '隨機分配座位後，座位不能重複'); }
     a.send('ready'); b.send('ready');
     await sleep(150);
     check(a.last('go') && b.last('go'), '兩人都準備 → 都要收到 go');
