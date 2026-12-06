@@ -15,6 +15,8 @@ html.touch, html.touch body { overscroll-behavior: none; touch-action: manipulat
   background: rgba(255,255,255,.12); border: 3px solid rgba(255,255,255,.45); display: none; }
 #touch .knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%;
   background: rgba(255,255,255,.55); border: 3px solid rgba(0,0,0,.35); }
+#touch .base.run { border-color: rgba(255,235,59,.85); }
+#touch .base.run .knob { background: rgba(255,235,59,.8); }
 #touch .zone.idle::after { content: '拖曳移動'; position: absolute; left: calc(24px + env(safe-area-inset-left)); bottom: calc(28px + env(safe-area-inset-bottom));
   width: 110px; height: 110px; line-height: 110px; text-align: center; border-radius: 50%; color: rgba(255,255,255,.55);
   font-size: 16px; border: 3px dashed rgba(255,255,255,.3); }
@@ -48,7 +50,7 @@ const SLOTS = [
 export function createTouchControls({ buttons, isPlaying, canTap = () => false, onTap = () => {} }) {
   const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   if (!isTouch) return { enabled: false, setLabel: () => {}, poll: () => ({
-    dx: 0, dy: 0, held: new Set(), pressed: new Set(), pressCount: new Map(), released: new Set(),
+    dx: 0, dy: 0, run: false, held: new Set(), pressed: new Set(), pressCount: new Map(), released: new Set(),
   }) };
 
   document.documentElement.classList.add('touch');
@@ -69,8 +71,9 @@ export function createTouchControls({ buttons, isPlaying, canTap = () => false, 
   const knob = root.querySelector('.knob');
 
   // ---------- 搖桿：手指按下的位置就是中心，拖太遠時中心跟著走 ----------
-  const R = 56, DEAD = 0.2;
-  let joyId = null, ox = 0, oy = 0, dx = 0, dy = 0;
+  // 推到底（超過 RUN_AT）= 跑步，圓鈕變黃；輕推 = 走路。「跑」按鈕拿掉了
+  const R = 56, DEAD = 0.2, RUN_AT = 0.92;
+  let joyId = null, ox = 0, oy = 0, dx = 0, dy = 0, run = false;
   function moveJoy(e) {
     let vx = e.clientX - ox, vy = e.clientY - oy;
     const d = Math.hypot(vx, vy);
@@ -83,9 +86,12 @@ export function createTouchControls({ buttons, isPlaying, canTap = () => false, 
     const m = Math.min(d, R) / R;
     dx = m > DEAD ? vx / R : 0;
     dy = m > DEAD ? vy / R : 0;
+    run = m >= RUN_AT;
+    base.classList.toggle('run', run);
   }
   function endJoy() {
-    joyId = null; dx = 0; dy = 0;
+    joyId = null; dx = 0; dy = 0; run = false;
+    base.classList.remove('run');
     base.style.display = 'none';
     knob.style.transform = '';
   }
@@ -169,7 +175,7 @@ export function createTouchControls({ buttons, isPlaying, canTap = () => false, 
       wasPlaying = playing;
     }
     root.classList.toggle('tap', !playing && canTap());
-    const out = { dx, dy, held: new Set(held), pressed, pressCount, released };
+    const out = { dx, dy, run, held: new Set(held), pressed, pressCount, released };
     pressed = new Set();
     pressCount = new Map();
     released = new Set();

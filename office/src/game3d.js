@@ -624,8 +624,6 @@ export class Game {
   get messes() { return this.tasks.filter((t) => t.mess); }
 
   // 現在站的地方：工作站 id，或站在同事旁邊時是 'coworker'
-  // 走到座位旁按工作鍵甩鍋：只有單人（多人改用「🎯 甩鍋」搖桿，工作鍵就只是工作）
-  get deskPass() { return !this.coworkers.some((c) => c.remote); }
   here() {
     const p = this.player;
     return this.stationAt(p.x, p.y) ?? (this.coworkerAt(p.x, p.y) ? 'coworker' : null);
@@ -864,11 +862,11 @@ export class Game {
     return t;
   }
 
-  // target / task：多人的「甩鍋」按鈕直接指定甩給哪個玩家、哪一份（不用走到位子旁邊）
+  // target / task：「甩鍋」搖桿直接指定甩給誰、哪一份（不用走到位子旁邊）。remote = 用搖桿甩（要等冷卻）
   passBlockReason(t, toPlayer) {
     if (!t) return '手上沒工作可以甩';
     if (t.locked) return '🔒 這份是甩鍋券丟來的，換一份再甩';
-    if (toPlayer && this.passCool > 0) return `⏳ ${Math.ceil(this.passCool)} 秒後才能再甩給玩家`;
+    if (toPlayer && this.passCool > 0) return `⏳ ${Math.ceil(this.passCool)} 秒後才能再甩`;
     return null;
   }
 
@@ -889,7 +887,7 @@ export class Game {
     if (!c) { this.emit('hint', { text: '要站到同事桌旁' }); return; }
     if (c.remote && c.remote.out) { this.emit('hint', { text: `${c.remote.name} 已經出局了` }); return; }
     if (c.remote && c.remote.hosp) { this.emit('hint', { text: `🏥 ${c.remote.name} 住院中，今天不收` }); return; }
-    const blocked = this.passBlockReason(t, !!c.remote);
+    const blocked = this.passBlockReason(t, !!c.remote || !!target);
     if (blocked) { this.emit('hint', { text: blocked }); return; }
     if (this.bossWillCatchPass) {
       const stress = TUNE.stressCaught * (t.mess ? TUNE.messCaughtMul : 1);
@@ -901,6 +899,7 @@ export class Game {
     this.removeTask(t);
     this.passed++;
     this.passTotal++;
+    if (target) this.passCool = TUNE.remotePassCool; // 搖桿甩出去（給玩家或 AI 同事）都要冷卻
 
     // 拉霸拿到的甩鍋券：這份由同事乾淨收下（不加怨氣、不會被抓、不告狀、不會做壞丟回來）
     if (this.buff.pass > 0) {
@@ -1243,7 +1242,7 @@ export class Game {
           }
         }
       } else if (this.meter) this.hit();
-      else if (here === 'coworker') { if (this.deskPass) this.passTask(); }
+      else if (here === 'coworker') { /* 甩鍋一律用「甩鍋」搖桿（單人、多人都一樣），工作鍵在座位旁不做事 */ }
       else if (!here) this.emit('hint', { text: '要站到工作站上' });
       else if (here !== 'cooler' && here !== 'coffee') this.emit('hint', { text: '這裡沒事做' });
     }

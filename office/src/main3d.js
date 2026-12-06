@@ -253,9 +253,9 @@ window.addEventListener('blur', () => {
 });
 
 // 手機觸控（kayo）：左半邊虛擬搖桿，右下按鈕；非上班畫面點一下 = 空白鍵（商店 / 升級要點卡片）
-// 工作（大）、跑（工作正上方，大拇指往上就按得到）。「換一份」「鏡頭」兩顆拿掉了（鍵盤 Q / C 還在）；
+// 只剩「工作」一顆大按鈕。「跑」（改成搖桿推到底）、「換一份」「鏡頭」都拿掉了（鍵盤 Shift / Q / C 還在）；
 // 角色預覽頁（?preview=crew）沒有別的操作，只留鏡頭
-const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'run', label: '🏃跑', slot: 2 }];
+const BUTTONS = [{ key: 'work', label: '工作' }];
 const touch = createTouchControls({
   buttons: crewPreview ? [{ key: 'cam', label: '鏡頭' }] : BUTTONS,
   isPlaying: () => game.mode === 'play',
@@ -264,12 +264,9 @@ const touch = createTouchControls({
 });
 function readTouch() {
   const tc = touch.poll();
-  // 工作鈕的字跟著情境換：工作飛過來 = 彈回；單人站在同事旁邊 = 甩鍋（多人不變，甩鍋用搖桿）
+  // 工作鈕的字跟著情境換：工作飛過來 = 彈回（甩鍋一律用搖桿）
   if (game.mode === 'play') {
-    const p = game.player;
-    const near = game.deskPass && !game.minigame && !game.meter && game.coworkerAt(p.x, p.y) && !game.stationAt(p.x, p.y);
     if (game.incoming?.length) touch.setLabel('work', '↩彈回', 'bounce');
-    else if (near) touch.setLabel('work', '甩鍋', 'pass');
     else touch.setLabel('work', '工作');
   }
   touchWorkHeld = tc.held.has('work');
@@ -365,8 +362,8 @@ function frame(now) {
     workReleased = false;
   } else if (view.hitstop > 0) view.hitstop -= dt;
   else {
-    // 跑步：按住 Shift；手機按住右邊的「跑」按鈕（搖桿推到底不再自動跑，免得不小心耗體力）
-    const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || tc.held.has('run');
+    // 跑步：按住 Shift；手機把移動搖桿推到底就自動跑（「跑」按鈕拿掉了），輕推 = 走路
+    const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || tc.run;
     game.update(dt, { dx, dy, work: !crewPreview && work, workPressed: workPressCount > 0,
       workPressCount, workReleased, run, pocket: skin.pocketHeld, exploreOnly: crewPreview });
     if (crewPreview) updateCrewPatrol(dt);

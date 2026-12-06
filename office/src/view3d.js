@@ -1064,7 +1064,7 @@ export class View3D {
       slack: `💧 到飲水機按住 ${key} 可回體力、降壓力。☕ 在咖啡機按一下 ${key} 可立即減壓。`,
       boss: '❗ 老闆要出來了！摸魚被看到會加壓力',
       phone: '📞 電話響了！走過去接，是很快就能做完的小任務',
-      pass: `🙋 到同事桌旁，${touch ? '點「甩鍋」' : '按 Q 選工作，再按空白鍵甩鍋'}。老闆在看時，沒有甩鍋券就會被抓。`,
+      pass: `🙋 工作太多就甩給同事：按住「甩鍋」往外拖，把地上的圈圈拖到同事身上（變金色）再放開${touch ? '' : '（Q 選要甩哪份）'}。老闆在看時，沒有甩鍋券就會被抓；甩完要等 5 秒。`,
       mp_pass: `🎯 甩鍋給其他玩家：按住「🎯 甩鍋」往外拖，角色身上會拉出一條拋物線，把地上的圈圈拖到那個人身上（變金色）再放開。圈圈裡沒人不會丟出去。老闆在看時甩會被抓，甩完要等 5 秒`,
       mp_bounce: `↩ 別人甩過來時，畫面中間會跳出「彈回」按鈕：等圈圈縮到對齊、按鈕變金色的瞬間按下去 = 彈回給他。按歪了會更慘`,
     }[id] ?? '';
@@ -1175,7 +1175,7 @@ export class View3D {
       case 'boss': return [this.station('boss'), this.charBox(this.boss), this.domBox(this.doorWarn)];
       case 'phone': return [this.station('phone')];
       case 'mp_pass': return [this.domBox(document.getElementById('passFab')), ...g.coworkers.filter((c) => c.remote && !c.remote.out).map((c) => this.coworkerBox(c))];
-      case 'pass': return [...g.coworkers.filter((c) => !(c.remote?.out)).map((c) => this.coworkerBox(c)), tickets()];
+      case 'pass': return [this.domBox(document.getElementById('passFab')), ...g.coworkers.filter((c) => !(c.remote?.out)).map((c) => this.coworkerBox(c)), tickets()];
       default: return [this.charBox(this.player)];
     }
   }
@@ -2755,7 +2755,7 @@ export class View3D {
 
     // 同事占著你站的工作站：提示推開他
     const hog = here && !g.minigame && g.started && !g.over ? g.hogAt(here) : null;
-    const showPass = ((here === 'coworker' && g.deskPass) || !!hog) && !g.minigame && g.started && !g.over;
+    const showPass = !!hog && !g.minigame && g.started && !g.over;
     this.passHint.style.display = showPass ? 'block' : 'none';
     if (hog) {
       const key = matchMedia('(pointer: coarse)').matches ? '按「工作」' : '空白鍵';
@@ -2840,7 +2840,7 @@ export class View3D {
       : low ? '🚑 體力快沒了！去茶水間'
       : g.player.running ? `🏃 跑步中 體力 -${TUNE.runStamina}/秒`
       : g.player.winded ? '😮‍💨 喘不過氣，跑不動'
-      : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}　Shift 跑步`;
+      : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}　${matchMedia('(pointer: coarse)').matches ? '搖桿推到底跑步' : 'Shift 跑步'}`;
     this.hud.drain.style.color = g.drainPerTick - TUNE.baseDrain >= TUNE.stressDrainMax * 0.6 || low ? '#ff8a80' : '#c9cbd6';
     const next = g.practiceRank === null ? g.nextRank : null, cur = RANKS[g.rank];
     this.hud.rank.textContent = g.rankName;
