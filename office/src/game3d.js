@@ -1193,7 +1193,7 @@ export class Game {
     if (this.tasks.length >= 3) this.tip('many');
     if (this.combo >= 2) this.tip('combo');
     if (this.staminaRatio < 0.65) this.tip('slack');
-    if (t > 40 && this.tasks.length >= 4) this.tip('pass');
+    if (t > 15 && this.tasks.length >= 3) this.tip('pass'); // 第一天早點教甩鍋（做得快的人也看得到）
   }
 
   hidePocket() {

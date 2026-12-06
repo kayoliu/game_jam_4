@@ -243,7 +243,9 @@ export function createPassUi(game, view) {
     // ---- 甩鍋鈕 ----
     const pc = desktop();
     fab.hidden = !can || pc;
-    keyTip.hidden = !can || !pc;
+    // 教學提示開著（遊戲暫停）時也留著，甩鍋教學才圈得到它
+    keyTip.hidden = !pc || !(can || (view.tutorOpen && game.mode === 'play' && !game.over));
+    if (!can && !keyTip.hidden) keyTip.classList.remove('off', 'aim'); // 教學圈著它時要亮著，不要半透明
     // 冷卻剛結束（從有倒數變成 0）：閃一下提醒可以再甩
     const cool = game.passCool > 0;
     if (lastCool && !cool) { fab.classList.add('flash'); keyTip.classList.add('flash'); }

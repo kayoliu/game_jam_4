@@ -1147,7 +1147,7 @@ export class View3D {
   // ---- 壓黑時要亮起來的地方（畫面座標：寬 this.SW、高 768） ----
   // DOM 元素的範圍（換算掉舞台縮放）
   domBox(el) {
-    if (!el || el.hidden || el.offsetParent === null) return null;
+    if (!el || el.hidden) return null; // 不看 offsetParent：position: fixed 的元素（G 甩鍋提示）它永遠是 null
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return null;
     const s = this.stage.getBoundingClientRect();
@@ -1215,8 +1215,8 @@ export class View3D {
       case 'phone': return [this.station('phone')];
       case 'shop': return [this.domBox(this.cardsEl.querySelector('.comic-shop-heading strong')), this.domBox(this.cardsEl.querySelector('.shop-shelf'))];
       case 'reward': return [this.domUnion(this.rewardCards ?? [])];
-      case 'mp_pass': return [this.domBox(document.getElementById('passFab')), ...g.coworkers.filter((c) => c.remote && !c.remote.out).map((c) => this.coworkerBox(c))];
-      case 'pass': return [this.domBox(document.getElementById('passFab')), ...g.coworkers.filter((c) => !(c.remote?.out)).map((c) => this.coworkerBox(c)), tickets()];
+      case 'mp_pass': return [this.domBox(document.getElementById('passFab')), this.domBox(document.getElementById('passKey')),...g.coworkers.filter((c) => c.remote && !c.remote.out).map((c) => this.coworkerBox(c))];
+      case 'pass': return [this.domBox(document.getElementById('passFab')), this.domBox(document.getElementById('passKey')),...g.coworkers.filter((c) => !(c.remote?.out)).map((c) => this.coworkerBox(c)), tickets()];
       default: return [this.charBox(this.player)];
     }
   }
