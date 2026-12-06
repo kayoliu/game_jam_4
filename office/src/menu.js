@@ -2,8 +2,8 @@
 // 進房 = 帶 ?room=&name= 重新載入頁面（Net 在載入時連線）；離開房間 = 回到沒有參數的 3d.html。
 
 const NAME_KEY = 'tooMuch.name';
-// 正式上架版（itch.io 靜態網頁，沒有多人伺服器）：只留單人模式和職位試玩
-const RELEASE = !!window.TOO_MUCH_RELEASE;
+// 單人版（itch.io 靜態網頁 / Windows 版，沒有多人伺服器；打包時 html 會加 window.TOO_MUCH_SOLO）：只留單人模式和職位試玩
+const SOLO_ONLY = !!window.TOO_MUCH_SOLO;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 // 放在 body（不在會整個縮放的 #stage 裡），手機上字和按鈕才會是正常大小
@@ -27,13 +27,13 @@ export function createMenu({ net, onSolo, onEnter }) {
             <span class="mode-stub" aria-hidden="true">1P</span>
             <span class="mode-label"><strong>單人模式</strong><small>自己撐過一週</small></span>
           </button>
-          ${RELEASE ? '' : `<button class="mode-ticket" data-act="multi">
+          ${SOLO_ONLY ? '' : `<button class="mode-ticket" data-act="multi">
             <span class="mode-stub" aria-hidden="true">MP</span>
             <span class="mode-label"><strong>多人模式</strong><small>最多 4 人，可加入 AI 同事</small></span>
           </button>`}
         </div>
         <div class="mode-practice">
-          ${RELEASE ? '' : '<button data-act="passTest" title="和 AI 練習彈回工作">甩鍋練習</button>'}
+          ${SOLO_ONLY ? '' : '<button data-act="passTest" title="和 AI 練習彈回工作">甩鍋練習</button>'}
           <a href="./3d.html#practice=ranks">職位切換試玩</a>
         </div>
       </section>`;
