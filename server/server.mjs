@@ -290,6 +290,12 @@ function handle(room, me, msg, key) {
       if (room.entered || me !== hostOf(room)) break;
       if (humans(room).some((p) => p !== me && !p.lobby)) break;
       room.entered = true;
+      // 隨機分配座位：把大家（真人和 AI）現有的座位號碼洗牌重發，每一局坐的位子都不一樣
+      {
+        const ps = [...room.players.values()], seats = ps.map((p) => p.seat);
+        for (let i = seats.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [seats[i], seats[j]] = [seats[j], seats[i]]; }
+        ps.forEach((p, i) => { p.seat = seats[i]; });
+      }
       broadcast(room, { t: 'enter' });
       sendRoster(room);
       break;

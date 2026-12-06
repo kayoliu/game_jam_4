@@ -46,7 +46,7 @@ for (let i = 0; i < 3; i++) {
       stat.pass++;
       players.find((q) => q.id === data.to)?.bot.onMsg({ t: 'pass', task: data.task, from: p.id, fromName: p.name });
     }
-  }, { passTest: true });
+  }, { passTest: i > 0 }); // 第 1 個是一般 AI（會認真做工作），另外兩個是狂甩鍋的測試 AI
   players.push(p);
 }
 const others = (p) => players.filter((q) => q !== p).map((q) => ({ id: q.id, name: q.name, seat: q.seat, out: q.out, bot: true }));
@@ -106,6 +106,7 @@ if (typeof WebSocket === 'function') {
     a.send('start');
     await sleep(150);
     check(a.last('enter') && b.last('enter') && b.last('roster')?.entered === true, '大家都準備好、房主按開始 → 所有人收到 enter');
+    { const seats = b.last('roster').players.map((p) => p.seat); check(new Set(seats).size === seats.length, '隨機分配座位後，座位不能重複'); }
     a.send('ready'); b.send('ready');
     await sleep(150);
     check(a.last('go') && b.last('go'), '兩人都準備 → 都要收到 go');
