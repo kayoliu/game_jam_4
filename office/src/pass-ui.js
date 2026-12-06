@@ -244,7 +244,7 @@ export function createPassUi(game, view) {
     const pc = desktop();
     fab.hidden = !can || pc;
     // 教學提示開著（遊戲暫停）時也留著，甩鍋教學才圈得到它
-    keyTip.hidden = !pc || !(can || (view.tutorOpen && game.mode === 'play' && !game.over));
+    keyTip.hidden = !pc || !(can || (lastTip && view.tutorOpen && game.mode === 'play' && !game.over)); // lastTip：還沒填過字的空框不要露出來
     if (!can && !keyTip.hidden) keyTip.classList.remove('off', 'aim'); // 教學圈著它時要亮著，不要半透明
     // 冷卻剛結束（從有倒數變成 0）：閃一下提醒可以再甩
     const cool = game.passCool > 0;

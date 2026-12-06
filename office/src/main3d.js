@@ -105,7 +105,9 @@ if (crewPreview) {
   });
 }
 // 調參面板（F1）：手機用不到就不載（網址加 ?tune=1 可強制載入）；載不到也不影響遊戲
-if (!matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('tune')) import('./tunepanel3d.js').then((m) => m.initTunePanel(game)).catch((err) => console.warn('調參面板載入失敗', err));
+// 正式上架版（itch.io 打包時 html 會加 window.TOO_MUCH_RELEASE）：不載調參面板、關掉 F3 / F4 測試鍵
+const RELEASE = !!window.TOO_MUCH_RELEASE;
+if (!RELEASE && (!matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('tune'))) import('./tunepanel3d.js').then((m) => m.initTunePanel(game)).catch((err) => console.warn('調參面板載入失敗', err));
 
 // ---------- 多人（網址有 ?room= 才啟用） ----------
 // 其他玩家依座位順序坐進同事的位置（阿明 → 小美 → 小陳），站過去按工作鍵 = 甩鍋給他
@@ -240,8 +242,8 @@ window.addEventListener('keydown', (e) => {
   // 多人、還沒開始：B 加入 AI 玩家、N 移除
   if (net && !net.started && (e.code === 'KeyB' || e.code === 'KeyN')) net.send(e.code === 'KeyB' ? 'addBot' : 'removeBot');
   // 測試工具：F3 直接下班，F4 完成手上所有任務（多人時關掉）
-  if (e.code === 'F3' && !net) { e.preventDefault(); game.debugFinishDay(); return; }
-  if (e.code === 'F4' && !net) { e.preventDefault(); game.debugCompleteAll(); return; }
+  if (e.code === 'F3' && !net && !RELEASE) { e.preventDefault(); game.debugFinishDay(); return; }
+  if (e.code === 'F4' && !net && !RELEASE) { e.preventDefault(); game.debugCompleteAll(); return; }
   // 教學提示顯示中（遊戲暫停）：空白鍵 / Enter / 工作鍵關掉提示，其他按鍵不動到遊戲
   if (view.tutorOpen) { // 上班、商店、週五升級都一樣：提示開著時按鍵只拿來關提示，不會誤買 / 直接離開商店
     if (WORK_KEYS.includes(e.code) || e.code === 'Space' || e.code === 'Enter') view.dismissTutor();
