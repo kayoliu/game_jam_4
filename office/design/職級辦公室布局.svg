@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="1000" viewBox="0 0 960 1000" role="img" aria-labelledby="title desc">
 <title id="title">六種職級辦公室俯視布局草圖</title>
-<desc id="desc">由左到右、由上到下為試用期、正職員工、資深專員、組長、經理、資深主管。每間都有老闆、玩家電腦桌、三位同事、文件印表機區與電話茶水區；淺色空白保留主要走道。這是概念配置，不是精確座標。</desc>
+<desc id="desc">由左到右、由上到下為試用期、正職員工、資深專員、組長、經理、資深組長。每間都有老闆、玩家電腦桌、三位同事、文件印表機區與電話茶水區；淺色空白保留主要走道。這是概念配置，不是精確座標。</desc>
 <style>
 text{font-family:'Microsoft JhengHei','Noto Sans CJK TC',sans-serif;fill:#263447}
 .title{font-size:28px;font-weight:700}.sub{font-size:16px;fill:#5b6b79}.rank{font-size:21px;font-weight:700}.label{font-size:15px;font-weight:700}.tiny{font-size:13px}.panel{fill:#f7f3eb;stroke:#8594a0;stroke-width:2}.desk{fill:#d6ac79}.player{fill:#61a8c9}.boss{fill:#e5a486}.service{fill:#c7d5bc}.mate{fill:#a98bc0}.route{fill:none;stroke:#637a86;stroke-width:8;stroke-linecap:round;stroke-dasharray:12 10;opacity:.42}
@@ -60,7 +60,7 @@ text{font-family:'Microsoft JhengHei','Noto Sans CJK TC',sans-serif;fill:#263447
 </g>
 
 <g transform="translate(490 682)">
-<rect width="440" height="270" rx="12" class="panel"/><text x="17" y="31" class="rank">6 資深主管｜高階樓層</text>
+<rect width="440" height="270" rx="12" class="panel"/><text x="17" y="31" class="rank">6 資深組長｜高階樓層</text>
 <path d="M223 57V243M29 140H415" class="route"/>
 <rect x="160" y="48" width="122" height="61" rx="6" class="boss"/><text x="201" y="84" class="label">老闆</text>
 <rect x="28" y="54" width="96" height="54" rx="5" class="service"/><text x="45" y="85" class="tiny">文件區</text>

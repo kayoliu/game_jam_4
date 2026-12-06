@@ -8,7 +8,7 @@ export const RANKS = [
   { name: '正職員工', kpi: 150 },
   { name: '資深專員', kpi: 400 },
   { name: '組長',     kpi: 800 },
-  { name: '資深主管',     kpi: 1400 },
+  { name: '資深組長',     kpi: 1400 },
   { name: '經理', kpi: 2200 },
 ];
 

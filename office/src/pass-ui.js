@@ -78,7 +78,7 @@ export function createPassUi(game, view) {
   // 可以甩的對象：其他玩家（出局、住院中的不算）和 AI 同事。單人、多人都用同一個搖桿
   const seats = () => game.coworkers.filter((c) => c.remote ? !c.remote.out && !c.remote.hosp : true);
   const nameOf = (c) => c.remote?.name ?? c.name;
-  const jobs = () => game.candidatesAt('coworker');
+  const jobs = () => game.passCandidates();
   // 要甩哪一份：工作列選中的那份（鍵盤 Q 切換）；它被鎖住（甩鍋券丟來的）或不能甩，就自動拿第一份能甩的
   // ——手機沒有「換一份」按鈕，不能卡在一份甩不掉的工作上
   const curTask = () => {
