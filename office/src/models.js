@@ -9,7 +9,13 @@ import { quality } from './quality.js';
 const BASE = './assets/models/';
 const loader = new GLTFLoader();
 const cache = new Map();
-const fbxLoader = new FBXLoader();
+// 動畫檔（Mixamo FBX）裡會寫到原始貼圖檔名，但我們只拿動畫、貼圖檔也沒放進專案 → 會多一筆 404。
+// 這裡把 FBX 想載的圖片一律換成 1x1 的空圖，不發請求。
+const fbxManager = new THREE.LoadingManager();
+fbxManager.setURLModifier((url) => (/\.(jpe?g|png|tga|bmp|tiff?|gif|webp)(\?|$)/i.test(url)
+  ? 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+  : url));
+const fbxLoader = new FBXLoader(fbxManager);
 const fbxCache = new Map();
 // 載入進度（給開場載入畫面用）：total = 已經要求的檔案數，done = 載完（或失敗）的數量
 export const loadProgress = { total: 0, done: 0, onChange: null };

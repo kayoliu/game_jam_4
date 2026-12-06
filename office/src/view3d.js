@@ -15,6 +15,9 @@ import { isWorkDelivery } from './work-minigames.js';
 import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance, preloadAnims, limitFurnitureShadows } from './models.js';
 import { quality } from './quality.js';
 
+// 是不是觸控裝置：查詢物件只建一次，每幀讀 .matches 就好（原本每幀重建六次）
+const COARSE = matchMedia('(pointer: coarse)');
+
 const S = 40;
 const CAT_WALK_PAW_SPEED = 0.18; // juwan_cat.glb Juwan_Walk：步幅 0.072 m ÷ 著地 0.4 s（1 倍速、模型單位）
 const wx =(x) => (x - W / 2) / S;
@@ -27,6 +30,8 @@ const PROMOTION_ART = {
   '資深主管': 'director-orange',
   '經理': 'manager-gold',
 };
+// 升職橫幅：用縮過的 900px 版（原檔 1774px、每張 1.1–1.5MB，橫幅只顯示 2.8 秒，手機上來不及載）
+const promotionSrc = (art) => 'assets/ui/comic/promotion-title-' + art + '-v1-900.png';
 const lerp = (a, b, t) => a + (b - a) * t;
 const WORK_ICON = {
   pc: 'computer', cabinet: 'cabinet', printer: 'printer', phone: 'phone', boss: 'boss-desk',
@@ -960,6 +965,13 @@ export class View3D {
       rank: $('rankName'), kpi: $('m-kpi'), kpiNum: $('kpiNum'), kpiText: $('kpiText'),
     };
     this.ticketsEl = $('tickets');
+    // 工作列的位置和大小：只在尺寸變了 / 捲動時量一次，不要每幀問瀏覽器（每問一次就強迫重排版面）
+    this.queueBox = null;
+    this.queueScroll = 0;
+    const measureQueue = () => { this.queueBox = null; };
+    if (window.ResizeObserver) new ResizeObserver(measureQueue).observe(this.ticketsEl);
+    addEventListener('resize', measureQueue);
+    this.ticketsEl.addEventListener('scroll', () => { this.queueScroll = this.ticketsEl.scrollLeft; }, { passive: true });
     this.comboEl = $('combo'); this.comboText = $('comboText'); this.comboSub = $('comboSub'); this.comboBar = $('comboBar').firstElementChild;
     this.bannerEl = $('banner');
     this.tooMuchEl = $('tooMuch');
@@ -1047,14 +1059,14 @@ export class View3D {
     const s = 1 + 2.2 * Math.max(0, (TUNE.bounceAt - f) / TUNE.bounceAt);
     this.bounceRingEl.style.transform = `translate(-50%, -50%) scale(${s})`;
     this.bounceEl.classList.toggle('good', good);
-    const key = matchMedia('(pointer: coarse)').matches ? '「工作」' : '空白鍵';
+    const key = COARSE.matches ? '「工作」' : '空白鍵';
     this.bounceTextEl.textContent = good ? `現在！按 ${key} 彈回給 ${inc.fromName}` : `${inc.fromName} 甩鍋過來了！圈圈對齊時按 ${key}`;
     this.place(this.bounceEl, this.pHead(this.player, 0.5), -50, -50);
   }
 
   // 教學提示文字：手機把按鍵說法換成按鈕
   tipText(id, name = '') {
-    const touch = matchMedia('(pointer: coarse)').matches;
+    const touch = COARSE.matches;
     const key = touch ? '「工作」鈕' : 'Enter 或空白鍵';
     // 同事個性：第一次走到他旁邊時介紹
     const tr = id.startsWith('cw_') && TRAITS[id.slice(3)];
@@ -1076,6 +1088,14 @@ export class View3D {
       phone: '📞 電話響了！走過去接，是很快就能做完的小任務',
       pass: `🙋 工作太多就甩給同事：按住「甩鍋」往外拖，把地上的圈圈拖到同事身上（變金色）再放開${touch ? '' : '（Q 選要甩哪份）'}。老闆在看時，沒有甩鍋券就會被抓；甩完要等 5 秒。`,
       mp_pass: `🎯 甩鍋給其他玩家：按住「🎯 甩鍋」往外拖，角色身上會拉出一條拋物線，把地上的圈圈拖到那個人身上（變金色）再放開。圈圈裡沒人不會丟出去。老闆在看時甩會被抓，甩完要等 5 秒`,
+      mg_documentReport: `📄 製作報告：按住 ${key} 打字推進度，溫度條會跟著上升　太燙就先放開冷卻，過熱當機就失敗`,
+      mg_printData: `🖨️ 列印資料：按住 ${key} 份數會一直往上加，數到目標份數的那一刻放開`,
+      mg_expense: `🧾 核銷費用：按住 ${key} 金額會往上跳，快到目標時會變慢　剛好跳到目標金額時放開`,
+      mg_clearBugs: `🐛 清除 BUG：連按 ${key} 一隻一隻刪掉 BUG　跳出正常程式（STOP）時先停手，誤刪會多出 BUG`,
+      mg_reviseAgain: `↻ 再改一版：連按 ${key} 把進度條灌滿，停手就會往回掉　改好之後拿去給老闆`,
+      mg_stampFiles: `📑 處理文件：${touch ? '搖桿左右' : '← → 方向鍵'}選分類（人事 / 財務 / 行政），對上文件的分類再按 ${key} 歸檔`,
+      shop: `🛒 下班商店：用今天賺的 KPI 買能力或明天的道具　花掉的只扣「餘額」，升職看的「累積 KPI」不會減少，放心買！`,
+      reward: '🎰 週五升級：免費挑一個永久升級帶走，不花 KPI　每個都有好處和代價，看清楚再選',
       mp_bounce: `↩ 別人甩過來時，畫面中間會跳出「彈回」按鈕：等圈圈縮到對齊、按鈕變金色的瞬間按下去 = 彈回給他。按歪了會更慘`,
     }[id] ?? '';
   }
@@ -1083,14 +1103,20 @@ export class View3D {
   // 一次顯示一則；顯示中遊戲暫停（main3d.js 看 tutorOpen），按 空白鍵 / Enter / 工作鈕 / 點畫面 關掉
   updateTutor(dt) {
     const playing = this.game.mode === 'play' && !this.game.over;
-    if (!playing) { this.tutorQueue.length = 0; this.tutorOpen = null; }
+    // 商店 / 週五升級也會出教學（各自只認自己的提示，離開畫面就收掉）
+    const screenTip = { shop: 'shop', reward: 'reward' }[this.game.mode];
+    if (!playing && !screenTip) { this.tutorQueue.length = 0; this.tutorOpen = null; }
+    if (screenTip) {
+      this.tutorQueue = this.tutorQueue.filter((t) => t.id === screenTip);
+      if (this.tutorOpen && this.tutorOpen.id !== screenTip) this.tutorOpen = null;
+    }
     if (!this.tutorOpen && this.tutorQueue.length) {
       const t = this.tutorQueue.shift();
       this.tutorOpen = t;
       this.tutorT = 0;
       this.tutorKey = null; // 新提示：重新挑位置
-      const touch = matchMedia('(pointer: coarse)').matches;
-      this.tutorEl.innerHTML = `<small>${t.label}・遊戲暫停</small>${t.text}<em>${touch ? '點一下畫面' : '按 空白鍵 / Enter'} 繼續</em><button class="skip" type="button">⏭ 跳過教學</button>`;
+      const touch = COARSE.matches;
+      this.tutorEl.innerHTML = `<small>${t.label}${playing ? '・遊戲暫停' : ''}</small>${t.text}<em>${touch ? '點一下畫面' : '按 空白鍵 / Enter'} 繼續</em><button class="skip" type="button">⏭ 跳過教學</button>`;
       sfx.step();
     }
     const open = !!this.tutorOpen;
@@ -1173,6 +1199,7 @@ export class View3D {
     const cwByName = () => g.coworkers.filter((c) => c.name === t.name).map((c) => this.coworkerBox(c));
     if (t.id.startsWith('cw_')) return g.coworkers.filter((c) => `cw_${c.trait}` === t.id && (!t.name || c.name === t.name)).map((c) => this.coworkerBox(c));
     if (t.id.startsWith('ev_')) return cwByName();
+    if (t.id.startsWith('mg_')) return [this.domBox(this.workGames.workGame), this.charBox(this.player)];
     switch (t.id) {
       case 'move': return [this.charBox(this.player), ...busy(), tickets()];
       case 'meter': return [this.domBox(this.meterEl), this.charBox(this.player)];
@@ -1184,6 +1211,8 @@ export class View3D {
       case 'slack': return [this.station('cooler'), this.station('coffee'), meterHud('m-stamina')];
       case 'boss': return [this.station('boss'), this.charBox(this.boss), this.domBox(this.doorWarn)];
       case 'phone': return [this.station('phone')];
+      case 'shop': return [this.domBox(this.cardsEl.querySelector('.comic-shop-heading strong')), this.domBox(this.cardsEl.querySelector('.shop-shelf'))];
+      case 'reward': return [this.domUnion(this.rewardCards ?? [])];
       case 'mp_pass': return [this.domBox(document.getElementById('passFab')), ...g.coworkers.filter((c) => c.remote && !c.remote.out).map((c) => this.coworkerBox(c))];
       case 'pass': return [this.domBox(document.getElementById('passFab')), ...g.coworkers.filter((c) => !(c.remote?.out)).map((c) => this.coworkerBox(c)), tickets()];
       default: return [this.charBox(this.player)];
@@ -1197,6 +1226,7 @@ export class View3D {
     const w = el.offsetWidth, h = el.offsetHeight;
     const SW = this.SW, M = 16;
     const rows = [H - h - 96, 196, (H - h) / 2 + 40];
+    if (this.game.mode !== 'play') rows.unshift(H - h - 12, 12); // 商店 / 升級畫面：貼最下或最上，別蓋到貨架
     const cols = [SW / 2, M + w / 2, SW - M - w / 2];
     const boxes = avoid.filter(Boolean).map((b) => ({ x: b.x - 12, y: b.y - 12, w: b.w + 24, h: b.h + 24 }));
     const overlap = (x, y) => boxes.reduce((s, b) => {
@@ -1221,7 +1251,7 @@ export class View3D {
     this.tutorDim.setAttribute('height', H);
     if (key === this.tutorKey) return;
     this.tutorKey = key;
-    this.placeTutor([...list, this.charBox(this.player)]);
+    this.placeTutor([...list, this.game.mode === 'play' ? this.charBox(this.player) : null]); // 商店 / 升級畫面不用閃主角
     const rect = (b, extra) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="14" ${extra}/>`;
     this.tutorDim.querySelector('.holes').innerHTML = list.map((b) => rect(b, 'fill="#000"')).join('');
     this.tutorDim.querySelector('.rings').innerHTML = list.map((b) => rect(b, 'fill="none" stroke="#ffd54f" stroke-width="3" stroke-dasharray="10 6"')).join('');
@@ -1288,6 +1318,7 @@ export class View3D {
   // 坐在同事位置上的玩家：手上幾份、壓力
   remoteStatus(r) {
     const st = this.net?.status[r.id];
+    if (r.off && !r.out) return '📴 斷線中，等他連回來';
     if (r.hosp && !r.out) return '🏥 住院中，明天回來';
     if (r.out || !st) return '';
     return `📄 ${st.tasks} 份｜壓力 ${Math.round(st.stress / st.stressMax * 100)}%`;
@@ -1534,16 +1565,21 @@ export class View3D {
       this.netPanel.append(this.netRows);
       this.overlay.parentElement.insertBefore(this.netPanel, this.overlay);
     }
+    // 名字、狀態都是別人送來的：字串先跳脫、數字先轉成數字，才放進 innerHTML
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
     const rows = n.others.map((p) => {
       const st = n.status[p.id];
-      if (p.out) return `<div class="np out">💀 ${p.name}　出局</div>`;
-      if (st?.mode === 'hospital') return `<div class="np out">🏥 ${p.name}　住院中（明天回來）</div>`;
+      const name = esc(p.name);
+      if (p.out) return `<div class="np out">💀 ${name}　出局</div>`;
+      if (p.offline) return `<div class="np out">📴 ${name}　斷線中（等他連回來）</div>`;
+      if (st?.mode === 'hospital') return `<div class="np out">🏥 ${name}　住院中（明天回來）</div>`;
       const icon = p.bot ? '🤖' : '🎮';
-      if (!st) return `<div class="np">${icon} ${p.name}　…</div>`;
-      const pct = Math.round(st.stress / st.stressMax * 100);
-      return `<div class="np${pct >= 75 ? ' hot' : ''}">${icon} ${p.name}　📄${st.tasks}　壓力 ${pct}%　KPI ${st.kpi ?? 0}</div>`;
+      if (!st) return `<div class="np">${icon} ${name}　…</div>`;
+      const pct = Math.round(num(st.stress) / (num(st.stressMax) || 1) * 100);
+      return `<div class="np${pct >= 75 ? ' hot' : ''}">${icon} ${name}　📄${num(st.tasks)}　壓力 ${pct}%　KPI ${num(st.kpi)}</div>`;
     });
-    if (n.error) rows.unshift(`<div class="np out">⚠️ ${n.error}</div>`);
+    if (n.error) rows.unshift(`<div class="np out">⚠️ ${esc(n.error)}</div>`);
     const html = rows.join('');
     if (html !== this.netPanelHtml) { this.netRows.innerHTML = html; this.netPanelHtml = html; }
     // 玩家名單只在上班中顯示（週曆、結算畫面不蓋住日曆卡片）
@@ -1939,7 +1975,7 @@ export class View3D {
     if (!art) return this.showBanner('升職！' + rank);
     const image = document.createElement('img');
     image.alt = '升職！' + rank;
-    image.src = 'assets/ui/comic/promotion-title-' + art + '-v1.png';
+    image.src = promotionSrc(art);
     this.bannerEl.classList.add('promotion');
     this.bannerEl.replaceChildren(image);
     this.bannerLife = 2.8;
@@ -2226,7 +2262,7 @@ export class View3D {
           this.shake = Math.max(this.shake, 0.2);
           this.floatAt(this.pHead(P, 1.0), '彈歪了！時限縮短', 0xef5350);
           break;
-        case 'tip': this.tutorQueue.push({ id: e.id, name: e.name, text: this.tipText(e.id, e.name), label: /^(cw|ev)_/.test(e.id) ? '同事個性' : '新人教學' }); break;
+        case 'tip': this.tutorQueue.push({ id: e.id, name: e.name, text: this.tipText(e.id, e.name), label: /^(cw|ev)_/.test(e.id) ? '同事個性' : /^mg_/.test(e.id) ? '新工作' : '新人教學' }); break;
         case 'bought': sfx.good(); this.shopMsg = `✔ 買了 ${e.effect.icon} ${e.effect.name}（-${e.price}）`; this.showShop(); break;
         case 'reroll': sfx.good(); this.shopMsg = '🔄 重新進貨了'; this.showShop(); break;
         case 'quotaMet': sfx.win(); this.showBanner('業績達標！', 0x35d9ea, 1.8); break;
@@ -2293,7 +2329,7 @@ export class View3D {
       slotX += cardWidth + gap + Math.min(list.length - 1, 3) * 10;
     }
     const rowWidth = slotX - gap;
-    const rowLeft = Math.max(0, (this.ticketsEl.clientWidth - rowWidth) / 2);
+    const rowLeft = Math.max(0, (this.queueRect().w - rowWidth) / 2);
     g.tasks.forEach((t) => {
       const L = layout.get(t.id);
       const lay = Math.min(L.layer, 3);
@@ -2324,7 +2360,7 @@ export class View3D {
       c.e.style.transform = `translate(${c.x}px, ${c.y}px)`;
       // Remember each category's position, including the slot it just completed in.
       this.comboSlots ??= new Map();
-      if (top) this.comboSlots.set(t.type, { x: c.x, y: Math.min(L.size - 1, 3) * 8, width: c.e.offsetWidth });
+      if (top) this.comboSlots.set(t.type, { x: c.x, y: Math.min(L.size - 1, 3) * 8, width: (c.w ||= c.e.offsetWidth) });
       const def = TASK_TYPES[t.type];
       c.steps.forEach((st, k) => { st.className = 'st ' + (k < t.step ? 'done' : k === t.step ? 'cur' : 'next'); });
       const delivering = isWorkDelivery(t);
@@ -2340,7 +2376,7 @@ export class View3D {
       c.place.textContent = t.mess ? '找同事甩鍋' : `去${STATIONS[station].name}`;
       c.e.classList.toggle('urgent-shake', mostUrgent?.id === t.id);
       c.e.classList.toggle('urgent-fast', ratio < 0.25);
-      c.e.querySelector('.t-countdown').textContent = `${Math.ceil(Math.max(0, t.mess ? t.messLeft : t.timeLeft))}s`;
+      (c.countdown ??= c.e.querySelector('.t-countdown')).textContent = `${Math.ceil(Math.max(0, t.mess ? t.messLeft : t.timeLeft))}s`;
       c.time.style.width = `${Math.min(1, ratio) * 100}%`;
       c.time.style.background = hex(ratio > 0.5 ? 0x66bb6a : ratio > 0.25 ? 0xffca28 : 0xef5350);
       const need = t.step < def.steps.length ? g.needHits(t) : 0;
@@ -2364,8 +2400,20 @@ export class View3D {
     });
   }
 
+  // 工作列的量測結果（有快取；沒顯示時量到 0 就不存，下一幀再量）
+  queueRect() {
+    if (!this.queueBox) {
+      const q = this.ticketsEl;
+      const box = { w: q.clientWidth, h: q.clientHeight, left: q.offsetLeft, top: q.offsetTop };
+      if (!box.w) return box;
+      this.queueBox = box;
+      this.queueScroll = q.scrollLeft;
+    }
+    return this.queueBox;
+  }
+
   drawHudMeter(el, value, opts = {}) {
-    const fill = el.querySelector('.fill');
+    const fill = el._fill ??= el.querySelector('.fill');
     el.classList.toggle('meter-danger', !!opts.danger);
     fill.style.width = `calc(${value}% - ${value / 100 * 4}px)`;
     fill.style.background = hex(opts.color);
@@ -2649,7 +2697,7 @@ export class View3D {
       const lab = this.cwLabels[c.id];
       const gr = lab.lastElementChild;
       lab.dataset.base ??= lab.firstChild.textContent;
-      const nameText = c.remote ? `${c.remote.bot ? '🤖' : '🎮'} ${c.remote.name}${c.remote.out ? ' 💀出局' : hosp ? ' 🏥住院中' : ''}` : lab.dataset.base;
+      const nameText = c.remote ? `${c.remote.bot ? '🤖' : '🎮'} ${c.remote.name}${c.remote.out ? ' 💀出局' : c.remote.off ? ' 📴斷線' : hosp ? ' 🏥住院中' : ''}` : lab.dataset.base;
       if (lab.firstChild.textContent !== nameText) lab.firstChild.textContent = nameText;
       lab.classList.toggle('remote', !!c.remote);
       lab.classList.toggle('near-player', !!isNear);
@@ -2763,7 +2811,9 @@ export class View3D {
     this.hemi.intensity = sky.hemiI * 1.45 * (1 - tired * 0.5);
 
     this.debugGroup.visible = this.debug;
-    this.renderer.render(this.scene, this.camera);
+    // 行事曆、主選單是整張不透明的畫面：底下的 3D（約 600 個 draw call ＋ 陰影）不用畫，手機少發燙
+    const covered = this.menuCovers || this.mapEl.style.display === 'block';
+    if (!covered) this.renderer.render(this.scene, this.camera);
 
     // ----- 投影到 3D 的 DOM -----
     this.catLabel.hidden = !visual || !g.canPetCat();
@@ -2822,30 +2872,12 @@ export class View3D {
 
     // 同事占著你站的工作站：提示推開他
     const hog = here && !g.minigame && g.started && !g.over ? g.hogAt(here) : null;
-    const showPass = !!hog && !g.minigame && g.started && !g.over;
-    this.passHint.style.display = showPass ? 'block' : 'none';
+    this.passHint.style.display = hog ? 'block' : 'none';
     if (hog) {
-      const key = matchMedia('(pointer: coarse)').matches ? '按「工作」' : '空白鍵';
+      const key = COARSE.matches ? '按「工作」' : '空白鍵';
       this.passHint.classList.remove('remote');
       this.passHint.textContent = `💢 ${hog.name}在用！${key} 推開他`;
       this.place(this.passHint, head, -50, -100, -6);
-    } else if (showPass) {
-      const ft = g.focusTask();
-      const key = matchMedia('(pointer: coarse)').matches ? '按「甩鍋」' : '空白鍵';
-      const r = near.remote;
-      const who = r ? `${r.bot ? '🤖' : '🎮'}${r.name}` : near.name;
-      this.passHint.classList.toggle('remote', !!r);
-      const blocked = near.out > 0 ? `💥 ${near.name}崩潰中，不收` : r?.out ? `💀 ${r.name} 已經出局了` : r?.hosp ? `🏥 ${r.name} 住院中，今天不收`
-        : near.trip ? `🚶 ${near.name}${g.tripText(near)}，等他回座位`
-        : g.passBlockReason(ft, !!r);
-      if (blocked) this.passHint.textContent = blocked;
-      else {
-        const job = `${ft.mess ? '🔥爛攤子・' : URGENCY[ft.urgency].icon}${TASK_TYPES[ft.type].name}`;
-        const grudge = ft.mess && !r && !g.buff.pass && near.grudgeMax !== Infinity ? `（怨氣 +${TUNE.messGrudge}）` : '';
-        const notice = g.passWarning || (g.buff.pass > 0 ? '🎫 自動用券' : grudge);
-        this.passHint.textContent = `${key} 把${job}甩給${who}${notice ? `　${notice}` : ''}`;
-      }
-      this.place(this.passHint, head, -50, -100, showQ ? -46 : -6);
     }
 
     for (const c of [P, B, ...Object.values(this.coworkerViews)]) {
@@ -2865,9 +2897,9 @@ export class View3D {
     }
 
     // 手上有爛攤子：頭上冒黑煙（下面那段原本的寫法保留；新的煙霧都走 puff()）
-    this.smokeT = (this.smokeT ?? 0) - dt;
-    if (g.started && !g.over && this.smokeT <= 0 && g.tasks.some((t) => t.mess)) {
-      this.smokeT = 0.1;
+    this.messSmokeT = (this.messSmokeT ?? 0) - dt;
+    if (g.started && !g.over && this.messSmokeT <= 0 && g.tasks.some((t) => t.mess)) {
+      this.messSmokeT = 0.1;
       const v = this.pHead(P, 0.1);
       v.x += (Math.random() - 0.5) * 0.4;
       const m = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: Math.random() < 0.3 ? 0xff7043 : 0x4a4a4a, transparent: true }));
@@ -2907,9 +2939,11 @@ export class View3D {
       : low ? '🚑 體力快沒了！去茶水間'
       : g.player.running ? `🏃 跑步中 體力 -${TUNE.runStamina}/秒`
       : g.player.winded ? '😮‍💨 喘不過氣，跑不動'
-      : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}　${matchMedia('(pointer: coarse)').matches ? '搖桿推到底跑步' : 'Shift 跑步'}`;
+      : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}　${COARSE.matches ? '搖桿推到底跑步' : 'Shift 跑步'}`;
     this.hud.drain.style.color = g.drainPerTick - TUNE.baseDrain >= TUNE.stressDrainMax * 0.6 || low ? '#ff8a80' : '#c9cbd6';
     const next = g.practiceRank === null ? g.nextRank : null, cur = RANKS[g.rank];
+    // 下一個職級的升職橫幅先在背景載好，升職那一刻才不會空白
+    if (next && this.promoPreloaded !== next.name && PROMOTION_ART[next.name]) { this.promoPreloaded = next.name; new Image().src = promotionSrc(PROMOTION_ART[next.name]); }
     this.hud.rank.textContent = g.rankName;
     this.hud.kpiNum.textContent = next ? `${g.kpi}/${next.kpi}` : String(g.kpi);
     this.drawHudMeter(this.hud.kpi, next ? Math.min(100, (g.kpi - cur.kpi) / (next.kpi - cur.kpi) * 100) : 100, { color: 0xffd54f });
@@ -2924,14 +2958,14 @@ export class View3D {
     if (showCombo) {
       const sameType = g.tasks.find(t => !t.mess && t.type === g.lastType);
       const anchor = this.comboSlots?.get(g.lastType);
-      const queue = this.ticketsEl;
+      const queue = this.queueRect();
       const width = anchor?.width ?? 184;
-      const localX = (anchor?.x ?? 0) - queue.scrollLeft;
+      const localX = (anchor?.x ?? 0) - this.queueScroll;
       // A cleared category uses a labelled spot below the queue; never covers another card.
-      this.comboEl.style.left = `${queue.offsetLeft + Math.max(0, Math.min(queue.clientWidth - width, localX))}px`;
-      this.comboEl.style.top = `${queue.offsetTop + (sameType ? 14 + 72 + (anchor?.y ?? 0) : queue.clientHeight) + 24}px`;
+      this.comboEl.style.left = `${queue.left + Math.max(0, Math.min(queue.w - width, localX))}px`;
+      this.comboEl.style.top = `${queue.top + (sameType ? 14 + 72 + (anchor?.y ?? 0) : queue.h) + 24}px`;
       this.comboEl.style.width = `${width}px`;
-      this.comboEl.style.visibility = sameType && (localX < 0 || localX + width > queue.clientWidth) ? 'hidden' : 'visible';
+      this.comboEl.style.visibility = sameType && (localX < 0 || localX + width > queue.w) ? 'hidden' : 'visible';
       this.comboEl.title = `上一份：${TASK_TYPES[g.lastType].name}；完成不同種類的工作才增加連擊。倍率同時提升 KPI 與完成減壓。`;
       const mult = g.comboMult;
       if (!this.comboNumber) {

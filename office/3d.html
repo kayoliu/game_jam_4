@@ -12,8 +12,8 @@
   <title>社畜的一天 — 3D Prototype</title>
   <script type="importmap">
     { "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      "three": "./vendor/three/three.module.min.js",
+      "three/addons/": "./vendor/three/addons/"
     } }
   </script>
   <style>
@@ -322,12 +322,28 @@
     #loading.ld-out { opacity:0; pointer-events:none; }
     #loading .ld-blur, #loading .ld-art { position:absolute; inset:0; background-position:center; background-repeat:no-repeat; }
     #loading .ld-blur { background-size:cover; filter:blur(24px) brightness(.45); transform:scale(1.15); }
-    #loading .ld-art { background-size:cover; background-position:center top; } /* 補滿整個畫面（比例不合時裁掉上下或左右） */
-    #loading .ld-art::after { content:''; position:absolute; left:0; right:0; bottom:0; height:30%; background:linear-gradient(transparent,rgba(8,10,16,.85)); } /* 底部壓暗，進度條才看得清楚 */
+    #loading .ld-art { background-size:contain; } /* 電腦版 16:9 滿版，其他比例保留完整海報。 */
+    #loading .ld-art::after { content:''; position:absolute; left:0; right:0; bottom:0; height:14%; background:linear-gradient(transparent,rgba(8,10,16,.85)); } /* 只壓暗進度條所在的底部。 */
     #loading .ld-bar { position:absolute; left:50%; bottom:calc(22px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(520px,72vw); text-align:center; }
     #loading .ld-track { height:14px; border-radius:9px; background:rgba(12,14,22,.78); border:2px solid #ffe3ac; box-shadow:0 3px 0 rgba(0,0,0,.5); overflow:hidden; }
     #loading .ld-fill { height:100%; width:0; background:linear-gradient(#ffd54f,#ff9d2e); transition:width .25s; }
     #loading .ld-text { margin-top:8px; font-size:16px; font-weight:700; color:#fff; text-shadow:0 2px 4px #000, 0 0 8px #000; }
+    #loading.ld-mobile {
+      --ld-footer:calc(76px + env(safe-area-inset-bottom));
+      bottom:auto; height:100%; height:100dvh;
+    }
+    #loading.ld-mobile .ld-art {
+      inset:env(safe-area-inset-top) env(safe-area-inset-right) var(--ld-footer) env(safe-area-inset-left);
+      background-size:contain; background-position:center;
+    }
+    #loading.ld-mobile .ld-art::after { content:none; }
+    @media (orientation: landscape) {
+      #loading.ld-mobile .ld-art { inset:0; background-size:cover; }
+      #loading.ld-mobile .ld-art::after {
+        content:''; height:25%; background:linear-gradient(transparent, rgba(8,10,16,.72));
+      }
+      #loading.ld-mobile .ld-bar { bottom:max(4px, env(safe-area-inset-bottom)); }
+    }
   </style>
   <div id="loading">
     <div class="ld-blur"></div><div class="ld-art"></div>
@@ -335,11 +351,15 @@
   </div>
   <script>
     (function () {
-      var COUNT = 4; // assets/ui/loading/loading-1.jpg … loading-N.jpg，加圖就改這個數字
+      var COUNT = 4; // 電腦與手機各四張，檔名依序編號。
       var el = document.getElementById('loading');
       if (new URLSearchParams(location.hash.slice(1)).has('practice')) { el.remove(); return; } // 練習頁不走這套
-      var url = 'url(./assets/ui/loading/loading-' + (1 + Math.floor(Math.random() * COUNT)) + '.jpg)';
-      el.querySelector('.ld-blur').style.backgroundImage = url;
+      var mobile = matchMedia('(pointer: coarse)').matches
+        || (navigator.maxTouchPoints > 0 && matchMedia('(hover: none)').matches);
+      var prefix = mobile ? 'loading-mobile-' : 'loading-';
+      var url = 'url(./assets/ui/loading/' + prefix + (1 + Math.floor(Math.random() * COUNT)) + '.jpg)';
+      el.classList.toggle('ld-mobile', mobile);
+      if (!mobile) el.querySelector('.ld-blur').style.backgroundImage = url;
       el.querySelector('.ld-art').style.backgroundImage = url;
     })();
   </script>

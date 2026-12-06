@@ -60,7 +60,15 @@ export function unlockAudio() {
     loadBuffer('_music', MUSIC_FILE);
     setInterval(updateMusic, 250);
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume(); // iOS 鎖螢幕 / 來電 / 切 App 之後是 'interrupted'，不是 'suspended'
+}
+// iOS 只在「真的手指事件」裡才准恢復聲音：直接掛在 pointerdown / keydown 上（遊戲迴圈裡呼叫的不算）。
+// 還沒開過聲音（ctx 還沒建）就不動，維持「第一次操作才開聲音」
+if (typeof addEventListener === 'function') {
+  const wake = () => { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); };
+  addEventListener('pointerdown', wake, { capture: true, passive: true });
+  addEventListener('keydown', wake, { capture: true, passive: true });
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 }
 
 // 播音檔；沒有這個音檔就回傳 false，讓呼叫的地方改用合成音

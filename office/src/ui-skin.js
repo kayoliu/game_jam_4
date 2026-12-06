@@ -151,10 +151,13 @@ export function createGameSkin(game, view, stage, { work, releaseWork, cycle }) 
       queue.hidden = !playing;
       actions.hidden = !playing; heading.hidden = !playing;
       if (!playing) release();
-      load.querySelector('.fill').style.width = `${Math.min(100, game.load * 100)}%`;
-      load.querySelector('small').textContent = `${game.tasks.length}/${TUNE.taskCap} 份${game.tasks.length >= TUNE.taskCap ? ' · 滿了！' : game.tooMuch ? ' · 過量' : ''}`;
+      (load._fill ??= load.querySelector('.fill')).style.width = `${Math.min(100, game.load * 100)}%`;
+      (load._small ??= load.querySelector('small')).textContent = `${game.tasks.length}/${TUNE.taskCap} 份${game.tasks.length >= TUNE.taskCap ? ' · 滿了！' : game.tooMuch ? ' · 過量' : ''}`;
       load.classList.toggle('danger', game.tooMuch);
-      heading.textContent = game.tasks.length ? `工作 ${game.tasks.length}/${TUNE.taskCap}${queue.scrollWidth > queue.clientWidth ? '　↔ 捲動' : ''}` : '暫無工作';
+      // 「能不能捲」只在工作數量變了才重量一次（量寬度會強迫瀏覽器重排版面）
+      if (queue._n !== game.tasks.length) { queue._n = game.tasks.length; queue._scroll = null; }
+      else queue._scroll ??= queue.scrollWidth > queue.clientWidth;
+      heading.textContent = game.tasks.length ? `工作 ${game.tasks.length}/${TUNE.taskCap}${queue._scroll ? '　↔ 捲動' : ''}` : '暫無工作';
       // 工作鈕的字跟著情境換：工作飛過來 = 彈回、站在同事 / 玩家旁邊 = 甩鍋
       const workLabel = game.incoming?.length ? '↩ 彈回去' : '工作 / 長按休息';
       const span = actions.children[0].lastElementChild;

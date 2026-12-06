@@ -500,7 +500,7 @@ export class Game {
 
   leaveShop() {
     if (this.stage !== 'shop') return;
-    if (this.rewardNext) { this.rollUpgrades(); this.stage = 'reward'; } // 週五 → 升級拉霸
+    if (this.rewardNext) { this.rollUpgrades(); this.stage = 'reward'; this.tipOnce('reward'); } // 週五 → 升級拉霸
     else this.nextDay();
   }
 
@@ -850,7 +850,7 @@ export class Game {
       if (c.remote && !map[c.id]) [c.x, c.y] = c.seat;
       c.remote = map[c.id] ?? null;
       if (c.remote) {
-        c.remote.hosp = !!this.remoteHosp[c.remote.id];
+        c.remote.hosp = !!this.remoteHosp[c.remote.id] || !!c.remote.off; // 斷線中（off）比照住院：不收甩鍋
         // 換成真人玩家坐：NPC 不再走動，人回到座位
         Object.assign(c, { trip: null, snitchPending: null, moving: false, working: undefined, x: c.hx ?? c.x, y: c.hy ?? c.y });
       }
@@ -937,6 +937,7 @@ export class Game {
     if (c && c.trip) { this.emit('hint', { text: `${c.name}${this.tripText(c)}，等他回座位` }); return; }
     if (!c) { this.emit('hint', { text: '要站到同事桌旁' }); return; }
     if (c.remote && c.remote.out) { this.emit('hint', { text: `${c.remote.name} 已經出局了` }); return; }
+    if (c.remote && c.remote.off) { this.emit('hint', { text: `📴 ${c.remote.name} 斷線中，不收` }); return; }
     if (c.remote && c.remote.hosp) { this.emit('hint', { text: `🏥 ${c.remote.name} 住院中，今天不收` }); return; }
     const blocked = this.passBlockReason(t, !!c.remote || !!target);
     if (blocked) { this.emit('hint', { text: blocked }); return; }
@@ -1302,6 +1303,8 @@ export class Game {
       } else if (cfg) {
         if (!this.workRetryLock && !((cfg.mash || cfg.sort) && this.seniorQuiet > 0) && task.timeLeft > dt) {
           this.workGames.startMinigame(task, here, input.work, input.dx);
+          // 升職後解鎖的新小遊戲（按住 / 連按 / 分類）：第一次玩各教一次怎麼操作
+          if (cfg.hold || cfg.mash || cfg.sort) this.tipOnce(`mg_${task.type}`);
           if (cfg.mash && input.workPressCount > 1) {
             this.workGames.updateMashMinigame(this.minigame, cfg, 0, input.workPressCount - 1);
           }
@@ -1590,7 +1593,7 @@ export class Game {
   setRemoteStatus(id, s) {
     const hosp = s?.mode === 'hospital';
     this.remoteHosp[id] = hosp;
-    for (const c of this.coworkers) if (c.remote?.id === id) c.remote.hosp = hosp;
+    for (const c of this.coworkers) if (c.remote?.id === id) c.remote.hosp = hosp || !!c.remote.off;
   }
 
   end(result) {
@@ -1635,5 +1638,9 @@ export class Game {
 
   skipBell() { if (this.stage === 'bell') this.toBill(); }
 
-  leaveBill() { if (this.stage === 'bill') this.stage = 'shop'; }
+  leaveBill() {
+    if (this.stage !== 'bill') return;
+    this.stage = 'shop';
+    this.tipOnce('shop'); // 第一次進商店：說明花錢不會扣升職用的累積 KPI
+  }
 }

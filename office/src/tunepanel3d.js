@@ -2,7 +2,7 @@
 // - 表裡新增的數字會自動出現在面板上，不用改這個檔案
 // - 想要中文名稱或滑桿範圍：在下面的 LABELS 加一行 '路徑': ['名稱', 最小, 最大, 間隔]
 // - 調過的數值存在瀏覽器（localStorage），重新整理還在；「匯出」會複製成 JSON
-import GUI from 'https://cdn.jsdelivr.net/npm/lil-gui@0.20/+esm';
+import GUI from '../vendor/lil-gui/lil-gui.esm.min.js'; // 放在專案裡，不靠外網（MIT 授權，lil-gui 0.20.0）
 import { TUNE, METERS, TASK_TYPES, URGENCY, TRAITS } from './game3d.js';
 import { RANKS, SLOT_SYMBOLS, CARDS, CARD_TIERS } from './progress3d.js';
 

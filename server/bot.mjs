@@ -73,7 +73,7 @@ export class Bot {
   setOthers(others) {
     const map = {};
     others.sort((a, b) => a.seat - b.seat).slice(0, COWORKERS.length)
-      .forEach((p, i) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out, bot: p.bot }; });
+      .forEach((p, i) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out, bot: p.bot, off: !!p.offline }; });
     this.game.setRemoteSeats(map);
   }
 
