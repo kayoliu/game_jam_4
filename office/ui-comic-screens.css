@@ -115,7 +115,9 @@
 #overlay.comic-shop .shop-bar button:active:not(:disabled) { transform:translateY(3px); }
 #overlay.comic-reward #cards { margin-top:28px; gap:24px; }
 #overlay.comic-reward .card { width:380px; height:485px; padding:24px; }
-#overlay.comic-reward .card .icon { font-size:90px; line-height:110px; margin:10px 0; }
+#overlay.comic-reward .card .icon { font-size:90px; line-height:110px; height:110px; margin:10px 0; display:flex; align-items:center; justify-content:center; }
+#overlay.comic-reward .card .icon svg { width:112px; height:112px; display:block; filter:drop-shadow(0 4px 0 #1b111955); }
+html.touch #overlay.comic-reward .card .icon svg { filter:none; }
 #overlay.comic-reward .card .name { margin:0 0 18px; font-size:28px; }
 #overlay.comic-reward .card .good,#overlay.comic-reward .card .bad { width:100%; box-sizing:border-box; text-align:left; padding:10px 12px; font-size:19px; line-height:26px; margin:0 0 14px; border:2px solid #9ae274; border-radius:13px; background:#82c25e15; color:var(--comic-cream); }
 #overlay.comic-reward .card .good::before { content:'✓ 好處'; display:block; color:#adf18c; font-size:16px; }
@@ -124,7 +126,7 @@
 #overlay.comic-reward .card .bad.free { border-color:var(--comic-gold); color:var(--comic-gold); }
 #overlay.comic-reward .card .bad.free::before { content:'★ 大獎'; color:var(--comic-gold); }
 .choose-upgrade { width:100%; margin-top:auto; padding:13px 0 17px; font-size:23px; color:#39211d; background:url(assets/ui/comic/button-gold.svg) center/100% 100%; }
-#overlay.comic-reward .card.spin .icon { font-size:110px; line-height:240px; }
+#overlay.comic-reward .card.spin .icon { font-size:110px; line-height:240px; height:240px; }
 #overlay.comic-reward .card.spin .good,#overlay.comic-reward .card.spin .bad { visibility:hidden; height:0; padding:0; margin:0; }
 #overlay.comic-reward .card.jackpot { border-color:var(--comic-gold)!important; animation:none; box-shadow:0 0 22px #ffc52f66; }
 
