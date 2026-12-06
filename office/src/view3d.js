@@ -1067,13 +1067,13 @@ export class View3D {
       workGame: `🎯 到對應工作站按 ${key} 開始，再跟著頭頂提示操作`,
       done: '✅ 完成！KPI ↑、壓力 ↓　KPI 是錢，下班可以在商店買能力',
       filing: '📁 整理資料要去檔案櫃，等移動的文件對齊虛線再按',
-      many: `📚 手上越多份，壓力漲越快；壓力高會一直扣體力　${touch ? '「換一份」' : 'Q'} 切換要做的`,
+      many: `📚 手上越多份，壓力漲越快；壓力高會一直扣體力　${touch ? '' : 'Q 切換要做的'}`,
       combo: '🔥 連續完成「不同種類」的工作才會累積連擊，同一種做再多也不加；KPI 和減壓都會加倍',
       slack: `💧 到飲水機按住 ${key} 可回體力、降壓力。☕ 在咖啡機按一下 ${key} 可立即減壓。`,
       boss: '❗ 老闆要出來了！摸魚被看到會加壓力',
       phone: '📞 電話響了！走過去接，是很快就能做完的小任務',
-      pass: `🙋 到同事桌旁，${touch ? '點「換一份」選工作，再點「甩鍋」' : '按 Q 選工作，再按空白鍵甩鍋'}。老闆在看時，沒有甩鍋券就會被抓。`,
-      mp_pass: `🎯 到玩家的藍圈座位，${touch ? '點「換一份」選工作，再點「甩鍋」' : '按 Q 選工作，再按空白鍵甩鍋'}。也可以${touch ? '點「🎯 甩鍋」' : '按 E'}遠端選人。老闆在看時，沒有甩鍋券就會被抓。`,
+      pass: `🙋 到同事桌旁，${touch ? '點「甩鍋」' : '按 Q 選工作，再按空白鍵甩鍋'}。老闆在看時，沒有甩鍋券就會被抓。`,
+      mp_pass: `🎯 甩鍋給其他玩家：按住「🎯 甩鍋」往外拖，角色身上會拉出一條拋物線，把地上的圈圈拖到那個人身上（變金色）再放開。圈圈裡沒人不會丟出去。老闆在看時甩會被抓，甩完要等 5 秒`,
       mp_bounce: `↩ 別人甩過來時，畫面中間會跳出「彈回」按鈕：等圈圈縮到對齊、按鈕變金色的瞬間按下去 = 彈回給他。按歪了會更慘`,
     }[id] ?? '';
   }
@@ -1257,6 +1257,17 @@ export class View3D {
 
   hideOverlay() { this.clearSlotTimers(); this.overlay.style.display = 'none'; this.cardsEl.innerHTML = ''; this.mapEl.style.display = 'none'; }
 
+  resetRankPractice() {
+    this.tutorQueue.length = 0;
+    this.tutorOpen = null;
+    this.hitstop = 0;
+    this.workGames.reset();
+    this.tickets.clear();
+    this.ticketsEl.replaceChildren();
+    for (const flyer of this.flyers) flyer.el.remove();
+    this.flyers.length = 0;
+  }
+
   // 依照遊戲階段換畫面
   showStage() {
     if (this.game.mode !== 'play') this.workGames.reset();
@@ -1311,6 +1322,7 @@ export class View3D {
   // 職級進度：「組長　累積 KPI 512 / 800」（累積 = 賺到的，花掉不扣）
   rankLine() {
     const g = this.game;
+    if (g.practiceRank !== null) return `${g.rankName}　累積 KPI ${g.kpi}`;
     const next = g.nextRank;
     return next ? `${g.rankName}　累積 KPI ${g.kpi} / ${next.kpi}（再 ${next.kpi - g.kpi} 升 ${next.name}）` : `${g.rankName}（最高職級）　累積 KPI ${g.kpi}`;
   }
@@ -1337,7 +1349,7 @@ export class View3D {
     }).join('<div class="path"></div>');
 
     const next = g.nextRank;
-    const progress = next ? `再 ${next.kpi - g.kpi} KPI 升${next.name}` : '最高職級';
+    const progress = g.practiceRank !== null ? '職位試玩' : next ? `再 ${next.kpi - g.kpi} KPI 升${next.name}` : '最高職級';
     const byStat = new Map();
     for (const e of g.perma) byStat.set(e.stat, (byStat.get(e.stat) ?? 0) + e.value);
     const cards = [...byStat].map(([stat, value]) => `<div class="pm">${effectText(stat, value)}</div>`);
@@ -1795,6 +1807,21 @@ export class View3D {
     if (e.textContent !== text) e.textContent = text;
   }
 
+  // 遊戲座標（x, y；h = 離地高度，3D 單位）→ 螢幕座標（client 像素）。甩鍋瞄準線用
+  screenOf(x, y, h = 0) {
+    const v = new THREE.Vector3(wx(x), h, wz(y)).project(this.camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+  }
+  // 螢幕座標 → 地板上的遊戲座標（射線打不到地板回傳 null）
+  groundAt(cx, cy) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((cx - r.left) / r.width * 2 - 1, 1 - (cy - r.top) / r.height * 2), this.camera);
+    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    return hit ? { x: hit.x * S + W / 2, y: hit.z * S + H / 2 } : null;
+  }
+
   // 工作站 → 角色動作（其他玩家用；跟自己角色的對照一樣）
   workAnim(w) { return w === 'cooler' || w === 'coffee' ? 'drink' : w === 'phone' ? 'phone' : w === 'pc' ? 'typing' : w ? 'stand' : null; }
 
@@ -2197,6 +2224,7 @@ export class View3D {
   // ---------- 工作單 ----------
   makeTicket(task) {
     const def = TASK_TYPES[task.type];
+    const practice = this.game.practiceRank !== null;
     const e = document.createElement('div');
     e.className = `ticket u${task.urgency}`;
     const steps = def.steps.map((s, i) => {
@@ -2205,8 +2233,8 @@ export class View3D {
     e.innerHTML = `<span class="t-main"><img src="${workIcon(def.steps[task.step])}" alt=""></span>`
       + `<div class="t-title">${def.name}</div><div class="t-place"></div>`
       + (task.urgency ? '<span class="t-tag"><img src="assets/ui/lowpoly/icon-urgent.svg" alt="">急</span>' : '')
-      + `<div class="t-steps">${steps}</div><span class="t-countdown"></span>`
-      + '<div class="t-pause">⏸</div><div class="t-mess"></div><div class="t-prog"></div><div class="t-time"><i></i></div>'
+      + `<div class="t-steps">${steps}</div><span class="t-countdown"${practice ? ' hidden' : ''}></span>`
+      + `<div class="t-pause">⏸</div><div class="t-mess"></div><div class="t-prog"></div><div class="t-time"${practice ? ' hidden' : ''}><i></i></div>`
       + '<span class="t-stack"></span><span class="t-chip"></span>';
     let delivery;
     if (task.type === 'reviseAgain') {
@@ -2758,7 +2786,7 @@ export class View3D {
 
     // 同事占著你站的工作站：提示推開他
     const hog = here && !g.minigame && g.started && !g.over ? g.hogAt(here) : null;
-    const showPass = (here === 'coworker' || !!hog) && !g.minigame && g.started && !g.over;
+    const showPass = ((here === 'coworker' && g.deskPass) || !!hog) && !g.minigame && g.started && !g.over;
     this.passHint.style.display = showPass ? 'block' : 'none';
     if (hog) {
       const key = matchMedia('(pointer: coarse)').matches ? '按「工作」' : '空白鍵';
@@ -2831,20 +2859,21 @@ export class View3D {
     this.updateFlyers(dt);
     this.drawIncoming();
     // HUD
-    this.hud.clock.textContent = `${g.dayName} ${g.clock()}`;
+    const practice = g.practiceRank !== null;
+    this.hud.clock.textContent = practice ? '職位試玩' : `${g.dayName} ${g.clock()}`;
     const low = g.staminaRatio <= 0.25;
     this.drawHudMeter(this.hud.stamina, g.staminaRatio * 100, { danger: low || this.drainFlash > 0, color: low ? 0xef5350 : 0x4fc3f7 });
     this.hud.staminaNum.textContent = `${Math.ceil(g.stamina)}/${g.staminaMax}`;
     this.drawHudMeter(this.hud.stress, g.stress / g.stressMax * 100, { danger: g.stress >= g.stressMax * 0.75, color: 0xef5350 });
     this.hud.stressNum.textContent = `${Math.round(g.stress)}/${g.stressMax}`;
     this.hud.buff.textContent = this.slotSummary();
-    this.hud.drain.textContent = g.mode === 'hospital' ? '🏥 住院休養中，明天回來上班'
+    this.hud.drain.textContent = practice ? '' : g.mode === 'hospital' ? '🏥 住院休養中，明天回來上班'
       : low ? '🚑 體力快沒了！去茶水間'
       : g.player.running ? `🏃 跑步中 體力 -${TUNE.runStamina}/秒`
       : g.player.winded ? '😮‍💨 喘不過氣，跑不動'
       : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}　Shift 跑步`;
     this.hud.drain.style.color = g.drainPerTick - TUNE.baseDrain >= TUNE.stressDrainMax * 0.6 || low ? '#ff8a80' : '#c9cbd6';
-    const next = g.nextRank, cur = RANKS[g.rank];
+    const next = g.practiceRank === null ? g.nextRank : null, cur = RANKS[g.rank];
     this.hud.rank.textContent = g.rankName;
     this.hud.kpiNum.textContent = next ? `${g.kpi}/${next.kpi}` : String(g.kpi);
     this.drawHudMeter(this.hud.kpi, next ? Math.min(100, (g.kpi - cur.kpi) / (next.kpi - cur.kpi) * 100) : 100, { color: 0xffd54f });
@@ -2894,7 +2923,7 @@ export class View3D {
     // 暗角 + TOO MUCH
     const beat = 0.75 + 0.25 * Math.sin(now * (4 + heat * 8));
     // 高壓：紅色暗角至少亮到 0.35 並跟著心跳閃，讓玩家知道腳步變慢了
-    this.redV.style.opacity = Math.max(heat, g.stressRatio >= TUNE.stressHighAt && g.started && !g.over ? 0.35 : 0) * beat;
+    this.redV.style.opacity = Math.max(heat, !practice && g.stressRatio >= TUNE.stressHighAt && g.started && !g.over ? 0.35 : 0) * beat;
     this.darkV.style.opacity = tired * (0.7 + 0.3 * Math.sin(now * 3));
     if (g.tooMuch && g.started && !g.over) {
       this.tooMuchPop = Math.max(0, (this.tooMuchPop ?? 0) - dt);

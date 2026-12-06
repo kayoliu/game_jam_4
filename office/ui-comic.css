@@ -153,6 +153,7 @@
 #gameActions button,.daily-start { border:0; color:var(--comic-ink); border-radius:16px; background:transparent url(assets/ui/comic/button-cream.svg) center/100% 100% no-repeat; min-height:58px; padding:13px 20px 17px; text-shadow:0 1px #fff8; font-size:20px; filter:drop-shadow(0 3px 0 #160f17); }
 #gameActions button:first-child,.daily-start { background-image:url(assets/ui/comic/button-gold.svg); }
 #gameActions button:last-child { background-image:url(assets/ui/comic/button-dark.svg); color:var(--comic-cream); text-shadow:0 2px #20141a; }
+#gameActions button:only-child { background-image:url(assets/ui/comic/button-gold.svg); color:var(--comic-ink); text-shadow:none; }
 #gameActions img { width:27px; height:27px; filter:none; }
 #pocketButton { position:absolute; right:24px; bottom:92px; display:flex; align-items:center; gap:8px; padding:6px 12px 6px 6px; border:2px solid #efd2ab; border-radius:24px; background:#332731; color:#fff0cf; line-height:1.2; font-family:inherit; font-size:18px; font-weight:700; cursor:pointer; touch-action:none; user-select:none; pointer-events:auto; }
 #pocketButton[hidden] { display:none; }
@@ -240,15 +241,14 @@ html.touch body #touch .btn.on { background:#805a1e; border-color:var(--comic-go
   border-bottom: 1px solid #ccb18f55; font-weight: 800;
 }
 #workGameUi .work-symbol {
-  display: grid; place-items: center; width: 39px; height: 39px;
+  display: grid; place-items: center; width: 30px; height: 30px;
   border-radius: 10px; background: #ffedc7; text-shadow: none; line-height: 1;
 }
 #workGameUi .work-printData .work-symbol {
   color: transparent;
-  background: #ffedc7 url(assets/ui/lowpoly/icon-printer.svg) center / 35px no-repeat;
+  background: #ffedc7 url(assets/ui/lowpoly/icon-printer.svg) center / 27px no-repeat;
 }
 #workGameUi #staffValue { font-size: 25px; line-height: 30px; color: var(--comic-gold); font-weight: 800; }
-#workGameUi .work-printData #staffCounter { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:3px 2px; }
 #workGameUi .work-printData #staffPapers { color:var(--comic-mint); font-size:15px; letter-spacing: -1px; }
 #workGameUi .staff-instruction, #workGameUi .senior-notice:not(.is-alert):not(.is-stop) { color:var(--comic-cream); }
 #workGameUi .staff-meter-track, #workGameUi .work-track { border-radius:6px; border-color:#a99079; }

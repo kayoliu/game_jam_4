@@ -20,7 +20,7 @@
     html, body { margin: 0; height: 100%; background: #0b0c12; overflow: hidden; touch-action: manipulation; -webkit-text-size-adjust: 100%; }
     body { font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; font-weight: 700; color: #fff; }
     #stage { position: fixed; left: 50%; top: 50%; width: 1376px; height: 768px; transform-origin: 0 0; overflow: hidden; }
-    #stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; }
+    #stage canvas:not(.icon-img) { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; }
     #stage canvas.pixel { image-rendering: pixelated; }
     .layer { position: absolute; inset: 0; pointer-events: none; }
     .stroke { paint-order: stroke fill; -webkit-text-stroke: 5px #111; }
@@ -290,6 +290,20 @@
     .ticket .t-mess { position: absolute; left: 8px; top: 31px; font-size: 15px; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 4px #b71c1c; display: none; }
     .ticket.mess { background: #bcaaa4; border-color: #b71c1c !important; }
     .ticket.mess.blink { background: #ff8a80; }
+    #rankControls {
+      position: fixed; z-index: 55; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+      display: flex; gap: 4px; padding: 4px; border: 2px solid #d5b68b; border-radius: 10px; background: #271d24;
+    }
+    #rankControls button {
+      min-height: 36px; padding: 0 7px; border: 1px solid #a99079; border-radius: 6px;
+      background: #48323a; color: #fff0d3; font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap;
+      cursor: pointer; touch-action: manipulation;
+    }
+    #rankControls button[aria-pressed="true"] { background: #ffe1a4; color: #271d24; }
+    #rankControls button:focus-visible { outline: 2px solid #fff; }
+    @media (pointer: coarse) and (max-width: 760px) {
+      #rankControls { left: calc(50% - 24px); }
+    }
   </style>
   <link rel="stylesheet" href="./ui-lowpoly.css" />
   <link rel="stylesheet" href="./ui-calendar.css" />
@@ -308,7 +322,8 @@
     #loading.ld-out { opacity:0; pointer-events:none; }
     #loading .ld-blur, #loading .ld-art { position:absolute; inset:0; background-position:center; background-repeat:no-repeat; }
     #loading .ld-blur { background-size:cover; filter:blur(24px) brightness(.45); transform:scale(1.15); }
-    #loading .ld-art { background-size:contain; }
+    #loading .ld-art { background-size:cover; background-position:center top; } /* 補滿整個畫面（比例不合時裁掉上下或左右） */
+    #loading .ld-art::after { content:''; position:absolute; left:0; right:0; bottom:0; height:30%; background:linear-gradient(transparent,rgba(8,10,16,.85)); } /* 底部壓暗，進度條才看得清楚 */
     #loading .ld-bar { position:absolute; left:50%; bottom:calc(22px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(520px,72vw); text-align:center; }
     #loading .ld-track { height:14px; border-radius:9px; background:rgba(12,14,22,.78); border:2px solid #ffe3ac; box-shadow:0 3px 0 rgba(0,0,0,.5); overflow:hidden; }
     #loading .ld-fill { height:100%; width:0; background:linear-gradient(#ffd54f,#ff9d2e); transition:width .25s; }
@@ -353,13 +368,14 @@
     </div>
   </div>
   <script type="module">
-    const practiceRequested = () => new URLSearchParams(location.hash.slice(1)).has('practice');
-    if (practiceRequested()) {
+    const practiceFromHash = () => new URLSearchParams(location.hash.slice(1)).get('practice');
+    const practice = practiceFromHash();
+    window.addEventListener('hashchange', () => { if (practiceFromHash() !== practice) location.reload(); });
+    if (practice !== null && practice !== 'ranks') {
       const { mountPracticePage } = await import('./src/practice-page.js');
       mountPracticePage();
       await import('./src/practice-main3d.js');
     } else {
-      window.addEventListener('hashchange', () => { if (practiceRequested()) location.reload(); });
       await import('./src/main3d.js');
     }
   </script>

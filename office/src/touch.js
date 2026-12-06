@@ -110,7 +110,7 @@ export function createTouchControls({ buttons, isPlaying, canTap = () => false, 
   let released = new Set();
   const btnEls = buttons.map((b, i) => {
     const el = document.createElement('div');
-    const slot = SLOTS[i];
+    const slot = SLOTS[b.slot ?? i]; // slot：指定用哪個位置（沒給就照順序）
     el.className = `btn${i === 0 ? ' big' : ''}`;
     el.textContent = b.label;
     Object.assign(el.style, {
