@@ -958,11 +958,12 @@ export class View3D {
     this.conferenceDuel.className = 'conference-duel';
     this.conferenceDuel.hidden = true;
     this.conferenceDuel.innerHTML = `<strong></strong><div class="conference-duel-scores">
-      <div><span>老闆</span><b class="conference-boss-score"></b></div>
+      <div><span>老闆</span><b class="conference-boss-score"></b><div class="conference-boss-quote" hidden></div></div>
       <div><span>你</span><div class="conference-die"><div>${playerDieHtml}</div></div>
       <b class="conference-player-score"></b></div>
       </div>`;
     this.conferenceDie = this.conferenceDuel.querySelector('.conference-die');
+    this.conferenceBossQuote = this.conferenceDuel.querySelector('.conference-boss-quote');
     this.stage.append(this.conferenceDuel);
     this.managementLabels = Object.fromEntries(this.game.coworkers.map(c => [c.id,
       el('lead-panel management-npc', '<strong></strong><progress max="100"></progress><small></small>')]));
@@ -2284,6 +2285,10 @@ export class View3D {
     const data = playing ? management.presentation : null;
     const panel = this.conferencePanel;
     const dice = data?.dice;
+    const bossWon = dice?.[1] != null && !data.rollId && dice[0] > dice[1];
+    const quote = bossWon ? data.line : '';
+    this.conferenceBossQuote.hidden = !quote;
+    if (quote && this.conferenceBossQuote.textContent !== quote) this.conferenceBossQuote.textContent = quote;
     panel.hidden = !data || !!dice;
     this.conferenceDuel.hidden = !dice;
     this.conferenceSpeech.hidden = !data?.line && !dice?.[0];
@@ -2304,7 +2309,7 @@ export class View3D {
       }
       if (!this.conferenceSpeech.hidden) {
         const [line, bossDie] = this.conferenceSpeech.children;
-        line.textContent = data.line ? `老闆：「${data.line}」` : '';
+        line.textContent = data.line && !quote ? `老闆：「${data.line}」` : '';
         bossDie.hidden = !data.dice?.[0];
         bossDie.textContent = data.dice?.[0] ? `🎲 ${data.dice[0]} 點` : '';
         this.placeWorkPanel(this.conferenceSpeech, this.pHead(this.boss, 0.85));

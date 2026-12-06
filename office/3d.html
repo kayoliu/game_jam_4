@@ -311,6 +311,10 @@
     .conference-duel-scores > div:first-child { border-right: 1px solid #ffe09855; }
     .conference-duel-scores span { font-size: 24px; }
     .conference-duel-scores b { color: #ffe098; font-size: 38px; font-variant-numeric: tabular-nums; }
+    .conference-boss-quote { position: relative; margin: 5px 8px 0; padding: 5px 10px; border-radius: 8px;
+      background: #fff1ce; color: #36262b; font-size: 22px; line-height: 1.25; }
+    .conference-boss-quote::before { content: ''; position: absolute; bottom: 100%; left: 50%; margin-left: -6px;
+      border: 6px solid transparent; border-top: 0; border-bottom-color: #fff1ce; }
     .conference-die { --die-size: 64px; --die-half: 32px; width: var(--die-size); height: var(--die-size); perspective: 260px; }
     .conference-die > div { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transform: rotateX(var(--die-x, 0deg)) rotateY(var(--die-y, 0deg)); }
     .conference-die .die-face { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center; padding: 5px; box-sizing: border-box; background: #fff1ce; border: 2px solid #dcb675; border-radius: 6px; backface-visibility: hidden; }
