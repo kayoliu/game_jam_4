@@ -22,12 +22,19 @@ document.addEventListener('touchend', (e) => {
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
 // 手機第一次點畫面就切全螢幕、鎖橫向（Android Chrome 支援；iPhone 不支援，要用「加入主畫面」）
+// 橫向鎖定只在全螢幕期間有效：一離開全螢幕（輸入名字 / 房號時收鍵盤、按返回鍵、系統通知）鎖就解開，
+// 畫面會轉回直式。所以不能只做一次 → 之後每次點畫面，只要不在全螢幕就再進一次、再鎖一次。
+// 正在打字（點輸入框、鍵盤開著）時不動，不然畫面會在打字途中轉來轉去。
 if (matchMedia('(pointer: coarse)').matches && document.documentElement.requestFullscreen) {
-  addEventListener('pointerup', function goFull() {
-    removeEventListener('pointerup', goFull);
+  const typing = (el) => !!el?.closest?.('input, textarea, select, [contenteditable]');
+  let asking = false;
+  addEventListener('pointerup', (e) => {
+    if (asking || document.fullscreenElement || typing(e.target) || typing(document.activeElement)) return;
+    asking = true;
     document.documentElement.requestFullscreen({ navigationUI: 'hide' })
       .then(() => screen.orientation?.lock?.('landscape'))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { asking = false; });
   });
 }
 
@@ -241,10 +248,11 @@ window.addEventListener('blur', () => {
 });
 
 // 手機觸控（kayo）：左半邊虛擬搖桿，右下按鈕；非上班畫面點一下 = 空白鍵（商店 / 升級要點卡片）
-// 順序 = 位置：工作（大）、換一份（左）、跑（工作正上方，大拇指往上就按得到）、鏡頭
-const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'cycle', label: '換一份' }, { key: 'run', label: '🏃跑' }, { key: 'cam', label: '鏡頭' }];
+// 工作（大）、跑（工作正上方，大拇指往上就按得到）。「換一份」「鏡頭」兩顆拿掉了（鍵盤 Q / C 還在）；
+// 角色預覽頁（?preview=crew）沒有別的操作，只留鏡頭
+const BUTTONS = [{ key: 'work', label: '工作' }, { key: 'run', label: '🏃跑', slot: 2 }];
 const touch = createTouchControls({
-  buttons: crewPreview ? BUTTONS.filter(b => b.key === 'cam') : BUTTONS,
+  buttons: crewPreview ? [{ key: 'cam', label: '鏡頭' }] : BUTTONS,
   isPlaying: () => game.mode === 'play',
   canTap: () => !menu.isOpen && (['map', 'daySlot', 'lose', 'bell', 'bill'].includes(game.mode) || (game.mode === 'reward' && !view.rewardDone)),
   onTap: () => { unlockAudio(); onSpace(); },

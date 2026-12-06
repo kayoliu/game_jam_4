@@ -26,7 +26,8 @@ export function createGameSkin(game, view, stage, { work, releaseWork, cycle, ca
   stage.append(actions);
   let pointer = null;
   const release = () => { pointer = null; actions.querySelector('.held')?.classList.remove('held'); };
-  for (const [label, icon, fn] of [['工作 / 長按休息', 'play', work], ['換一份 Q', 'switch', cycle], ['鏡頭 C', 'computer', camera]]) {
+  // 「換一份」「鏡頭」按鈕拿掉了：鍵盤 Q / C 照舊
+  for (const [label, icon, fn] of [['工作 / 長按休息', 'play', work]]) {
     const b = document.createElement('button');
     b.type = 'button';
     const comicIcon = { play: 'work', switch: 'switch', computer: 'camera' }[icon];
@@ -110,7 +111,6 @@ export function createGameSkin(game, view, stage, { work, releaseWork, cycle, ca
       load.querySelector('small').textContent = `${game.tasks.length}/${TUNE.taskCap} 份${game.tasks.length >= TUNE.taskCap ? ' · 滿了！' : game.tooMuch ? ' · 過量' : ''}`;
       load.classList.toggle('danger', game.tooMuch);
       heading.textContent = game.tasks.length ? `工作 ${game.tasks.length}/${TUNE.taskCap}${queue.scrollWidth > queue.clientWidth ? '　↔ 捲動' : ''}` : '暫無工作';
-      actions.children[1].disabled = game.candidatesAt(game.here()).length < 2;
       // 工作鈕的字跟著情境換：工作飛過來 = 彈回、站在同事 / 玩家旁邊 = 甩鍋
       const workLabel = game.incoming?.length ? '↩ 彈回去' : !game.minigame && game.here() === 'coworker' ? '甩鍋' : '工作 / 長按休息';
       const span = actions.children[0].lastElementChild;

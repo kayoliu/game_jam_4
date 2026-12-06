@@ -1059,13 +1059,13 @@ export class View3D {
       workGame: `🎯 到對應工作站按 ${key} 開始，再跟著頭頂提示操作`,
       done: '✅ 完成！KPI ↑、壓力 ↓　KPI 是錢，下班可以在商店買能力',
       filing: '📁 整理資料要去檔案櫃，等移動的文件對齊虛線再按',
-      many: `📚 手上越多份，壓力漲越快；壓力高會一直扣體力　${touch ? '「換一份」' : 'Q'} 切換要做的`,
+      many: `📚 手上越多份，壓力漲越快；壓力高會一直扣體力　${touch ? '' : 'Q 切換要做的'}`,
       combo: '🔥 連續完成「不同種類」的工作才會累積連擊，同一種做再多也不加；KPI 和減壓都會加倍',
       slack: `💧 到飲水機按住 ${key} 可回體力、降壓力。☕ 在咖啡機按一下 ${key} 可立即減壓。`,
       boss: '❗ 老闆要出來了！摸魚被看到會加壓力',
       phone: '📞 電話響了！走過去接，是很快就能做完的小任務',
-      pass: `🙋 到同事桌旁，${touch ? '點「換一份」選工作，再點「甩鍋」' : '按 Q 選工作，再按空白鍵甩鍋'}。老闆在看時，沒有甩鍋券就會被抓。`,
-      mp_pass: `🎯 到玩家的藍圈座位，${touch ? '點「換一份」選工作，再點「甩鍋」' : '按 Q 選工作，再按空白鍵甩鍋'}。也可以${touch ? '點「🎯 甩鍋」' : '按 E'}遠端選人。老闆在看時，沒有甩鍋券就會被抓。`,
+      pass: `🙋 到同事桌旁，${touch ? '點「甩鍋」' : '按 Q 選工作，再按空白鍵甩鍋'}。老闆在看時，沒有甩鍋券就會被抓。`,
+      mp_pass: `🎯 甩鍋給其他玩家：按住「🎯 甩鍋」往外拖，角色身上會拉出一條拋物線，把地上的圈圈拖到那個人身上（變金色）再放開。圈圈裡沒人不會丟出去。老闆在看時甩會被抓，甩完要等 5 秒`,
       mp_bounce: `↩ 別人甩過來時，畫面中間會跳出「彈回」按鈕：等圈圈縮到對齊、按鈕變金色的瞬間按下去 = 彈回給他。按歪了會更慘`,
     }[id] ?? '';
   }
@@ -1782,6 +1782,21 @@ export class View3D {
       text = `🏥 住院中，明天回來上班｜觀戰中　${g.dayName} ${g.clock()}　離下班 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}（約 ${sec} 秒）`;
     } else text = '📦 你被開除了｜觀戰中　（點這裡 / 空白鍵 看結算）';
     if (e.textContent !== text) e.textContent = text;
+  }
+
+  // 遊戲座標（x, y；h = 離地高度，3D 單位）→ 螢幕座標（client 像素）。甩鍋瞄準線用
+  screenOf(x, y, h = 0) {
+    const v = new THREE.Vector3(wx(x), h, wz(y)).project(this.camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+  }
+  // 螢幕座標 → 地板上的遊戲座標（射線打不到地板回傳 null）
+  groundAt(cx, cy) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((cx - r.left) / r.width * 2 - 1, 1 - (cy - r.top) / r.height * 2), this.camera);
+    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    return hit ? { x: hit.x * S + W / 2, y: hit.z * S + H / 2 } : null;
   }
 
   // 工作站 → 角色動作（其他玩家用；跟自己角色的對照一樣）
