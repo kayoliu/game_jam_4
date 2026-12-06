@@ -228,6 +228,16 @@ const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+// 看過的教學提示存在 sessionStorage：同一個分頁重玩 / 重新整理都不會再跳，關掉瀏覽器再開才會重新教
+// （server/bot.mjs 也會用到 Game，Node 裡沒有 sessionStorage，所以都包 try）
+const TIPS_KEY = 'office.tipsSeen';
+function loadTipsSeen() {
+  try { return new Set(JSON.parse(globalThis.sessionStorage?.getItem(TIPS_KEY) || '[]')); } catch { return new Set(); }
+}
+function saveTipsSeen(seen) {
+  try { globalThis.sessionStorage?.setItem(TIPS_KEY, JSON.stringify([...seen])); } catch {}
+}
+
 export class Game {
   constructor({ practiceRank = null } = {}) {
     this.practiceRank = practiceRank;
@@ -252,7 +262,7 @@ export class Game {
     this.tomorrow = [];         // 商店買的明天限定道具
     this.today = [];            // 今天生效的道具
     this.nextPocket = null;
-    this.tipsSeen = new Set();  // 第一天教學提示，出現過的不再出現
+    this.tipsSeen = loadTipsSeen(); // 教學提示看過的不再出現：死掉重玩、重新整理都記得，關掉瀏覽器才重來
     this.passTotal = 0;         // 整輪甩出去幾份（含彈回去的），結算「年度甩鍋王」
     this.bounceTotal = 0;       // 整輪彈回去幾次
     this.rank = this.practiceRank ?? 0; // RANKS 的 index
@@ -287,6 +297,7 @@ export class Game {
   tipOnce(id, extra = {}) {
     if (this.noTips || this.tipsSeen.has(id)) return; // 多人模式不出教學
     this.tipsSeen.add(id);
+    saveTipsSeen(this.tipsSeen);
     this.emit('tip', { id, ...extra });
   }
 
