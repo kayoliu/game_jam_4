@@ -1,5 +1,5 @@
 // 3D 版入口：規則在 game3d.js（2D 版仍用 game.js），畫面是 View3D，F1 開調參面板。
-import { Game, COWORKERS } from './game3d.js';
+import { Game, COWORKERS, TUNE } from './game3d.js';
 import { View3D } from './view3d.js';
 import { unlockAudio } from './sfx.js';
 import { createTouchControls } from './touch.js';
@@ -87,6 +87,7 @@ import('./tunepanel3d.js').then((m) => m.initTunePanel(game)).catch((err) => con
 // ---------- 多人（網址有 ?room= 才啟用） ----------
 // 其他玩家依座位順序坐進同事的位置（阿明 → 小美 → 小陳），站過去按工作鍵 = 甩鍋給他
 const net = netFromUrl();
+if (net && (params.get('room') ?? '').startsWith('甩鍋測試')) game.drainScale = TUNE.passTestDrain; // 測試房：體力掉慢一點，才練得到彈回
 game.multi = !!net; // 多人：送醫院 = 住院觀戰一天，隔天回來上班（被開除才真的出局）
 view.net = net;
 view.netWaiting = false;

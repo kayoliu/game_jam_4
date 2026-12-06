@@ -20,6 +20,7 @@ export const TUNE = {
   stressRamp: 3,            // 一天結束時壓力上升速度是早上的幾倍（線性漸增，1 = 不變）
   drainRamp: 3,             // 一天結束時壓力扣體力的力道是早上的幾倍（1 = 不變）
   stressTick: 3,          // 幾秒結算一次
+  passTestDrain: 0.25,      // 甩鍋測試房的體力消耗倍率（被狂甩壓力一直滿，照正常扣會馬上住院）
   baseDrain: 2,             // 每次結算的基本體力消耗
   stressDrainMax: 3,        // 早上滿壓力時每次額外扣的體力，隨時間放大
   // 壓力回饋：壓力低跑得快一點，壓力高就變慢（比例 = 壓力 / 壓力上限）
@@ -232,6 +233,7 @@ export class Game {
     this.workGames = new WorkMinigames(this);
     this.remoteSeats = {};      // 多人：同事位置 id → { id, name, out, hosp }（其他玩家坐在這個位置）
     this.remoteHosp = {};       // 多人：其他玩家 id → 是否住院中（從 status 來）
+    this.drainScale = 1;        // 體力消耗倍率：甩鍋測試房調低（TUNE.passTestDrain），不然撐不到一分鐘就送醫院
     this.multi = false;         // 多人模式：送醫院改成「住院一天、隔天回來」（main3d.js / bot.mjs 設定）
     this.newRun();
   }
@@ -513,7 +515,7 @@ export class Game {
   }
   // 現在每次結算會扣多少體力
   // 壓力是相對壓力上限算的：拉霸拿到「抗壓」時，同樣的壓力扣比較少體力
-  get drainPerTick() { return TUNE.baseDrain + this.stressRatio * TUNE.stressDrainMax * this.mod.drain * this.dayRamp(TUNE.drainRamp); }
+  get drainPerTick() { return (TUNE.baseDrain + this.stressRatio * TUNE.stressDrainMax * this.mod.drain * this.dayRamp(TUNE.drainRamp)) * this.drainScale; }
   // 隨一天時間過去，壓力上升 / 體力扣點越來越兇：09:00 = ×1，18:00 = ×max（線性）
   dayRamp(max) { return 1 + (max - 1) * clamp(this.time / TUNE.daySeconds, 0, 1); }
 

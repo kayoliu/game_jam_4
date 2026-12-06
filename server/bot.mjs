@@ -48,6 +48,7 @@ export class Bot {
     this.game = new Game();
     this.game.multi = true;  // 多人規則：送醫院 = 住院一天，隔天回來
     this.cfg = opts.passTest ? PASS_TEST : EASY;
+    if (opts.passTest) this.game.drainScale = TUNE.passTestDrain; // 測試房：AI 也別太快住院，不然沒人甩鍋
     this.target = null;      // { x, y, kind: 'station' | 'coworker', id, hold }
     this.thinkT = 0;
     this.workT = 0;          // 小遊戲還要多久出手
@@ -109,6 +110,15 @@ export class Bot {
       case 'daySlot': // 拉完霸：看一下結果再按準備，等伺服器說大家一起上班（go）
         this.flowT -= dt;
         if (this.flowT <= 0 && !this.readySent) { this.readySent = true; this.send('ready'); }
+        break;
+      case 'bell': // 18:00 鐘響：畫面凍結幾秒，時間到 game3d 自己進帳單
+        g.update(dt, { dx: 0, dy: 0, work: false, workPressed: false, workPressCount: 0, workReleased: false, run: false });
+        g.drainEvents();
+        this.flowT = rand(1, 2);
+        break;
+      case 'bill': // 今日帳單：看一下就去商店
+        this.flowT -= dt;
+        if (this.flowT <= 0) { g.leaveBill(); this.flowT = rand(1, 2); }
         break;
       case 'shop': // 下班商店：隨便買買得起的，然後回家
         this.flowT -= dt;
