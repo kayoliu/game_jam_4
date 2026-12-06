@@ -46,7 +46,7 @@ for (let i = 0; i < 3; i++) {
       stat.pass++;
       players.find((q) => q.id === data.to)?.bot.onMsg({ t: 'pass', task: data.task, from: p.id, fromName: p.name });
     }
-  }, { passTest: true });
+  }, { passTest: i > 0 }); // 第 1 個是一般 AI（會認真做工作），另外兩個是狂甩鍋的測試 AI
   players.push(p);
 }
 const others = (p) => players.filter((q) => q !== p).map((q) => ({ id: q.id, name: q.name, seat: q.seat, out: q.out, bot: true }));
