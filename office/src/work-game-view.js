@@ -2,19 +2,21 @@
 import { MINIGAME_TASKS, WORK_MINIGAMES, SENIOR_MINIGAMES, FILE_CATEGORIES,
   expenseNearTarget, filingOffset } from './work-minigames.js';
 
-const MOBILE_V2_TYPES = new Set(['expense', 'clearBugs', 'reviseAgain', 'stampFiles']);
+const PANEL_GAP = 8;
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 
 const CSS = `
     #workGameUi { z-index: 1; }
     #workGame {
-      width: 240px; min-height: 74px; box-sizing: border-box; padding: 8px 12px;
+      width: 216px; height: 184px; box-sizing: border-box; padding: 8px 10px;
+      display: grid; grid-template-rows: 35px 1fr; align-items: center; pointer-events: none;
       background: #171923; border: 3px solid #090a0e; box-shadow: 3px 3px #0008;
       text-align: center; font-size: 22px; line-height: 24px;
     }
     #workGame[hidden], #workGame [hidden], #workGrade[hidden] { display: none; }
     #workGameTitle { display:flex; align-items:center; justify-content:center; gap:7px; font-size:19px; }
-    .work-symbol, .work-face { font-size:32px; line-height:36px; }
+    .work-symbol { font-size: 26px; line-height: 28px; }
+    .work-face { font-size: 32px; line-height: 36px; }
     .staff-meter > span { font-size:25px; line-height:28px; }
     .work-timing { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
     .work-track { flex: 1; position: relative; height: 22px; background: #333640; border: 2px solid #090a0e; }
@@ -83,13 +85,13 @@ const CSS = `
     .work-stampFiles .senior-status { font-size: 20px; }
     .work-clearBugs .senior-notice { font-size: 22px; line-height: 26px; }
     .work-stampFiles .senior-notice { font-size: 15px; }
-    #workGame.mobile-v2.work-stampFiles { width: 216px; padding-block: 5px; }
+    .work-stampFiles .senior-work { margin-top: 0; }
     #workGame .senior-icons.file-sorting-row { height: auto; }
     .file-sorting { width: 100%; }
-    .file-current { font-size: 38px; line-height: 42px; }
+    .file-current { font-size: 32px; line-height: 34px; }
     .file-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
     .file-option { border: 2px solid #485069; padding: 2px; font-size: 14px; line-height: 16px; }
-    .file-option span { display: block; font-size: 28px; line-height: 32px; }
+    .file-option span { display: block; font-size: 25px; line-height: 27px; }
     .file-option[aria-checked="true"] { border-color: #ffd968; background: #39373d; }
     .ticket .t-steps .delivery-status { font-size: 14px; }
     .ticket .t-steps .delivery-done { opacity: 1; }
@@ -278,31 +280,46 @@ export class WorkGameView {
     this.bugCue.style.top = `${Math.min(innerHeight - 24, button.bottom + 1)}px`;
   }
 
-  placeMobilePanel(x, y, cardBottom) {
+  controlBounds() {
+    const obstacles = [...document.querySelectorAll('#touch.playing .btn, #touch .base, #touch .knob, #touchControls:not([hidden]) #touchWork, #touchControls:not([hidden]) #touchStick, #rankControls')]
+      .map((el) => el.getBoundingClientRect()).filter((rect) => rect.width > 0);
+    const idleZone = document.querySelector('#touch.playing .zone.idle');
+    if (idleZone) {
+      const zone = idleZone.getBoundingClientRect();
+      const hint = getComputedStyle(idleZone, '::after');
+      const left = zone.left + parseFloat(hint.left);
+      const bottom = zone.bottom - parseFloat(hint.bottom);
+      obstacles.push({ left, bottom, right: left + parseFloat(hint.width) + parseFloat(hint.borderLeftWidth) + parseFloat(hint.borderRightWidth),
+        top: bottom - parseFloat(hint.height) - parseFloat(hint.borderTopWidth) - parseFloat(hint.borderBottomWidth) });
+    }
+    return obstacles;
+  }
+
+  placePanel(x, y, cardBottom, touch) {
     const bounds = this.stage.getBoundingClientRect();
     const scale = bounds.height / this.stage.clientHeight;
     const panel = this.workGame;
-    // 保持 V2 面板的字級，以 CSS px 顯示，不跟著 3D 場景縮小。
+    // 抵消場景縮放，讓九款面板在桌機和手機維持相同的 CSS px 尺寸。
     const width = panel.offsetWidth;
     const height = panel.offsetHeight;
-    const left = Math.max(0, bounds.left) + 8;
-    const right = Math.max(left, Math.min(innerWidth, bounds.right) - width - 8);
-    const bottom = Math.min(innerHeight, bounds.bottom) - height - 8;
-    const top = Math.min(bottom, bounds.top + (cardBottom + 8) * scale);
+    const left = Math.max(0, bounds.left) + PANEL_GAP;
+    const right = Math.max(left, Math.min(innerWidth, bounds.right) - width - PANEL_GAP);
+    const top = Math.max(0, bounds.top) + PANEL_GAP;
+    const bottom = Math.max(top, Math.min(innerHeight, bounds.bottom) - height - PANEL_GAP);
+    const belowCards = clamp(bounds.top + cardBottom * scale + PANEL_GAP, top, bottom);
     const preferredX = clamp(bounds.left + x * scale - width / 2, left, right);
-    const preferredY = clamp(bounds.top + y * scale - height - 12, top, bottom);
-    const obstacles = [...document.querySelectorAll('#touch.playing .btn, #touch .base, #touchControls:not([hidden]) #touchWork, #touchControls:not([hidden]) #touchStick')]
-      .map((el) => el.getBoundingClientRect()).filter((rect) => rect.width > 0);
+    const preferredY = clamp(bounds.top + y * scale - height - 12, belowCards, bottom);
+    const obstacles = touch ? this.controlBounds() : [];
     const xs = [preferredX, left, right];
-    const ys = [preferredY, top, bottom];
+    const ys = [preferredY, belowCards, top, bottom];
     for (const rect of obstacles) {
-      xs.push(clamp(rect.left - width - 8, left, right), clamp(rect.right + 8, left, right));
-      ys.push(clamp(rect.top - height - 8, top, bottom), clamp(rect.bottom + 8, top, bottom));
+      xs.push(clamp(rect.left - width - PANEL_GAP, left, right), clamp(rect.right + PANEL_GAP, left, right));
+      ys.push(clamp(rect.top - height - PANEL_GAP, top, bottom), clamp(rect.bottom + PANEL_GAP, top, bottom));
     }
     let posX = preferredX, posY = preferredY, best = Infinity;
     for (const px of xs) for (const py of ys) {
-      if (obstacles.some((r) => px < r.right + 8 && px + width > r.left - 8 && py < r.bottom + 8 && py + height > r.top - 8)) continue;
-      const distance = Math.hypot(px - preferredX, py - preferredY);
+      if (obstacles.some((r) => px < r.right + PANEL_GAP && px + width > r.left - PANEL_GAP && py < r.bottom + PANEL_GAP && py + height > r.top - PANEL_GAP)) continue;
+      const distance = Math.hypot(px - preferredX, py - preferredY) + 3 * Math.max(0, belowCards - py);
       if (distance < best) { best = distance; posX = px; posY = py; }
     }
     panel.style.transformOrigin = 'top left';
@@ -322,7 +339,7 @@ export class WorkGameView {
     const showGrade = result && (!filingResult || filingResult.age >= 0.26);
     this.workGame.hidden = !showBoard;
     this.workGrade.hidden = !showGrade;
-    const button = m && MOBILE_V2_TYPES.has(m.task.type) ? this.touchButton() : null;
+    const button = showBoard ? this.touchButton() : null;
     this.drawBugCue(m, button);
     if (!m && !result) return;
 
@@ -341,7 +358,7 @@ export class WorkGameView {
       const type = m?.task.type ?? filingResult.minigame;
       const task = MINIGAME_TASKS[type];
       const filing = type === 'filing';
-      this.workGame.className = `wui work-${type}${button?.width ? ' mobile-v2' : ''}`;
+      this.workGame.className = `wui work-${type}`;
       this.workSymbol.textContent = task.icon;
       this.workName.textContent = task.name;
       this.workTiming.hidden = filing || staff || senior;
@@ -371,11 +388,7 @@ export class WorkGameView {
         }
         this.workNeedle.style.left = `${m.pos * 100}%`;
       }
-      if (button?.width) this.placeMobilePanel(x, y, cardBottom);
-      else {
-        this.workGame.style.transformOrigin = '';
-        position(this.workGame);
-      }
+      this.placePanel(x, y, cardBottom, !!button?.width);
     }
     if (showGrade) {
       this.workGrade.textContent = result.reason === 'overheat' ? 'MISS 過熱' : result.grade.toUpperCase();

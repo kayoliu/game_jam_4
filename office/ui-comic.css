@@ -153,15 +153,14 @@ html.touch body #touch .btn.on { background:#805a1e; border-color:var(--comic-go
   border-bottom: 1px solid #ccb18f55; font-weight: 800;
 }
 #workGameUi .work-symbol {
-  display: grid; place-items: center; width: 39px; height: 39px;
+  display: grid; place-items: center; width: 30px; height: 30px;
   border-radius: 10px; background: #ffedc7; text-shadow: none; line-height: 1;
 }
 #workGameUi .work-printData .work-symbol {
   color: transparent;
-  background: #ffedc7 url(assets/ui/lowpoly/icon-printer.svg) center / 35px no-repeat;
+  background: #ffedc7 url(assets/ui/lowpoly/icon-printer.svg) center / 27px no-repeat;
 }
 #workGameUi #staffValue { font-size: 25px; line-height: 30px; color: var(--comic-gold); font-weight: 800; }
-#workGameUi .work-printData #staffCounter { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:3px 2px; }
 #workGameUi .work-printData #staffPapers { color:var(--comic-mint); font-size:15px; letter-spacing: -1px; }
 #workGameUi .staff-instruction, #workGameUi .senior-notice:not(.is-alert):not(.is-stop) { color:var(--comic-cream); }
 #workGameUi .staff-meter-track, #workGameUi .work-track { border-radius:6px; border-color:#a99079; }

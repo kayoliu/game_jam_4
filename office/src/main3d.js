@@ -9,6 +9,8 @@ import { createGameSkin } from './ui-skin.js';
 import { createPassUi } from './pass-ui.js';
 import { createLoading } from './loading.js';
 import { quality } from './quality.js';
+import { PROBATION_TASKS, STAFF_TASKS, SENIOR_TASKS } from './work-minigames.js';
+import { RANKS } from './progress3d.js';
 
 // 手機：連點 / 雙指不要放大頁面（iOS Safari 不理 viewport 的 user-scalable=no，要自己擋）
 // 只擋瀏覽器預設的縮放；遊戲用的是 pointer 事件，不受影響
@@ -16,7 +18,7 @@ for (const t of ['gesturestart', 'gesturechange', 'dblclick']) document.addEvent
 let lastTouchEnd = 0;
 document.addEventListener('touchend', (e) => {
   const now = performance.now();
-  if (now - lastTouchEnd < 350 && !e.target.closest?.('input')) e.preventDefault(); // 第二下太快 = 雙擊放大
+  if (now - lastTouchEnd < 350 && !e.target.closest?.('input, #rankControls button')) e.preventDefault(); // 第二下太快 = 雙擊放大
   lastTouchEnd = now;
 }, { passive: false });
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
@@ -38,9 +40,10 @@ if (matchMedia('(pointer: coarse)').matches && document.documentElement.requestF
   });
 }
 
-const game = new Game();
+const rankPractice = new URLSearchParams(location.hash.slice(1)).get('practice') === 'ranks';
+const game = new Game({ practiceRank: rankPractice ? 0 : null });
 const params = new URLSearchParams(location.search);
-const crewPreview = params.get('preview') === 'crew' && !params.has('room') && !params.has('multi');
+const crewPreview = !rankPractice && params.get('preview') === 'crew' && !params.has('room') && !params.has('multi');
 if (crewPreview) {
   game.coworkers = [
     ['admin', '行政', 575], ['it', 'IT', 710],
@@ -103,12 +106,12 @@ import('./tunepanel3d.js').then((m) => m.initTunePanel(game)).catch((err) => con
 
 // ---------- 多人（網址有 ?room= 才啟用） ----------
 // 其他玩家依座位順序坐進同事的位置（阿明 → 小美 → 小陳），站過去按工作鍵 = 甩鍋給他
-const net = netFromUrl();
+const net = rankPractice ? null : netFromUrl();
 if (net && (params.get('room') ?? '').startsWith('甩鍋測試')) game.drainScale = TUNE.passTestDrain; // 測試房：體力掉慢一點，才練得到彈回
 game.multi = !!net; // 多人：送醫院 = 住院觀戰一天，隔天回來上班（被開除才真的出局）
 view.net = net;
 view.netWaiting = false;
-game.noTips = !!net || localStorage.getItem('office.skipTips') === '1'; // 新手教學只在單人模式出現；按過「跳過教學」就不再出現
+game.noTips = rankPractice || !!net || localStorage.getItem('office.skipTips') === '1'; // 新手教學只在未跳過教學的正式單人模式出現
 
 // 開頭視窗：沒有房號 → 單人 / 多人選單；有房號 → 房間視窗（＋AI / －AI）
 const menu = createMenu({
@@ -116,7 +119,7 @@ const menu = createMenu({
   onSolo: () => { view.shownMode = null; },
   onEnter: () => { view.shownMode = null; },
 });
-if (crewPreview) menu.close();
+if (crewPreview || rankPractice) menu.close();
 else menu.open(net ? 'room' : params.has('multi') ? 'join' : 'main');
 
 function syncSeats() {
@@ -180,7 +183,7 @@ function onSpace() {
       else game.continueSlot();
       break;
     case 'reward': if (!view.rewardDone) view.skipReward(); break;
-    case 'lose': if (!net) game.newRun(); else view.toggleLoseOverlay(); break; // 多人：被開除後觀戰，空白鍵收起 / 打開結算
+    case 'lose': if (!net) restartRun(); else view.toggleLoseOverlay(); break; // 多人：被開除後觀戰，空白鍵收起 / 打開結算
   }
 }
 
@@ -198,6 +201,7 @@ view.onReroll = () => { unlockAudio(); game.reroll(); };
 
 window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('.lil-gui')) return; // 在調參面板裡打字，不要動到遊戲
+  if (e.target.closest?.('#rankControls button') && ['Enter', 'NumpadEnter', 'Space', 'Tab'].includes(e.code)) return;
   if ((game.mode === 'play' && WORK_KEYS.includes(e.code))
       || ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'F1', 'F3', 'F4'].includes(e.code)) e.preventDefault();
   unlockAudio();
@@ -212,7 +216,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') view.toggleCamera();
   if (e.code === 'KeyP') view.togglePixel();
   if (crewPreview) return;
-  if (e.code === 'KeyR' && !net) { game.newRun(); view.shownMode = null; return; } // R 一律從第 1 週週一重來；多人不能自己重來
+  if (e.code === 'KeyR' && !net) { restartRun(); return; } // R 一律從第 1 週週一重來；多人不能自己重來
   // 多人、還沒開始：B 加入 AI 玩家、N 移除
   if (net && !net.started && (e.code === 'KeyB' || e.code === 'KeyN')) net.send(e.code === 'KeyB' ? 'addBot' : 'removeBot');
   // 測試工具：F3 直接下班，F4 完成手上所有任務（多人時關掉）
@@ -291,6 +295,50 @@ const skin = createGameSkin(game, view, document.getElementById('stage'), {
   cycle: () => game.cycleFocus(),
   camera: () => view.toggleCamera(),
 });
+
+const practiceCards = [PROBATION_TASKS, STAFF_TASKS, SENIOR_TASKS];
+
+function restartRun() {
+  game.newRun();
+  view.shownMode = null;
+  if (!rankPractice) return;
+
+  keys.clear();
+  touch.poll();
+  workPressCount = 0;
+  workReleased = false;
+  view.resetRankPractice();
+  // 照正式流程套用上班加成，並先派一組所選職級的工作卡。
+  game.toDaySlot();
+  game.spinSlot();
+  game.continueSlot();
+  for (const type of practiceCards[game.practiceRank]) game.addTask(type, { urgency: 0 });
+}
+
+if (rankPractice) {
+  const controls = document.createElement('div');
+  controls.id = 'rankControls';
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', '切換試玩職位');
+  practiceCards.forEach((_, rank) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = RANKS[rank].name;
+    button.setAttribute('aria-pressed', String(rank === game.practiceRank));
+    button.addEventListener('click', () => {
+      unlockAudio();
+      button.blur();
+      game.practiceRank = rank;
+      restartRun();
+      for (const [index, item] of [...controls.children].entries()) {
+        item.setAttribute('aria-pressed', String(index === rank));
+      }
+    });
+    controls.appendChild(button);
+  });
+  document.body.appendChild(controls);
+  restartRun();
+}
 let last = performance.now();
 // 手機降到 30 fps：沒到間隔的 rAF 整幀跳過（遊戲更新 + 繪製都不做），last 只在真的處理時才更新，
 // 所以 dt 仍是「距離上次處理」的真實時間（一樣上限 0.05），遊戲速度不變。
