@@ -111,6 +111,9 @@ export class Bot {
         this.flowT -= dt;
         if (this.flowT <= 0 && !this.readySent) { this.readySent = true; this.send('ready'); }
         break;
+      case 'shiftChoice':
+        g.chooseShift(false);
+        break;
       case 'bell': // 18:00 鐘響：畫面凍結幾秒，時間到 game3d 自己進帳單
         g.update(dt, { dx: 0, dy: 0, work: false, workPressed: false, workPressCount: 0, workReleased: false, run: false });
         g.drainEvents();

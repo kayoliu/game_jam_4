@@ -47,6 +47,7 @@
   font-family:Impact,'Arial Black','Microsoft JhengHei',sans-serif;
   -webkit-text-stroke:0; text-shadow:none;
 }
+#tooMuch.is-overloaded ~ #banner:not(.promotion) { top:72%; }
 .banner-title {
   position:relative; isolation:isolate; transform:rotate(-3deg) skewX(-7deg);
   font-size:64px; font-weight:1000; line-height:1.18; letter-spacing:1px;
