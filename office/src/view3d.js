@@ -11,7 +11,7 @@ import { renderDailyRewards, updateDailyAction, setDailyReel } from './slot-ui.j
 import { sfx } from './sfx.js';
 import { WorkGameView } from './work-game-view.js';
 import { isWorkDelivery } from './work-minigames.js';
-import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance, preloadAnims } from './models.js';
+import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance, preloadAnims, limitFurnitureShadows } from './models.js';
 import { quality } from './quality.js';
 
 const S = 40;
@@ -35,9 +35,10 @@ const WALL_H = 3.2;
 
 // 工作時面向哪裡（rotation.y，0 = 面向鏡頭 +z）
 const JUMP_T = 0.42; // 完成工作跳一下的時間
+const WORK_IMPACT_T = 0.26;
 const FACE = { pc: Math.PI, boss: Math.PI, coffee: Math.PI, printer: 0, phone: Math.PI / 2, cooler: Math.PI / 2 };
 
-// ---------- 卡通風格：色階著色 + 描邊 ----------
+// ---------- 卡通風格：色階著色 ----------
 // 光影只分三階（暗 / 中 / 亮），邊界俐落
 const TOON_GRAD = (() => {
   const t = new THREE.DataTexture(new Uint8Array([110, 185, 255]), 3, 1, THREE.RedFormat);
@@ -46,32 +47,6 @@ const TOON_GRAD = (() => {
   return t;
 })();
 const toonMat = (p = {}) => new THREE.MeshToonMaterial({ gradientMap: TOON_GRAD, ...p });
-
-// 描邊：反轉外殼（同一個形狀放大一點、只畫背面、塗黑）
-const OUTLINE_W = 0.045;
-const OUTLINE_MAT = new THREE.MeshBasicMaterial({ color: 0x1b1410, side: THREE.BackSide });
-function addOutlines(root) {
-  const list = [];
-  root.traverse((o) => {
-    if (!o.isMesh || !o.castShadow || o.userData.outline || o.userData.noOutline) return;
-    if (o.material.transparent || o.material.isMeshBasicMaterial) return;
-    list.push(o);
-  });
-  for (const o of list) {
-    const ol = new THREE.Mesh(o.geometry, OUTLINE_MAT);
-    ol.userData.outline = true;
-    if (o.geometry === BOX) {
-      const { x, y, z } = o.scale;
-      if (Math.min(x, y, z) < 0.1) continue; // 紙張、貼紙這種薄片不描
-      ol.scale.set(1 + 2 * OUTLINE_W / x, 1 + 2 * OUTLINE_W / y, 1 + 2 * OUTLINE_W / z);
-    } else {
-      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-      const r = o.geometry.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z);
-      ol.scale.setScalar(1 + OUTLINE_W / Math.max(r, 0.05));
-    }
-    o.add(ol);
-  }
-}
 
 // ---------- 小工具 ----------
 const matCache = new Map();
@@ -413,12 +388,23 @@ export class View3D {
     this.buildRoom();
     this.buildFurniture();
     this.buildBossOffice();
+    limitFurnitureShadows(scene);
     this.buildStations();
     this.buildDebug();
 
     this.player = makeChar({ skin: 0xf1c7a0, shirt: 0xeef0f4, pants: 0x2b2f3a, shoe: 0x111111, hair: 0x5a3a22, tie: 0xb03a3a });
     this.boss = makeOfficeBoss(makeChar, box, cyl);
     scene.add(this.player.root, this.boss.root);
+    instance({ file: 'juwan_cat.glb' }, 0.95, { character: true }).then((model) => {
+      if (!model) return;
+      const mixer = new THREE.AnimationMixer(model.object);
+      const actions = {};
+      for (const [state, name] of Object.entries({ rest: 'Juwan_Idle_Breathe', walk: 'Juwan_Walk', pet: 'Juwan_Pet_Nuzzle' })) {
+        actions[state] = mixer.clipAction(THREE.AnimationClip.findByName(model.animations, name));
+      }
+      this.officeCat = { root: model.object, mixer, actions, state: null };
+      scene.add(model.object);
+    });
 
     // 同事：站在自己桌前，可以甩鍋的對象
     this.coworkerViews = {};
@@ -441,6 +427,7 @@ export class View3D {
       for (let i = 0; i < 6; i++) {
         const r = box(v.stack, 0.7, 0.14, 0.9, i % 2 ? 0xfafafa : 0xf0ede4, (Math.random() - 0.5) * 0.1, i * 0.15, (Math.random() - 0.5) * 0.1);
         r.rotation.y = (Math.random() - 0.5) * 0.3;
+        r.castShadow = false;
         r.visible = false;
         v.reams.push(r);
       }
@@ -449,7 +436,6 @@ export class View3D {
     // 粒子（紙片）
     this.particleGeo = new THREE.PlaneGeometry(0.2, 0.26);
 
-    addOutlines(scene);
     this.modelsReady = this.loadModels();
 
     this.bindDom();
@@ -927,6 +913,8 @@ export class View3D {
     };
     this.el = el;
     this.labels = {};
+    this.catLabel = el('stroke');
+    this.catLabel.hidden = true;
     for (const [id, s] of Object.entries(STATIONS)) {
       const icon = WORK_ICON[id]
         ? `<span class="station-icon"><img src="${workIcon(id)}" alt=""><img class="station-urgent" src="assets/ui/lowpoly/icon-urgent.svg" alt=""><img class="station-target" src="assets/ui/lowpoly/icon-target.svg" alt=""></span>`
@@ -2028,6 +2016,19 @@ export class View3D {
           this.shake = Math.max(this.shake, 0.18);
           break;
         }
+        case 'bossWorkLanded': {
+          const react = target => {
+            target.workImpactT = WORK_IMPACT_T;
+            this.burst(this.pHead(target, -0.5), 0xffdd93, 5, 2.5);
+          };
+          if (e.delivery.playerJobs.length) react(P);
+          for (const { coworker } of e.delivery.staff) {
+            if (coworker.out <= 0 && !coworker.remote?.out && !coworker.remote?.hosp) {
+              react(this.coworkerViews[coworker.id]);
+            }
+          }
+          break;
+        }
         case 'focus': {
           const t = g.focusTask();
           if (t) this.say('player', `先做 ${URGENCY[t.urgency].icon}${TASK_TYPES[t.type].name}`, 0xe3f2fd, 0x0d47a1);
@@ -2451,6 +2452,12 @@ export class View3D {
       c.squashT -= dt;
       sy = 1 - 0.28 * Math.max(0, c.squashT) / 0.14;
     }
+    if (c.workImpactT > 0) {
+      c.workImpactT = Math.max(0, c.workImpactT - dt);
+      const phase = 1 - c.workImpactT / WORK_IMPACT_T;
+      c.body.position.y += 0.32 * Math.sin(Math.PI * phase);
+      sy *= 1 - 0.12 * Math.cos(2 * Math.PI * phase) * (1 - phase);
+    }
     const sxz = 1 / Math.sqrt(sy);
     c.body.scale.set(sxz, sy, sxz);
   }
@@ -2458,6 +2465,18 @@ export class View3D {
   // ---------- 每幀 ----------
   update(dt) {
     const g = this.game, p = g.player, b = g.boss;
+    const cat = g.cat, visual = this.officeCat;
+    if (visual) {
+      visual.root.position.set(wx(cat.x), 0, wz(cat.y));
+      const turn = cat.angle - visual.root.rotation.y;
+      visual.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 10);
+      if (visual.state !== cat.state) {
+        visual.actions[visual.state]?.fadeOut(0.18);
+        visual.actions[cat.state].reset().fadeIn(0.18).play();
+        visual.state = cat.state;
+      }
+      visual.mixer.update(dt);
+    }
     const now = performance.now() / 1000;
     this.hintCool = (this.hintCool ?? 0) - dt;
 
@@ -2470,7 +2489,7 @@ export class View3D {
       running: p.running,
       // 電腦 = 坐下打字（彈鋼琴）；印表機、交給老闆 = 站著（模型版不坐，方塊版照樣擺手）
       working: working === 'cooler' || working === 'coffee' ? 'drink' : working === 'phone' ? 'phone' : working === 'pc' ? 'typing' : working ? 'stand' : null,
-      face: working ? FACE[working] : null,
+      face: working === 'pet' ? Math.atan2(cat.x - p.x, cat.y - p.y) : working ? FACE[working] : null,
     });
     P.root.visible = g.mode !== 'hospital'; // 多人住院中：人在醫院，辦公室裡看不到自己
     // 寫程式坐下（彈鋼琴動畫是坐姿）：椅子滑到身體下面，椅面壓低一點配合坐姿；離開就滑回去
@@ -2722,6 +2741,11 @@ export class View3D {
     this.renderer.render(this.scene, this.camera);
 
     // ----- 投影到 3D 的 DOM -----
+    this.catLabel.hidden = !visual || !g.canPetCat();
+    if (!this.catLabel.hidden) {
+      this.catLabel.textContent = cat.state === 'pet' ? '橘丸呼嚕中 ♥' : '橘丸 · 按住工作鍵撫摸';
+      this.place(this.catLabel, this.gp(cat.x, cat.y, 1.1));
+    }
     const head = this.pHead(P, 0.25);
     this.pocketProp.hidden = !g.pocketActive;
     if (g.pocketActive) {

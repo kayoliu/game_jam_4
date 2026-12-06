@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OVERWORKED! 循環動畫</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; }
+  .hero { position: relative; width: 100%; max-width: 1280px; margin: 0 auto; aspect-ratio: 1557 / 1010; overflow: hidden; }
+  .hero video { width: 100%; height: 100%; object-fit: cover; display: block; }
+</style>
+</head>
+<body>
+  <div class="hero">
+    <!-- 自動播放、無聲、循環；手機上 playsinline 避免全螢幕 -->
+    <video src="overworked_loop.mp4" poster="overworked_poster.webp"
+           autoplay muted loop playsinline preload="auto"></video>
+  </div>
+</body>
+</html>

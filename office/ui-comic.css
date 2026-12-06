@@ -136,6 +136,16 @@
 #buffs { bottom:22px; max-width:calc(100% - 650px); gap:5px; font-size:13px; }
 #buff { border:1px solid #f6dcac; border-radius:20px; background:var(--comic-panel); padding:4px 12px; color:var(--comic-cream)!important; }
 #drain { width:100%; color:#dfcbb9!important; }
+#officeNews {
+  position:absolute; left:50%; bottom:32px; transform:translateX(-50%);
+  width:max-content; max-width:43%; box-sizing:border-box; padding:8px 18px;
+  border:1px solid #b99778; border-radius:14px 14px 14px 3px;
+  background:#35292d; color:#fff1da; font-size:17px; line-height:1.4;
+  text-align:center; pointer-events:none; opacity:0; transition:opacity .35s ease;
+}
+#officeNews.visible { opacity:1; }
+#stage:not(.playing-layout) #officeNews,.crew-preview #officeNews { display:none; }
+@media (prefers-reduced-motion:reduce) { #officeNews { transition:none; } }
 /* Quiet playfield. Names are contextual; remote identities and tutorial previews remain available. */
 #stage.playing-layout .slabel { padding:2px; border-color:transparent; background:transparent; box-shadow:none; }
 #stage.playing-layout .slabel .station-name { display:none; }

@@ -11,7 +11,6 @@ function part(group, geometry, color, x, y, z) {
   const mesh = new THREE.Mesh(geometry, typeof color === 'number' ? surface(color) : color);
   mesh.position.set(x, y, z);
   mesh.castShadow = mesh.receiveShadow = true;
-  mesh.userData.noOutline = true;
   group.add(mesh);
   return mesh;
 }
