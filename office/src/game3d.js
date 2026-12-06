@@ -17,9 +17,9 @@ export const TUNE = {
   daySeconds: 120,        // 09:00 → 18:00 的實際秒數
   stressCarry: 0.2,         // 壓力留到隔天的比例（體力每天回滿）
   // 壓力 → 體力：每隔一段時間結算一次，壓力越高扣越多
-  stressRamp: 3,            // 一天結束時壓力上升速度是早上的幾倍（線性漸增，1 = 不變）
-  drainRamp: 3,             // 一天結束時壓力扣體力的力道是早上的幾倍（1 = 不變）
-  stressTick: 3,          // 幾秒結算一次
+  stressRamp: 1.2,            // 一天結束時壓力上升速度是早上的幾倍（線性漸增，1 = 不變）
+  drainRamp: 1.2,             // 一天結束時壓力扣體力的力道是早上的幾倍（1 = 不變）
+  stressTick: 4,          // 幾秒結算一次
   passTestDrain: 0.25,      // 甩鍋測試房的體力消耗倍率（被狂甩壓力一直滿，照正常扣會馬上住院）
   baseDrain: 2,             // 每次結算的基本體力消耗
   stressDrainMax: 3,        // 早上滿壓力時每次額外扣的體力，隨時間放大
@@ -28,26 +28,26 @@ export const TUNE = {
   stressHighAt: 0.7, stressHighSpeed: 0.8,
   // 壓力上升：手上任務越多漲越快
   stressFrom: 2,            // 手上超過這麼多份才開始漲
-  stressPerTask: 0.525,     // 每多一份，每秒漲多少
+  stressPerTask: 1,     // 每多一份，每秒漲多少
   taskCap: 10,              // 工作序列上限：老闆 / 客戶電話塞不進來的份數會變成壓力
-  stressOverflow: 9,        // 每份塞不進來的工作加多少壓力
-  tooMuchAt: 6,           // 任務 ≥ 這個數量 = TOO MUCH
-  stressTooMuch: 1.5,       // TOO MUCH 時每秒再多漲
-  stressMiss: 2.25,         // 計時條按歪
-  stressFail: 15,           // 爛攤子沒處理掉
-  stressCaught: 12,         // 摸魚 / 甩鍋被老闆看到
+  stressOverflow: 18,        // 每份塞不進來的工作加多少壓力
+  tooMuchAt: 5,           // 任務 ≥ 這個數量 = TOO MUCH
+  stressTooMuch: 6,       // TOO MUCH 時每秒再多漲
+  stressMiss: 4,         // 計時條按歪
+  stressFail: 20,           // 爛攤子沒處理掉
+  stressCaught: 16,         // 摸魚 / 甩鍋被老闆看到
   missLock: 0.3,            // 按歪後鎖住的秒數（防亂按）
   // 完成任務：加 KPI、減壓力（都會乘上連擊倍率）
   kpiDone: { code: 10, report: 20, call: 6, email: 10, filing: 20, client: 6,
     documentReport: 20, printData: 10, expense: 10, clearBugs: 10, reviseAgain: 20, stampFiles: 20 },
-  stressDone: { code: 10, report: 16, call: 7, email: 10, filing: 16, client: 7,
-    documentReport: 16, printData: 10, expense: 10, clearBugs: 10, reviseAgain: 16, stampFiles: 16 },
+  stressDone: { code: 20, report: 32, call: 14, email: 20, filing: 32, client: 14,
+    documentReport: 32, printData: 20, expense: 20, clearBugs: 20, reviseAgain: 32, stampFiles: 32 },
   // 連擊：每份都在時限內完成就一直接下去，有任務逾期就斷
   comboTiers: [[10, 2.5], [6, 2], [3, 1.5]], // [連擊數, 倍率]
   // 回體力（茶水間）
   slackRegen: 8,            // 摸魚每秒回體力
-  slackStress: 3,           // 摸魚每秒降壓力
-  coffeeRelief: 10,         // 一杯咖啡降低多少壓力
+  slackStress: 8,           // 摸魚每秒降壓力
+  coffeeRelief: 20,         // 一杯咖啡降低多少壓力
   // 走路 / 跑步（像素/秒）：預設走路不花體力；按住 Shift（手機：搖桿推到底）跑步
   walkSpeed: 230,           // 走路
   runSpeed: 340,            // 跑步
@@ -60,29 +60,29 @@ export const TUNE = {
   // 波次（難度隨天數上升，diffDays 天後到頂）
   diffDays: 15,
   bossFirst: 3,             // 上班後幾秒第一波
-  bossWarn: 2,              // 老闆出門前幾秒預告
-  bossInterval: [15, 8],    // 兩波之間幾秒：第 1 天 → 難度到頂
+  bossWarn: 3,              // 老闆出門前幾秒預告
+  bossInterval: [18, 15],    // 兩波之間幾秒：第 1 天 → 難度到頂
   waveBase: 2,              // 每波基本份數
   waveGrow: 3,              // 難度到頂時每波多幾份
   fridayExtra: 1,           // 週五每波再多幾份
-  phoneFirst: 7,
+  phoneFirst: 8,
   phoneInterval: [18, 11],
-  deadlineMul: [1, 0.7],    // 任務時限倍率：第 1 天 → 難度到頂
-  urgentChance: [0.2, 0.45],
+  deadlineMul: [0.6, 0.5],    // 任務時限倍率：第 1 天 → 難度到頂
+  urgentChance: [0.1, 0.3],
   // 甩鍋：站到同事旁邊把工作丟給他（沒有 KPI，不會斷連擊；怨氣上限依個性，見 TRAITS）
-  grudgeCool: 22,           // 每過這麼多秒，怨氣消 1
-  grudgeReturn: 2,          // 怨氣爆發時丟回幾份（都是 ⚡急）
-  messTime: 4,              // 逾期的工作冒煙幾秒才算搞砸，這段時間可以甩給同事
+  grudgeCool: 12,           // 每過這麼多秒，怨氣消 1
+  grudgeReturn: 1,          // 怨氣爆發時丟回幾份（都是 ⚡急）
+  messTime: 3,              // 逾期的工作冒煙幾秒才算搞砸，這段時間可以甩給同事
   messGrudge: 2,            // 甩爛攤子一次加幾格怨氣
-  messCaughtMul: 2,         // 甩爛攤子被老闆抓到，懲罰倍率
+  messCaughtMul: 1.5,         // 甩爛攤子被老闆抓到，懲罰倍率
   remotePassCool: 5,        // 多人：甩給玩家後幾秒內不能再甩（避免狂丟）；甩鍋鈕上有倒數條與秒數，彈回不會觸發
   // 多人：別人甩來的工作會先飛過來，落地那一刻按工作鍵 = 彈回去（「已讀不回」）
   bounceWindow: 1.2,        // 飛過來要幾秒
   bounceAt: 0.82,           // 落點時機（飛行進度的比例）
   bounceTol: 0.13,          // 前後多少比例內按都算準
   bounceMissDeadline: 0.6,  // 按歪了：吃下來，時限只剩這個比例
-  bounceMissStress: 7.5,    // 按歪了：壓力再加
-  snitchStress: 9,          // 抓耙子告狀一次加多少壓力（爛攤子 ×2），也會斷連擊
+  bounceMissStress: 15,    // 按歪了：壓力再加
+  snitchStress: 12,          // 抓耙子告狀一次加多少壓力（爛攤子 ×2），也會斷連擊
   snitchDelay: [4, 7],      // 抓耙子決定告狀後，過幾秒才起身走去老闆辦公室
   snitchWalk: 110,          // 她走去告狀的速度（像素/秒）：比你走路慢，衝過去碰到她就攔下來
   snitchCatch: 50,          // 離她多近算攔到
@@ -95,7 +95,7 @@ export const TUNE = {
   // 拉霸 / 抽卡
   rewardJackpot: 0.12,      // 週五升級拉霸三個轉出同一個（大獎，免代價）的機率
   cardBase: 3,              // 下班商店基本上架數
-  cardMoreDone: [10, 20],   // 當天完成數到這些門檻，各多上架 1 個
+  cardMoreDone: [8, 15],   // 當天完成數到這些門檻，各多上架 1 個
   cardRareCombo: 5,         // 最高連擊到這裡 → 稀有貨
   cardEpicCombo: 10,        // 最高連擊到這裡 → 史詩貨
   // KPI 是錢：下班在商店花掉；升職看「累積賺到的」，花掉不會掉職級
@@ -175,7 +175,7 @@ export const METERS = {
 export const TASK_TYPES = {
   code:   { name: '寫程式', icon: '💻', steps: ['pc'],                    hits: [4],       deadline: 30 },
   report: { name: '做報告', icon: '📄', steps: ['pc', 'printer', 'boss'], hits: [2, 2, 1], deadline: 40 },
-  call:   { name: '回電話', icon: '📞', steps: ['phone'],                 hits: [3],       deadline: 15 },
+  call:   { name: '回電話', icon: '📞', steps: ['phone'],                 hits: [3],       deadline: 20 },
   ...MINIGAME_TASKS,
 };
 
@@ -228,6 +228,16 @@ const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+// 看過的教學提示存在 sessionStorage：同一個分頁重玩 / 重新整理都不會再跳，關掉瀏覽器再開才會重新教
+// （server/bot.mjs 也會用到 Game，Node 裡沒有 sessionStorage，所以都包 try）
+const TIPS_KEY = 'office.tipsSeen';
+function loadTipsSeen() {
+  try { return new Set(JSON.parse(globalThis.sessionStorage?.getItem(TIPS_KEY) || '[]')); } catch { return new Set(); }
+}
+function saveTipsSeen(seen) {
+  try { globalThis.sessionStorage?.setItem(TIPS_KEY, JSON.stringify([...seen])); } catch {}
+}
+
 export class Game {
   constructor({ practiceRank = null } = {}) {
     this.practiceRank = practiceRank;
@@ -252,7 +262,7 @@ export class Game {
     this.tomorrow = [];         // 商店買的明天限定道具
     this.today = [];            // 今天生效的道具
     this.nextPocket = null;
-    this.tipsSeen = new Set();  // 第一天教學提示，出現過的不再出現
+    this.tipsSeen = loadTipsSeen(); // 教學提示看過的不再出現：死掉重玩、重新整理都記得，關掉瀏覽器才重來
     this.passTotal = 0;         // 整輪甩出去幾份（含彈回去的），結算「年度甩鍋王」
     this.bounceTotal = 0;       // 整輪彈回去幾次
     this.rank = this.practiceRank ?? 0; // RANKS 的 index
@@ -287,6 +297,7 @@ export class Game {
   tipOnce(id, extra = {}) {
     if (this.noTips || this.tipsSeen.has(id)) return; // 多人模式不出教學
     this.tipsSeen.add(id);
+    saveTipsSeen(this.tipsSeen);
     this.emit('tip', { id, ...extra });
   }
 

@@ -194,7 +194,8 @@ export class Bot {
       } else if (t.hold) {
         input.work = true; // 摸魚：按住
       } else if (t.kind === 'coworker') {
-        input.workPressed = true; input.workPressCount = 1; // 甩鍋：按一下就走
+        // 甩鍋：玩家改用搖桿後，工作鍵在座位旁不再甩鍋 → AI 走到桌旁直接呼叫 passTask()（甩給站著的那一桌）
+        if (!g.minigame && !g.meter) g.passTask();
         this.target = null;
         this.thinkT = Math.min(this.thinkT, 0.3);
       } else if (g.focusTask()) {
