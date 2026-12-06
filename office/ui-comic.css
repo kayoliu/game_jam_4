@@ -1,4 +1,92 @@
 /* TOO MUCH / American cartoon v1. Shared tokens: design/UI風格指南.md. */
+#tooMuch {
+  position:absolute; left:50%; top:55%; width:max-content; max-width:90%;
+  font-family:Impact, 'Arial Black', sans-serif; font-size:78px; font-weight:900;
+  font-style:italic; line-height:1.15; letter-spacing:1px; white-space:nowrap;
+  color:#ffcf39; -webkit-text-stroke:0; pointer-events:none;
+  transform:translate(-50%,-50%) rotate(-5deg); opacity:0;
+  filter:drop-shadow(0 4px 0 #28171c); isolation:isolate;
+}
+#tooMuch span { position:relative; display:block; transform:skewX(-8deg); }
+#tooMuch span::before, #tooMuch span::after {
+  content:attr(data-text); position:absolute; inset:0; pointer-events:none;
+}
+#tooMuch span::before {
+  z-index:-1; color:#ff6546; -webkit-text-stroke:9px #28171c;
+  paint-order:stroke fill; text-shadow:-3px 3px 0 #a52b24,-6px 6px 0 #a52b24,-9px 9px 0 #28171c;
+}
+#tooMuch span::after {
+  background:linear-gradient(#fff7da 12%,#ffe477 40%,#ffc52f 60%,#ff8d29 100%);
+  background-clip:text; -webkit-background-clip:text; color:transparent;
+  -webkit-text-stroke:1px #fff0cf;
+}
+#tooMuch::before, #tooMuch::after {
+  content:''; position:absolute; right:104%; width:100px; height:5px;
+  background:linear-gradient(90deg,transparent,#ffc52f); transform:skewX(-30deg);
+  box-shadow:-20px 12px 0 -1px #ff6054; opacity:0;
+}
+#tooMuch::before { top:25%; }
+#tooMuch::after { top:65%; width:65px; }
+#tooMuch.is-overloaded { animation:too-much-brake .55s both; }
+#tooMuch.is-overloaded::before, #tooMuch.is-overloaded::after { animation:too-much-speed .55s both; }
+@keyframes too-much-brake {
+  0% { transform:translate(calc(-50% - 1100px),-50%) rotate(-9deg) scaleX(1.22); opacity:0; }
+  12% { opacity:1; }
+  55% { transform:translate(calc(-50% + 38px),-50%) rotate(-3deg) scaleX(.91); }
+  74% { transform:translate(calc(-50% - 12px),-50%) rotate(-6deg) scaleX(1.04); }
+  88% { transform:translate(calc(-50% + 4px),-50%) rotate(-4deg); }
+  100% { transform:translate(-50%,-50%) rotate(-5deg); }
+}
+@keyframes too-much-speed { 0%,65% { opacity:1; } 100% { opacity:0; } }
+@media (prefers-reduced-motion:reduce) {
+  #tooMuch.is-overloaded { animation:none; }
+  #tooMuch.is-overloaded::before, #tooMuch.is-overloaded::after { animation:none; }
+}
+/* 遊戲中升職跳字：用字形與職位色區分職級。 */
+#banner.promotion {
+  display:grid; justify-items:center; gap:4px; width:max-content;
+  max-width:90%; font-family:'Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif;
+  font-weight:900; line-height:1.08; letter-spacing:3px;
+  -webkit-text-stroke:0; pointer-events:none; isolation:isolate;
+  filter:drop-shadow(0 12px 12px #0008);
+}
+#banner.promotion .promotion-heading {
+  font-size:42px; color:#fff0cf;
+  -webkit-text-stroke:3px #28171c; paint-order:stroke fill;
+  text-shadow:0 2px 0 #fff9df,2px 4px 0 #b45e3d,4px 6px 0 #28171c;
+  animation:promotion-heading-pop .42s cubic-bezier(.2,1.7,.4,1) both;
+}
+#banner.promotion .promotion-name {
+  position:relative; display:block; padding:2px 22px 12px; font-size:78px; white-space:nowrap;
+  color:transparent; -webkit-text-stroke:5px #28171c; paint-order:stroke fill;
+  background:linear-gradient(180deg,
+    color-mix(in srgb,var(--promotion-color) 36%,white) 0%,
+    var(--promotion-color) 42%,
+    color-mix(in srgb,var(--promotion-color) 63%,#28171c) 100%);
+  -webkit-background-clip:text; background-clip:text;
+  filter:drop-shadow(0 0 14px color-mix(in srgb,var(--promotion-color) 55%,transparent));
+  animation:promotion-name-pop .55s .1s cubic-bezier(.18,1.55,.35,1) both;
+}
+#banner.promotion .promotion-name::before {
+  content:attr(data-text); position:absolute; inset:2px 22px 12px;
+  z-index:-1; transform:translate(6px,8px);
+  color:color-mix(in srgb,var(--promotion-color) 45%,#28171c);
+  -webkit-text-stroke:7px #28171c; paint-order:stroke fill;
+  -webkit-background-clip:border-box; background-clip:border-box;
+}
+@keyframes promotion-heading-pop {
+  from { opacity:0; transform:translateY(20px) scale(.65) rotate(-5deg); }
+  to { opacity:1; transform:translateY(0) scale(1) rotate(-5deg); }
+}
+@keyframes promotion-name-pop {
+  0% { opacity:0; transform:translateY(45px) scale(.35) rotate(5deg); }
+  75% { opacity:1; transform:translateY(-7px) scale(1.08) rotate(-3deg); }
+  100% { opacity:1; transform:translateY(0) scale(1) rotate(-3deg); }
+}
+@media (prefers-reduced-motion:reduce) {
+  #banner.promotion .promotion-heading,
+  #banner.promotion .promotion-name { animation:none; }
+}
 :root { --comic-ink:#28171c; --comic-cream:#fff0cf; --comic-gold:#ffc52f; --comic-red:#ff6054; --comic-mint:#55e6a2; --comic-cyan:#35d9ea; --comic-panel:rgba(39,25,30,.78); }
 #queueRail { background:linear-gradient(#20151cf2, #20151c99 85px, transparent 215px),linear-gradient(0deg,#20151cf0,transparent 120px); }
 #hud { height:76px; padding:10px 22px; gap:24px; color:var(--comic-cream); border-bottom:2px solid #ffdfab55; text-shadow:0 2px 0 var(--comic-ink); }

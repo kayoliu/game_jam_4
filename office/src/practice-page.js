@@ -123,7 +123,7 @@ export function mountPracticePage() {
     <div class="layer">
       <div id="redV" class="vignette"></div>
       <div id="darkV" class="vignette"></div>
-      <div id="tooMuch">TOO MUCH!</div>
+      <div id="tooMuch" aria-label="TOO MUCH!!"><span data-text="TOO MUCH!!">TOO MUCH!!</span></div>
       <div id="hud">
         <div id="clock">09:00</div>
         <div class="hm">考績<div class="bar" id="m-perf"><div class="fill"></div></div></div>

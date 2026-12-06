@@ -17,6 +17,14 @@ const S = 40;
 const wx = (x) => (x - W / 2) / S;
 const wz = (y) => (y - H / 2) / S;
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+const PROMOTION_COLORS = [
+  '#aebbd0', // 試用期
+  '#6ee2ce', // 正職員工
+  '#83ddff', // 資深專員
+  '#d0a4ff', // 組長
+  '#ffc27b', // 經理
+  '#ff9fb7', // 資深主管
+];
 const lerp = (a, b, t) => a + (b - a) * t;
 const WORK_ICON = {
   pc: 'computer', cabinet: 'cabinet', printer: 'printer', phone: 'phone', boss: 'boss-desk',
@@ -1238,6 +1246,7 @@ export class View3D {
     this.bannerLife = 0;
     this.bannerEl.style.opacity = 0;
     this.tooMuchEl.style.opacity = 0;
+    this.tooMuchEl.classList.remove('is-overloaded');
     this.cardsEl.innerHTML = '';
     this.cardsEl.className = '';
     this.overTitle.style.marginTop = `${top - 60}px`;
@@ -1334,7 +1343,9 @@ export class View3D {
       if (r?.absent) body = `<div class="p-stamp hosp">🏥 住院</div><div class="p-line">整天在醫院休養</div><div class="p-line">KPI +0</div>`;
       else if (r) body = `${r.hospital ? '<div class="p-stamp sick">🚑 出勤·送醫</div>' : '<div class="p-stamp att">✔ 出勤</div>'}${r.met === false ? '<div class="p-line p-warn">⚠ 業績沒達標</div>' : ''}<div class="p-line">KPI +${r.kpi}${r.quota ? ` / ${r.quota}` : ''}</div><div class="p-line">完成 ${r.done}　連擊 ${r.maxCombo}</div>${r.promotions.length ? `<div class="p-promo">🎊 ${r.promotions.at(-1)}</div>` : ''}`;
       else body = `<div class="p-line">每波 ${df.wave} 份</div><div class="p-line">間隔 ${Math.round(df.interval)} 秒</div>${d === 5 ? '<div class="p-promo">🎰 下班升級拉霸</div>' : ''}`;
-      return `<div class="page ${state}${r?.absent ? ' absent' : ''}"><div class="p-head">${name}</div><div class="p-num">${lv + 1}</div>${state === 'now' ? '<div class="p-token">🧑‍💼</div>' : ''}<div class="p-body">${body}</div></div>`;
+      const stamp = body.match(/<div class="p-stamp[^>]*>.*?<\/div>/)?.[0] ?? '';
+      body = body.replace(stamp, '');
+      return `<div class="page ${state}${r?.absent ? ' absent' : ''}"><div class="p-head">${name}</div><div class="p-date"><div class="p-num">${lv + 1}</div>${stamp}</div>${state === 'now' ? '<div class="p-token">🧑‍💼</div>' : ''}<div class="p-body">${body}</div></div>`;
     }).join('<div class="path"></div>');
 
     const next = g.nextRank;
@@ -1372,7 +1383,7 @@ export class View3D {
           ${perma ? `<div class="pm-list">${perma}</div>` : ''}
         </div>
       </div>
-      <button type="button" class="mp-go">▶ 開始 ${g.dayName} 的工作<small>${g.quota ? `今日目標 KPI ${g.quota}　` : ''}${g.today.length ? `道具 ${g.today.map((e) => e.icon).join('')} 生效　` : ''}空白鍵　先拉霸抽今天的好運</small></button>`;
+      <button type="button" class="mp-go"><span class="ui-direction" aria-hidden="true">▶</span> 開始 ${g.dayName} 的工作<small>${g.quota ? `今日目標 KPI ${g.quota}　` : ''}${g.today.length ? `道具 ${g.today.map((e) => e.icon).join('')} 生效　` : ''}空白鍵　先拉霸抽今天的好運</small></button>`;
     // Native button keyboard activation must not also trigger the global Space handler.
     this.mapEl.querySelector('.mp-go').addEventListener('keydown', e => {
       if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation();
@@ -1909,9 +1920,29 @@ export class View3D {
   }
 
   showBanner(text, color = 0xffffff, life = 1.6) {
+    this.bannerEl.classList.remove('promotion');
     this.bannerEl.textContent = text;
     this.bannerEl.style.color = hex(color);
     this.bannerLife = life;
+  }
+
+  showPromotion(rank) {
+    const index = RANKS.findIndex((item) => item.name === rank);
+    const color = PROMOTION_COLORS[index] ?? '#ffd54f';
+    const heading = document.createElement('span');
+    const name = document.createElement('strong');
+    heading.className = 'promotion-heading';
+    heading.textContent = '升 職 ！';
+    name.className = 'promotion-name';
+    name.textContent = rank;
+    name.dataset.text = rank;
+    this.bannerEl.replaceChildren(heading, name);
+    this.bannerEl.style.setProperty('--promotion-color', color);
+    this.bannerEl.style.color = color;
+    this.bannerEl.classList.remove('promotion');
+    void this.bannerEl.offsetWidth; // 連續升階也重新播放跳字動畫
+    this.bannerEl.classList.add('promotion');
+    this.bannerLife = 2.8;
   }
 
   play(events) {
@@ -1991,7 +2022,7 @@ export class View3D {
           sfx.win();
           P.jumpT = JUMP_T;
           this.setExpr(P, 'happy', 2.4);
-          this.showBanner(`🎊 升職！${e.rank}`, 0xffd54f, 2.4);
+          this.showPromotion(e.rank);
           this.burst(this.pHead(P, 0.2), 0xffd54f, 30, 8);
           break;
         case 'bossSay': {
@@ -2884,7 +2915,9 @@ export class View3D {
     if (this.bannerLife > 0) {
       this.bannerLife -= dt;
       this.bannerEl.style.opacity = Math.min(1, this.bannerLife * 2);
-      this.bannerEl.style.transform = `translate(-50%, -50%) scale(${1 + Math.max(0, this.bannerLife - 1.3) * 1.5})`;
+      this.bannerEl.style.transform = this.bannerEl.classList.contains('promotion')
+        ? 'translate(-50%, -50%)'
+        : `translate(-50%, -50%) scale(${1 + Math.max(0, this.bannerLife - 1.3) * 1.5})`;
     } else this.bannerEl.style.opacity = 0;
 
     // 暗角 + TOO MUCH
@@ -2894,11 +2927,12 @@ export class View3D {
     this.darkV.style.opacity = tired * (0.7 + 0.3 * Math.sin(now * 3));
     if (g.tooMuch && g.started && !g.over) {
       this.tooMuchPop = Math.max(0, (this.tooMuchPop ?? 0) - dt);
-      const pop = this.tooMuchPop;
-      this.tooMuchEl.style.opacity = Math.min(1, 0.35 + 0.25 * Math.sin(now * 10) + pop);
-      this.tooMuchEl.style.transform = `translate(-50%, -50%) scale(${1 + pop * 1.2 + 0.04 * Math.sin(now * 14)}) rotate(${Math.sin(now * 7) * 0.04}rad)`;
+      // Enter from the left once, then brake and hold the warning.
+      this.tooMuchEl.classList.add('is-overloaded');
+      this.tooMuchEl.style.opacity = 0.9 + 0.1 * Math.sin(now * 4);
       this.ticketsEl.style.transform = `translate(${(Math.random() - 0.5) * 4}px, ${(Math.random() - 0.5) * 4}px)`;
     } else {
+      this.tooMuchEl.classList.remove('is-overloaded');
       this.tooMuchEl.style.opacity = Math.max(0, (+this.tooMuchEl.style.opacity || 0) - dt * 3);
       this.ticketsEl.style.transform = '';
     }

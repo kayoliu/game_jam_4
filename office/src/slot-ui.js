@@ -113,7 +113,7 @@ export function updateDailyAction(view) {
   const waiting = !!view.netWaiting;
   button.disabled = waiting || !!(view.net && !view.net.connected);
   const label = document.createElement('span');
-  label.textContent = view.net ? (waiting ? '等待隊友' : '準備上班') : '▶ 開始上班';
+  label.innerHTML = view.net ? (waiting ? '等待隊友' : '準備上班') : '<span class="ui-direction" aria-hidden="true">▶</span> 開始上班';
   button.replaceChildren(label);
   if (!waiting) { const key = document.createElement('kbd'); key.textContent = 'SPACE'; button.append(key); }
   view.cardsEl.querySelector('.daily-net').textContent = view.net ? view.netReadyLine() : '';
