@@ -28,6 +28,8 @@ const PROMOTION_ART = {
   '資深主管': 'director-orange',
   '經理': 'manager-gold',
 };
+// 升職橫幅：用縮過的 900px 版（原檔 1774px、每張 1.1–1.5MB，橫幅只顯示 2.8 秒，手機上來不及載）
+const promotionSrc = (art) => 'assets/ui/comic/promotion-title-' + art + '-v1-900.png';
 const lerp = (a, b, t) => a + (b - a) * t;
 const WORK_ICON = {
   pc: 'computer', cabinet: 'cabinet', printer: 'printer', phone: 'phone', boss: 'boss-desk',
@@ -1283,6 +1285,7 @@ export class View3D {
   // 坐在同事位置上的玩家：手上幾份、壓力
   remoteStatus(r) {
     const st = this.net?.status[r.id];
+    if (r.off && !r.out) return '📴 斷線中，等他連回來';
     if (r.hosp && !r.out) return '🏥 住院中，明天回來';
     if (r.out || !st) return '';
     return `📄 ${st.tasks} 份｜壓力 ${Math.round(st.stress / st.stressMax * 100)}%`;
@@ -1536,6 +1539,7 @@ export class View3D {
       const st = n.status[p.id];
       const name = esc(p.name);
       if (p.out) return `<div class="np out">💀 ${name}　出局</div>`;
+      if (p.offline) return `<div class="np out">📴 ${name}　斷線中（等他連回來）</div>`;
       if (st?.mode === 'hospital') return `<div class="np out">🏥 ${name}　住院中（明天回來）</div>`;
       const icon = p.bot ? '🤖' : '🎮';
       if (!st) return `<div class="np">${icon} ${name}　…</div>`;
@@ -1928,7 +1932,7 @@ export class View3D {
     if (!art) return this.showBanner('升職！' + rank);
     const image = document.createElement('img');
     image.alt = '升職！' + rank;
-    image.src = 'assets/ui/comic/promotion-title-' + art + '-v1.png';
+    image.src = promotionSrc(art);
     this.bannerEl.classList.add('promotion');
     this.bannerEl.replaceChildren(image);
     this.bannerLife = 2.8;
@@ -2329,7 +2333,7 @@ export class View3D {
       c.place.textContent = t.mess ? '找同事甩鍋' : `去${STATIONS[station].name}`;
       c.e.classList.toggle('urgent-shake', mostUrgent?.id === t.id);
       c.e.classList.toggle('urgent-fast', ratio < 0.25);
-      c.e.querySelector('.t-countdown').textContent = `${Math.ceil(Math.max(0, t.mess ? t.messLeft : t.timeLeft))}s`;
+      (c.countdown ??= c.e.querySelector('.t-countdown')).textContent = `${Math.ceil(Math.max(0, t.mess ? t.messLeft : t.timeLeft))}s`;
       c.time.style.width = `${Math.min(1, ratio) * 100}%`;
       c.time.style.background = hex(ratio > 0.5 ? 0x66bb6a : ratio > 0.25 ? 0xffca28 : 0xef5350);
       const need = t.step < def.steps.length ? g.needHits(t) : 0;
@@ -2650,7 +2654,7 @@ export class View3D {
       const lab = this.cwLabels[c.id];
       const gr = lab.lastElementChild;
       lab.dataset.base ??= lab.firstChild.textContent;
-      const nameText = c.remote ? `${c.remote.bot ? '🤖' : '🎮'} ${c.remote.name}${c.remote.out ? ' 💀出局' : hosp ? ' 🏥住院中' : ''}` : lab.dataset.base;
+      const nameText = c.remote ? `${c.remote.bot ? '🤖' : '🎮'} ${c.remote.name}${c.remote.out ? ' 💀出局' : c.remote.off ? ' 📴斷線' : hosp ? ' 🏥住院中' : ''}` : lab.dataset.base;
       if (lab.firstChild.textContent !== nameText) lab.firstChild.textContent = nameText;
       lab.classList.toggle('remote', !!c.remote);
       lab.classList.toggle('near-player', !!isNear);
@@ -2764,7 +2768,9 @@ export class View3D {
     this.hemi.intensity = sky.hemiI * 1.45 * (1 - tired * 0.5);
 
     this.debugGroup.visible = this.debug;
-    this.renderer.render(this.scene, this.camera);
+    // 行事曆、主選單是整張不透明的畫面：底下的 3D（約 600 個 draw call ＋ 陰影）不用畫，手機少發燙
+    const covered = this.menuCovers || this.mapEl.style.display === 'block';
+    if (!covered) this.renderer.render(this.scene, this.camera);
 
     // ----- 投影到 3D 的 DOM -----
     this.catLabel.hidden = !visual || !g.canPetCat();
@@ -2893,6 +2899,8 @@ export class View3D {
       : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}　${COARSE.matches ? '搖桿推到底跑步' : 'Shift 跑步'}`;
     this.hud.drain.style.color = g.drainPerTick - TUNE.baseDrain >= TUNE.stressDrainMax * 0.6 || low ? '#ff8a80' : '#c9cbd6';
     const next = g.practiceRank === null ? g.nextRank : null, cur = RANKS[g.rank];
+    // 下一個職級的升職橫幅先在背景載好，升職那一刻才不會空白
+    if (next && this.promoPreloaded !== next.name && PROMOTION_ART[next.name]) { this.promoPreloaded = next.name; new Image().src = promotionSrc(PROMOTION_ART[next.name]); }
     this.hud.rank.textContent = g.rankName;
     this.hud.kpiNum.textContent = next ? `${g.kpi}/${next.kpi}` : String(g.kpi);
     this.drawHudMeter(this.hud.kpi, next ? Math.min(100, (g.kpi - cur.kpi) / (next.kpi - cur.kpi) * 100) : 100, { color: 0xffd54f });

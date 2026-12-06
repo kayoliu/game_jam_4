@@ -2,6 +2,8 @@
 //   1. 「🎯 甩鍋」搖桿（外圈 ＋ 中間圓鈕，手機、電腦同一個樣子）：按住往外拖 = 瞄準，圓鈕跟著手指在外圈裡移動。角色身上拉出一條拋物線、地上出現落點圈圈，
 //      圈圈罩到其他玩家（看他的人現在站哪，不是座位）就亮起來；放開 = 甩給他。
 //      圈圈裡沒人時放開不會丟出去、也不進冷卻。拖得越遠丟得越遠，拖回按鈕上放開 = 取消。
+//      電腦（沒有觸控）不顯示搖桿：按住 G = 瞄準（落點跟著滑鼠游標），放開 G = 甩出去，Esc 取消。
+//      滑鼠還沒動過就瞄最近的人。右下角只留一個小小的「G 甩鍋」提示（顯示冷卻秒數，不能按）。
 //   2. 別人甩過來時，畫面中間跳出「↩ 彈回」鈕（圈圈對齊時按才彈得回去）
 // 都掛在 body 上（固定在螢幕、不跟舞台縮放），這樣手機上夠大，也不會被左半邊的搖桿區蓋住。
 // const passUi = createPassUi(game, view);  每格呼叫 passUi.update()
@@ -47,6 +49,20 @@ html.touch #passFab { right: calc(158px + env(safe-area-inset-right)); bottom: c
 html.touch #passAim text { font-size: 16px; }
 #passAim.hit text { stroke: #6d4c00; }
 #passAim.warn text { stroke: #8b0000; }
+/* 電腦版：不能按的小提示，顯示按鍵和冷卻 */
+#passKey { position: fixed; z-index: 60; right: 34px; bottom: 96px; padding: 6px 12px; border-radius: 10px; pointer-events: none;
+  font: 700 15px "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; color: #fff; background: rgba(40,28,48,.78); border: 2px solid rgba(225,190,231,.7); }
+#passKey b { display: inline-block; min-width: 20px; margin-right: 6px; padding: 0 5px; border-radius: 5px; text-align: center; background: #8e24aa; }
+#passKey.off { opacity: .55; }
+/* 冷卻中：放大、顯示剩幾秒，底下一條進度條（--p 0–100，填滿 = 可以再甩） */
+#passKey.cool { opacity: 1; padding: 8px 14px 12px; font-size: 17px; border-color: #9e9e9e; background: rgba(40,42,56,.9); }
+#passKey.cool b { background: #616161; }
+#passKey .cd { margin-left: 8px; font-size: 24px; color: #ffd54f; vertical-align: -2px; }
+#passKey.cool::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 5px; height: 4px; border-radius: 2px;
+  background: linear-gradient(90deg, #ce93d8 calc(var(--p, 0) * 1%), rgba(255,255,255,.2) 0); }
+#passKey.flash { animation: passKeyReady .45s ease-in-out 3; }
+@keyframes passKeyReady { 50% { box-shadow: 0 0 22px 8px #ffd54f; border-color: #ffd54f; } }
+#passKey.aim { border-color: #ffd54f; }
 #bounceBtn { left: 50%; bottom: 24%; transform: translateX(-50%); min-width: 190px; padding: 16px 26px; border-radius: 40px; font-size: 26px; text-align: center; color: #fff; cursor: pointer;
   background: rgba(230,81,0,.92); border: 4px solid #ffcc80; box-shadow: 0 6px 0 rgba(0,0,0,.45); }
 #bounceBtn small { display: block; font-size: 14px; font-weight: 400; }
@@ -61,7 +77,11 @@ export function createPassUi(game, view) {
   style.textContent = CSS;
   document.head.appendChild(style);
   const mk = (id) => { const e = document.createElement('div'); e.id = id; e.hidden = true; document.body.appendChild(e); return e; };
-  const fab = mk('passFab'), bounce = mk('bounceBtn');
+  const fab = mk('passFab'), bounce = mk('bounceBtn'), keyTip = mk('passKey');
+  // 電腦（沒有觸控操作）= 用 G 鍵；touch.js 會在觸控裝置的 <html> 加上 touch
+  const desktop = () => !document.documentElement.classList.contains('touch');
+  let mouse = null; // 滑鼠游標最後的位置（按 G 瞄準用）
+  addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') mouse = { x: e.clientX, y: e.clientY }; }, { passive: true });
   // 瞄準線（SVG）：拋物線、落點圈圈、目標名字、按鈕上的拖曳把手
   const svg = document.createElementNS(SVGNS, 'svg');
   svg.id = 'passAim';
@@ -72,7 +92,7 @@ export function createPassUi(game, view) {
   const knob = fab.firstChild;
   document.body.appendChild(svg);
 
-  let lastFab = '', lastBounce = '', lastCool = false;
+  let lastFab = '', lastBounce = '', lastCool = false, lastTip = '';
   let aim = null; // 瞄準中：{ id（pointerId）, ox, oy（按下的位置）, dx, dy（拖了多少）, target（圈圈罩到的同事）, point（落點） }
 
   // 可以甩的對象：其他玩家（出局、住院中的不算）和 AI 同事。單人、多人都用同一個搖桿
@@ -95,8 +115,25 @@ export function createPassUi(game, view) {
     const len = Math.hypot(aim.dx, aim.dy);
     aim.target = null;
     aim.point = null;
-    if (len < AIM_DEAD) return;
     const p = game.player;
+    if (aim.key) {
+      // G 鍵瞄準：落點 = 滑鼠指的地板（太遠就停在最遠距離）；滑鼠沒動過 = 直接瞄最近的人
+      let g = mouse ? view.groundAt(mouse.x, mouse.y) : null;
+      if (!g) {
+        let best = Infinity;
+        for (const c of seats()) { const q = posOf(c), d = Math.hypot(q.x - p.x, q.y - p.y); if (d < best) { best = d; g = { x: q.x, y: q.y }; } }
+        if (!g) return;
+      }
+      const d = Math.hypot(g.x - p.x, g.y - p.y) || 1, k = Math.min(1, AIM_RANGE / d);
+      aim.point = { x: Math.max(40, Math.min(W - 40, p.x + (g.x - p.x) * k)), y: Math.max(110, Math.min(H - 40, p.y + (g.y - p.y) * k)) };
+      let best = AIM_HIT;
+      for (const c of seats()) {
+        const q = posOf(c), dd = Math.hypot(q.x - aim.point.x, q.y - aim.point.y);
+        if (dd <= best) { best = dd; aim.target = c; }
+      }
+      return;
+    }
+    if (len < AIM_DEAD) return;
     const ps = view.screenOf(p.x, p.y, 0);
     const g = view.groundAt(ps.x + aim.dx / len * 120, ps.y + aim.dy / len * 120);
     if (!g) return;
@@ -142,7 +179,7 @@ export function createPassUi(game, view) {
     // 字不要跑出螢幕左右邊
     labelEl.setAttribute('x', Math.max(150, Math.min(innerWidth - 150, ls.x))); labelEl.setAttribute('y', ls.y + 44);
     const job = curTask();
-    labelEl.textContent = !hit ? '圈圈裡沒有人' : warn ? `⚠ 老闆在看！甩給 ${nameOf(t)} 會被抓` : `放開 → 甩給 ${nameOf(t)}${job ? `　${taskText(job)}` : ''}`;
+    labelEl.textContent = !hit ? '圈圈裡沒有人' : warn ? `⚠ 老闆在看！甩給 ${nameOf(t)} 會被抓` : `${aim.key ? '放開 G' : '放開'} → 甩給 ${nameOf(t)}${job ? `　${taskText(job)}` : ''}`;
   }
 
   const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
@@ -150,7 +187,7 @@ export function createPassUi(game, view) {
     if (!aim || (e && e.pointerId !== aim.id)) return;
     const a = aim;
     aim = null;
-    try { fab.releasePointerCapture(a.id); } catch { /* 已經放開了 */ }
+    if (!a.key) try { fab.releasePointerCapture(a.id); } catch { /* 已經放開了 */ }
     if (!fire || !usable()) return;
     if (!a.point) return; // 沒拖出去就放開 = 取消
     const t = curTask();
@@ -176,22 +213,37 @@ export function createPassUi(game, view) {
   fab.addEventListener('pointercancel', (e) => endAim(e, false));
   fab.addEventListener('click', stop);
   knob.addEventListener('animationend', () => fab.classList.remove('flash')); // 閃完就收起來
+  keyTip.addEventListener('animationend', () => keyTip.classList.remove('flash'));
   bounce.addEventListener('pointerdown', (e) => { stop(e); game.bounceTap = true; });
   for (const t of ['pointerup', 'click']) bounce.addEventListener(t, stop);
   // 鍵盤：瞄準中按 Esc 取消（名單選人拿掉了，E 不再有作用）
   function handleKey(e) {
     if (aim && e.code === 'Escape') { endAim(null, false); e.preventDefault(); return true; }
+    // 電腦：按住 G 開始瞄準（放開在下面的 keyup）
+    if (e.code === 'KeyG' && desktop() && usable()) {
+      if (!e.repeat && !aim) {
+        const w = game.passBlockReason(curTask(), true);
+        if (w) game.emit('hint', { text: w });
+        else aim = { id: 'key', key: true, dx: 0, dy: 0, target: null, point: null };
+      }
+      e.preventDefault();
+      return true;
+    }
     return false;
   }
+  addEventListener('keyup', (e) => { if (e.code === 'KeyG' && aim?.key) endAim(null, true); });
+  addEventListener('blur', () => { if (aim?.key) endAim(null, false); }); // 切到別的視窗：取消，不要卡在瞄準
 
   function update() {
     const can = usable();
     if (!can && aim) endAim(null, false);
     // ---- 甩鍋鈕 ----
-    fab.hidden = !can;
+    const pc = desktop();
+    fab.hidden = !can || pc;
+    keyTip.hidden = !can || !pc;
     // 冷卻剛結束（從有倒數變成 0）：閃一下提醒可以再甩
     const cool = game.passCool > 0;
-    if (lastCool && !cool) fab.classList.add('flash');
+    if (lastCool && !cool) { fab.classList.add('flash'); keyTip.classList.add('flash'); }
     lastCool = cool;
     if (can) {
       const w = game.passBlockReason(curTask(), true);
@@ -209,6 +261,14 @@ export function createPassUi(game, view) {
       fab.classList.toggle('off', !!w && !aim);
       fab.classList.toggle('aim', !!aim);
       fab.classList.toggle('hit', !!aim?.target);
+      if (pc) {
+        const tip = cool ? `<b>G</b>甩鍋冷卻<span class="cd">${Math.ceil(game.passCool)}s</span>` : aim ? (aim.target ? '<b>G</b>放開甩出去' : '<b>G</b>用滑鼠瞄準') : '<b>G</b>甩鍋';
+        if (tip !== lastTip) keyTip.innerHTML = lastTip = tip;
+        keyTip.classList.toggle('cool', cool);
+        if (cool) keyTip.style.setProperty('--p', Math.max(0, Math.min(100, (1 - game.passCool / TUNE.remotePassCool) * 100)).toFixed(1));
+        keyTip.classList.toggle('off', !cool && !!w && !aim);
+        keyTip.classList.toggle('aim', !!aim);
+      }
     }
     drawAim();
     // ---- 彈回鈕 ----

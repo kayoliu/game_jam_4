@@ -101,7 +101,7 @@ if (crewPreview) {
   view.modelsReady.then(() => {
     const missing = game.coworkers.filter(c => !view.coworkerViews[c.id].model).map(c => c.name);
     if (!view.player.model) missing.push('主角');
-    hint.textContent = missing.length ? `模型載入失敗：${missing.join('、')}` : 'WASD 或方向鍵移動　・　按住 Shift 跑步　・　P 切換像素效果';
+    hint.textContent = missing.length ? `模型載入失敗：${missing.join('、')}` : 'WASD 或方向鍵移動　・　按住 Shift 跑步　・　按住 G 甩鍋　・　P 切換像素效果';
   });
 }
 // 調參面板（F1）：手機用不到就不載（網址加 ?tune=1 可強制載入）；載不到也不影響遊戲
@@ -125,10 +125,11 @@ const menu = createMenu({
 if (crewPreview || rankPractice) menu.close();
 else menu.open(net ? 'room' : params.has('multi') ? 'join' : 'main');
 
+let missedGo = false; // 斷線期間錯過「大家一起上班」：下次該按準備時直接上班
 function syncSeats() {
   const map = {};
   net.others.sort((a, b) => a.seat - b.seat).slice(0, COWORKERS.length)
-    .forEach((p, i) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out, bot: p.bot }; });
+    .forEach((p, i) => { map[COWORKERS[i].id] = { id: p.id, name: p.name, out: p.out, bot: p.bot, off: !!p.offline }; }); // off = 斷線中，不能甩給他
   game.setRemoteSeats(map);
 }
 
@@ -152,6 +153,18 @@ if (net) {
     if (game.mode !== 'daySlot' || !view.netWaiting) return;
     view.netWaiting = false;
     game.continueSlot();
+  });
+  // 斷線重連之後對帳：斷線期間沒收到 / 沒送出去的訊息在這裡補
+  net.on('welcome', (m) => {
+    if (!m.rejoin) return;
+    if (game.mode === 'lose') net.send('out');           // 斷線時被開除：伺服器還不知道
+    if (m.missedGo) missedGo = true;                      // 大家已經開工了
+    if (view.netWaiting) {
+      if (missedGo) { missedGo = false; view.netWaiting = false; if (game.mode === 'daySlot') game.continueSlot(); }
+      else if (!m.ready) net.send('ready');               // 「準備」沒送到，再送一次
+    }
+    net.send('status', { s: netStatus() });
+    view.updateNet();
   });
   net.on('pass', (m) => game.receiveTask(m.task, m.fromName, m.from)); // 先飛過來，可以彈回去；住院中不收
   net.on('status', (m) => game.setRemoteStatus(m.from, m.s)); // 誰住院中 → 不能甩給他
@@ -181,7 +194,8 @@ function onSpace() {
     case 'daySlot':
       if (!view.slotDone) view.skipSlot();
       else if (net) { // 多人：按準備，等大家一起上班
-        if (!view.netWaiting && net.connected) { view.netWaiting = true; net.send('ready'); view.updateNet(); }
+        if (missedGo) { missedGo = false; game.continueSlot(); } // 斷線時大家已經開工：不用等，直接上班
+        else if (!view.netWaiting && net.connected) { view.netWaiting = true; net.send('ready'); view.updateNet(); }
       }
       else game.continueSlot();
       break;
@@ -213,7 +227,7 @@ window.addEventListener('keydown', (e) => {
     if (menu.screen === 'room' && (e.code === 'KeyB' || e.code === 'KeyN')) net.send(e.code === 'KeyB' ? 'addBot' : 'removeBot');
     return;
   }
-  if (net && passUi.handleKey(e)) return;
+  if (passUi.handleKey(e)) return; // 甩鍋：按住 G 瞄準、Esc 取消（單人、多人都一樣）
   const workWasHeld = keyboardWorkHeld() || touchWorkHeld || skin.held;
   keys.add(e.code);
   if (e.code === 'KeyP') view.togglePixel();
@@ -379,6 +393,7 @@ function frame(now) {
   view.play(events);
   // 畫面跟著遊戲階段切換（地圖 / 拉霸 / 上班 / 商店 / 週五升級 / 送醫院・開除）
   if (game.mode !== view.shownMode) view.showStage();
+  view.menuCovers = menu.isOpen && menu.screen === 'main'; // 主選單是整張不透明的圖：底下的 3D 不用畫
   view.update(dt);
   skin.update(events, dt);
   passUi.update();
