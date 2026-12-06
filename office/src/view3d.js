@@ -1319,9 +1319,10 @@ export class View3D {
       const lv = (wk - 1) * 5 + i;
       const df = g.diffAt(lv, d === 5);
       let body;
-      if (r) body = `<div class="p-stamp">${r.met === false ? '⚠ 沒達標' : '✔ 下班'}</div><div class="p-line">KPI +${r.kpi}${r.quota ? ` / ${r.quota}` : ''}</div><div class="p-line">完成 ${r.done}　連擊 ${r.maxCombo}</div>${r.promotions.length ? `<div class="p-promo">🎊 ${r.promotions.at(-1)}</div>` : ''}`;
+      if (r?.absent) body = `<div class="p-stamp hosp">🏥 住院</div><div class="p-line">整天在醫院休養</div><div class="p-line">KPI +0</div>`;
+      else if (r) body = `${r.hospital ? '<div class="p-stamp sick">🚑 出勤·送醫</div>' : '<div class="p-stamp att">✔ 出勤</div>'}${r.met === false ? '<div class="p-line p-warn">⚠ 業績沒達標</div>' : ''}<div class="p-line">KPI +${r.kpi}${r.quota ? ` / ${r.quota}` : ''}</div><div class="p-line">完成 ${r.done}　連擊 ${r.maxCombo}</div>${r.promotions.length ? `<div class="p-promo">🎊 ${r.promotions.at(-1)}</div>` : ''}`;
       else body = `<div class="p-line">每波 ${df.wave} 份</div><div class="p-line">間隔 ${Math.round(df.interval)} 秒</div>${d === 5 ? '<div class="p-promo">🎰 下班升級拉霸</div>' : ''}`;
-      return `<div class="page ${state}"><div class="p-head">${name}</div><div class="p-num">${lv + 1}</div>${state === 'now' ? '<div class="p-token">🧑‍💼</div>' : ''}<div class="p-body">${body}</div></div>`;
+      return `<div class="page ${state}${r?.absent ? ' absent' : ''}"><div class="p-head">${name}</div><div class="p-num">${lv + 1}</div>${state === 'now' ? '<div class="p-token">🧑‍💼</div>' : ''}<div class="p-body">${body}</div></div>`;
     }).join('<div class="path"></div>');
 
     const next = g.nextRank;
@@ -1528,8 +1529,9 @@ export class View3D {
   showShop() {
     const g = this.game, v = g.verdict;
     const notices = [];
-    if (g.hospitalDay) notices.push('明天出院');
-    if (v?.quota && !v.met) notices.push(`業績未達標 · 警告 ${v.strikes}/${TUNE.strikesMax}`);
+    if (g.skipTomorrow) notices.push(`${g.tomorrowName}住院 · ${g.backDay.name}回來上班`);
+    else if (g.hospitalDay) notices.push('明天出院');
+    if (v?.quota && !v.met) notices.push(v.excused ? '業績未達標 · 送醫不記警告' : `業績未達標 · 警告 ${v.strikes}/${TUNE.strikesMax}`);
     if (g.promotions.length) notices.push(`升職至${g.promotions.at(-1)}`);
     this.setOverlay('', [], 60);
     this.overlay.classList.add('comic-shop');
@@ -1568,7 +1570,7 @@ export class View3D {
     bar.className = 'shop-bar';
     bar.innerHTML = `<button class="reroll"${g.wallet < TUNE.shopReroll ? ' disabled' : ''}>重新進貨 · ${TUNE.shopReroll} KPI <small>0</small></button>`
       + '<span class="shop-feedback" role="status"></span>'
-      + `<button class="leave">${g.friday ? '升級拉霸' : '下班回家'} <small>空白鍵</small></button>`;
+      + `<button class="leave">${g.rewardNext ? '升級拉霸' : g.skipTomorrow ? '去住院' : '下班回家'} <small>空白鍵</small></button>`;
     bar.querySelector('.shop-feedback').textContent = this.shopMsg || '';
     bar.querySelector('.reroll').addEventListener('click', () => this.onReroll?.());
     bar.querySelector('.leave').addEventListener('click', () => this.onSpace?.());
@@ -2120,9 +2122,9 @@ export class View3D {
           break;
         case 'phoneRing': sfx.phone(); this.floatAt(this.gp(STATIONS.phone.x + 100, STATIONS.phone.y - 50, 2), '📞 鈴鈴鈴！', 0x81c784); break;
         case 'gameOver': (e.result === 'win' ? sfx.win : sfx.lose)(); break;
-        case 'bell': // 18:00 下班鐘：畫面凍結、鏡頭拉遠、沒做完的工作冒煙退場
-          sfx.bell();
-          this.showBanner('🔔 18:00 下班了！', 0xffd54f, 2.6);
+        case 'bell': // 18:00 下班鐘：畫面凍結、鏡頭拉遠、沒做完的工作冒煙退場（單人送醫也走這裡，提早收工）
+          if (e.hospital) { sfx.lose(); this.showBanner(`🚑 體力耗盡，送醫院！${g.backDay.name}回來上班`, 0xff8a80, 2.6); }
+          else { sfx.bell(); this.showBanner('🔔 18:00 下班了！', 0xffd54f, 2.6); }
           this.shake = 0.3;
           this.smokeT = 0;
           this.bellDust = e.left;
