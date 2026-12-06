@@ -256,7 +256,7 @@ export class WorkMinigames {
       return;
     }
     m.value++;
-    m.noticeUntil = 0;
+    this.showSeniorNotice(m, '✓ 已歸入' + FILE_CATEGORIES[m.selected].name);
     if (m.value === m.target) {
       const grade = m.mistakes === 0 && m.elapsed <= cfg.perfectTime ? 'perfect' : 'good';
       this.game.finishMinigame(m, grade);
