@@ -28,26 +28,26 @@ export const TUNE = {
   stressHighAt: 0.7, stressHighSpeed: 0.8,
   // 壓力上升：手上任務越多漲越快
   stressFrom: 2,            // 手上超過這麼多份才開始漲
-  stressPerTask: 0.5,     // 每多一份，每秒漲多少
+  stressPerTask: 1,     // 每多一份，每秒漲多少
   taskCap: 10,              // 工作序列上限：老闆 / 客戶電話塞不進來的份數會變成壓力
-  stressOverflow: 9,        // 每份塞不進來的工作加多少壓力
+  stressOverflow: 18,        // 每份塞不進來的工作加多少壓力
   tooMuchAt: 5,           // 任務 ≥ 這個數量 = TOO MUCH
-  stressTooMuch: 3,       // TOO MUCH 時每秒再多漲
-  stressMiss: 2,         // 計時條按歪
-  stressFail: 10,           // 爛攤子沒處理掉
-  stressCaught: 8,         // 摸魚 / 甩鍋被老闆看到
+  stressTooMuch: 6,       // TOO MUCH 時每秒再多漲
+  stressMiss: 4,         // 計時條按歪
+  stressFail: 20,           // 爛攤子沒處理掉
+  stressCaught: 16,         // 摸魚 / 甩鍋被老闆看到
   missLock: 0.3,            // 按歪後鎖住的秒數（防亂按）
   // 完成任務：加 KPI、減壓力（都會乘上連擊倍率）
   kpiDone: { code: 10, report: 20, call: 6, email: 10, filing: 20, client: 6,
     documentReport: 20, printData: 10, expense: 10, clearBugs: 10, reviseAgain: 20, stampFiles: 20 },
-  stressDone: { code: 10, report: 16, call: 7, email: 10, filing: 16, client: 7,
-    documentReport: 16, printData: 10, expense: 10, clearBugs: 10, reviseAgain: 16, stampFiles: 16 },
+  stressDone: { code: 20, report: 32, call: 14, email: 20, filing: 32, client: 14,
+    documentReport: 32, printData: 20, expense: 20, clearBugs: 20, reviseAgain: 32, stampFiles: 32 },
   // 連擊：每份都在時限內完成就一直接下去，有任務逾期就斷
   comboTiers: [[10, 2.5], [6, 2], [3, 1.5]], // [連擊數, 倍率]
   // 回體力（茶水間）
   slackRegen: 8,            // 摸魚每秒回體力
-  slackStress: 4,           // 摸魚每秒降壓力
-  coffeeRelief: 10,         // 一杯咖啡降低多少壓力
+  slackStress: 8,           // 摸魚每秒降壓力
+  coffeeRelief: 20,         // 一杯咖啡降低多少壓力
   // 走路 / 跑步（像素/秒）：預設走路不花體力；按住 Shift（手機：搖桿推到底）跑步
   walkSpeed: 230,           // 走路
   runSpeed: 340,            // 跑步
@@ -81,8 +81,8 @@ export const TUNE = {
   bounceAt: 0.82,           // 落點時機（飛行進度的比例）
   bounceTol: 0.13,          // 前後多少比例內按都算準
   bounceMissDeadline: 0.6,  // 按歪了：吃下來，時限只剩這個比例
-  bounceMissStress: 7.5,    // 按歪了：壓力再加
-  snitchStress: 6,          // 抓耙子告狀一次加多少壓力（爛攤子 ×2），也會斷連擊
+  bounceMissStress: 15,    // 按歪了：壓力再加
+  snitchStress: 12,          // 抓耙子告狀一次加多少壓力（爛攤子 ×2），也會斷連擊
   snitchDelay: [4, 7],      // 抓耙子決定告狀後，過幾秒才起身走去老闆辦公室
   snitchWalk: 110,          // 她走去告狀的速度（像素/秒）：比你走路慢，衝過去碰到她就攔下來
   snitchCatch: 50,          // 離她多近算攔到

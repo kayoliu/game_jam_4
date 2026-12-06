@@ -28,7 +28,7 @@ export const STATS = {
 // per = 每出現一個給多少，jackpot = 三個一樣時直接給多少
 export const SLOT_SYMBOLS = {
   speed:   { icon: '👟', name: '跑得快', per: 0.10, jackpot: 0.50, text: (v) => `移動速度 +${Math.round(v * 100)}%` },
-  stress:  { icon: '🧘', name: '抗壓',   per: 15,   jackpot: 60,   text: (v) => `壓力上限 +${v}（同樣的壓力扣比較少體力）` },
+  stress:  { icon: '🧘', name: '抗壓',   per: 30,   jackpot: 120,  text: (v) => `壓力上限 +${v}（同樣的壓力扣比較少體力）` },
   stamina: { icon: '🔋', name: '體力',   per: 15,   jackpot: 60,   text: (v) => `體力上限 +${v}` },
   pass:    { icon: '🎫', name: '甩鍋券', per: 1,    jackpot: 4,    text: (v) => `甩鍋券 ×${v}（甩給同事不加怨氣、不會被抓、不會被告狀）` },
 };
@@ -54,8 +54,8 @@ export const UPGRADES = {
     apply: (m) => { m.stressGain *= 0.7; },                          cost: (m) => { m.warn = 0.8; } },
   printer:    { icon: '🖨️', name: '新印表機',   good: '印表機少按 1 下、綠區 +30%', bad: '難度 +2 天',
     apply: (m) => { m.printerHits -= 1; m.zoneSt.printer *= 1.3; },   cost: (m) => { m.extraDays += 2; } },
-  energy:     { icon: '🥤', name: '能量飲料',   good: '每杯咖啡減壓 ×1.5',         bad: '喝咖啡被老闆看到時額外加 12 點壓力',
-    apply: (m) => { m.coffeeRelief *= 1.5; },                        cost: (m) => { m.coffeeCaughtStress += 12; } },
+  energy:     { icon: '🥤', name: '能量飲料',   good: '每杯咖啡減壓 ×1.5',         bad: '喝咖啡被老闆看到時額外加 24 點壓力',
+    apply: (m) => { m.coffeeRelief *= 1.5; },                        cost: (m) => { m.coffeeCaughtStress += 24; } },
   postit:     { icon: '📝', name: '便利貼牆',   good: '所有任務時限 +15%',         bad: '難度 +2 天',
     apply: (m) => { m.deadline *= 1.15; },                           cost: (m) => { m.extraDays += 2; } },
   ergo:       { icon: '💺', name: '人體工學椅', good: '壓力扣體力 -25%',           bad: '摸魚回體力 -30%',
@@ -89,10 +89,10 @@ export const SHOP_ITEMS = {
 };
 
 export const POCKET_ITEMS = {
-  chocolate: { icon: '🍫', name: '巧克力棒', seconds: 1, stamina: 15, caughtStress: 3,
+  chocolate: { icon: '🍫', name: '巧克力棒', seconds: 1, stamina: 15, caughtStress: 6,
     description: '拆包 1 秒回 15 體力，被老闆看到會加壓力' },
-  ball: { icon: '🟡', name: '紓壓球', seconds: 4, relief: 3,
-    description: '每秒降 3 壓力，可分次捏，共 4 秒' },
+  ball: { icon: '🟡', name: '紓壓球', seconds: 4, relief: 6,
+    description: '每秒降 6 壓力，可分次捏，共 4 秒' },
 };
 
 // 貨的稀有度：當天最高連擊越高，抽到的卡越好（數值 × mult）
