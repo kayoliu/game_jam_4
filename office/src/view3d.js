@@ -479,7 +479,6 @@ export class View3D {
     this.renderer.domElement.classList.toggle('pixel', this.pixel);
   }
   togglePixel() { this.pixel = !this.pixel; this.applyPixel(); }
-  toggleCamera() { this.camMode = 1 - this.camMode; }
 
   // ---------- 房間 ----------
   buildRoom() {

@@ -99,7 +99,7 @@ if (crewPreview) {
   view.modelsReady.then(() => {
     const missing = game.coworkers.filter(c => !view.coworkerViews[c.id].model).map(c => c.name);
     if (!view.player.model) missing.push('主角');
-    hint.textContent = missing.length ? `模型載入失敗：${missing.join('、')}` : 'WASD 或方向鍵移動　・　按住 Shift 跑步　・　C 切換遠近　・　P 切換像素效果';
+    hint.textContent = missing.length ? `模型載入失敗：${missing.join('、')}` : 'WASD 或方向鍵移動　・　按住 Shift 跑步　・　P 切換像素效果';
   });
 }
 // 調參面板從 CDN 載入 lil-gui；載不到也不影響遊戲
@@ -214,7 +214,6 @@ window.addEventListener('keydown', (e) => {
   if (net && passUi.handleKey(e)) return;
   const workWasHeld = keyboardWorkHeld() || touchWorkHeld || skin.held;
   keys.add(e.code);
-  if (e.code === 'KeyC') view.toggleCamera();
   if (e.code === 'KeyP') view.togglePixel();
   if (crewPreview) return;
   if (e.code === 'KeyR' && !net) { restartRun(); return; } // R 一律從第 1 週週一重來；多人不能自己重來
@@ -253,11 +252,11 @@ window.addEventListener('blur', () => {
 });
 
 // 手機觸控（kayo）：左半邊虛擬搖桿，右下按鈕；非上班畫面點一下 = 空白鍵（商店 / 升級要點卡片）
-// 只剩「工作」一顆大按鈕。「跑」（改成搖桿推到底）、「換一份」「鏡頭」都拿掉了（鍵盤 Shift / Q / C 還在）；
-// 角色預覽頁（?preview=crew）沒有別的操作，只留鏡頭
+// 只剩「工作」一顆大按鈕。「跑」（改成搖桿推到底）、「換一份」拿掉了（鍵盤 Shift / Q 還在）；
+// 鏡頭遠近切換整個取消（按鈕和 C 鍵都沒有了）。角色預覽頁（?preview=crew）沒有按鈕
 const BUTTONS = [{ key: 'work', label: '工作' }];
 const touch = createTouchControls({
-  buttons: crewPreview ? [{ key: 'cam', label: '鏡頭' }] : BUTTONS,
+  buttons: crewPreview ? [] : BUTTONS,
   isPlaying: () => game.mode === 'play',
   canTap: () => !menu.isOpen && (['map', 'daySlot', 'lose', 'bell', 'bill'].includes(game.mode) || (game.mode === 'reward' && !view.rewardDone)),
   onTap: () => { unlockAudio(); onSpace(); },
@@ -279,7 +278,6 @@ function readTouch() {
     if (tc.pressed.has('cycle') && !view.tutorOpen) game.cycleFocus();
   }
   if (view.tutorOpen && tc.pressed.has('work')) view.dismissTutor(); // 點畫面其他地方：壓黑那層自己會關
-  if (tc.pressed.has('cam')) view.toggleCamera();
   return tc;
 }
 
@@ -291,7 +289,6 @@ const skin = createGameSkin(game, view, document.getElementById('stage'), {
   },
   releaseWork: () => { if (!keyboardWorkHeld() && !touchWorkHeld) workReleased = true; },
   cycle: () => game.cycleFocus(),
-  camera: () => view.toggleCamera(),
 });
 
 const practiceCards = [PROBATION_TASKS, STAFF_TASKS, SENIOR_TASKS];
