@@ -17,12 +17,12 @@ export const TUNE = {
   daySeconds: 120,        // 09:00 → 18:00 的實際秒數
   stressCarry: 0.2,         // 壓力留到隔天的比例（體力每天回滿）
   // 壓力 → 體力：每隔一段時間結算一次，壓力越高扣越多
-  stressRamp: 1.1,            // 一天結束時壓力上升速度是早上的幾倍（線性漸增，1 = 不變）
-  drainRamp: 1.1,             // 一天結束時壓力扣體力的力道是早上的幾倍（1 = 不變）
-  stressTick: 5,          // 幾秒結算一次
+  stressRamp: 1.2,            // 一天結束時壓力上升速度是早上的幾倍（線性漸增，1 = 不變）
+  drainRamp: 1.2,             // 一天結束時壓力扣體力的力道是早上的幾倍（1 = 不變）
+  stressTick: 4,          // 幾秒結算一次
   passTestDrain: 0.25,      // 甩鍋測試房的體力消耗倍率（被狂甩壓力一直滿，照正常扣會馬上住院）
-  baseDrain: 1,             // 每次結算的基本體力消耗
-  stressDrainMax: 2.5,        // 早上滿壓力時每次額外扣的體力，隨時間放大
+  baseDrain: 2,             // 每次結算的基本體力消耗
+  stressDrainMax: 3,        // 早上滿壓力時每次額外扣的體力，隨時間放大
   // 壓力回饋：壓力低跑得快一點，壓力高就變慢（比例 = 壓力 / 壓力上限）
   stressLowAt: 0.3, stressLowSpeed: 1.08,
   stressHighAt: 0.7, stressHighSpeed: 0.8,
@@ -32,10 +32,10 @@ export const TUNE = {
   taskCap: 10,              // 工作序列上限：老闆 / 客戶電話塞不進來的份數會變成壓力
   stressOverflow: 9,        // 每份塞不進來的工作加多少壓力
   tooMuchAt: 5,           // 任務 ≥ 這個數量 = TOO MUCH
-  stressTooMuch: 1.2,       // TOO MUCH 時每秒再多漲
+  stressTooMuch: 3,       // TOO MUCH 時每秒再多漲
   stressMiss: 2,         // 計時條按歪
-  stressFail: 4,           // 爛攤子沒處理掉
-  stressCaught: 6,         // 摸魚 / 甩鍋被老闆看到
+  stressFail: 10,           // 爛攤子沒處理掉
+  stressCaught: 8,         // 摸魚 / 甩鍋被老闆看到
   missLock: 0.3,            // 按歪後鎖住的秒數（防亂按）
   // 完成任務：加 KPI、減壓力（都會乘上連擊倍率）
   kpiDone: { code: 10, report: 20, call: 6, email: 10, filing: 20, client: 6,
@@ -61,13 +61,13 @@ export const TUNE = {
   diffDays: 15,
   bossFirst: 3,             // 上班後幾秒第一波
   bossWarn: 3,              // 老闆出門前幾秒預告
-  bossInterval: [30, 20],    // 兩波之間幾秒：第 1 天 → 難度到頂
+  bossInterval: [18, 15],    // 兩波之間幾秒：第 1 天 → 難度到頂
   waveBase: 2,              // 每波基本份數
   waveGrow: 3,              // 難度到頂時每波多幾份
   fridayExtra: 1,           // 週五每波再多幾份
   phoneFirst: 8,
   phoneInterval: [18, 11],
-  deadlineMul: [1, 0.7],    // 任務時限倍率：第 1 天 → 難度到頂
+  deadlineMul: [0.6, 0.5],    // 任務時限倍率：第 1 天 → 難度到頂
   urgentChance: [0.1, 0.3],
   // 甩鍋：站到同事旁邊把工作丟給他（沒有 KPI，不會斷連擊；怨氣上限依個性，見 TRAITS）
   grudgeCool: 12,           // 每過這麼多秒，怨氣消 1
