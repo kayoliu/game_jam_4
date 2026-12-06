@@ -93,6 +93,11 @@ const CSS = `
     .file-option { border: 2px solid #485069; padding: 2px; font-size: 14px; line-height: 16px; }
     .file-option span { display: block; font-size: 25px; line-height: 27px; }
     .file-option[aria-checked="true"] { border-color: #ffd968; background: #39373d; }
+    .file-option[data-filed] { box-shadow: inset 0 0 0 3px #55e6a2; }
+    @media (prefers-reduced-motion:no-preference) {
+      .file-option[data-filed] span { animation:file-confirm .22s ease-out; }
+    }
+    @keyframes file-confirm { 35% { transform:scale(.82); } 70% { transform:scale(1.12); } }
     .ticket .t-steps .delivery-status { font-size: 14px; }
     .ticket .t-steps .delivery-done { opacity: 1; }
     .ticket .t-steps .delivery-done::after { content: '✓'; margin-left: 2px; color: #75db9e; }
@@ -232,9 +237,10 @@ export class WorkGameView {
     const stopped = m.stopUntil > 0;
     const notice = m.elapsed < m.noticeUntil ? m.notice : '';
     const limit = SENIOR_MINIGAMES.iconLimit;
-    this.workGame.classList.toggle('senior-alert', !!notice);
+    const filed = type === 'stampFiles' && !!notice && notice.startsWith('✓');
+    this.workGame.classList.toggle('senior-alert', !!notice && !filed);
     this.seniorNotice.classList.toggle('is-stop', stopped);
-    this.seniorNotice.classList.toggle('is-alert', !!notice);
+    this.seniorNotice.classList.toggle('is-alert', !!notice && !filed);
     this.seniorNotice.textContent = stopped ? `⛔ 停手`
       : isBugs ? '連按除錯' : isRevision ? '連按修改' : notice || '← → 分類 · 工作鍵確認';
     const duration = WORK_MINIGAMES[type].duration ?? SENIOR_MINIGAMES.duration;
@@ -257,7 +263,7 @@ export class WorkGameView {
       this.seniorValue.textContent = `已分類 ${m.value}/${m.target}`;
       const document = FILE_CATEGORIES[m.documents[m.value]];
       const choices = FILE_CATEGORIES.map(({ name, icon }, i) =>
-        `<div class="file-option" role="radio" aria-checked="${m.selected === i}"><span>${icon}</span>${name}</div>`).join('');
+        `<div class="file-option" role="radio" aria-checked="${m.selected === i}"${filed && m.documents[m.value - 1] === i ? ` data-filed="${m.value}"` : ''}><span>${icon}</span>${name}</div>`).join('');
       const icons = `<div class="file-sorting"><div class="file-current" aria-label="${document.name}文件">${document.icon}</div>`
         + `<div class="file-options" role="radiogroup" aria-label="文件分類">${choices}</div></div>`;
       if (this.seniorIcons.innerHTML !== icons) this.seniorIcons.innerHTML = icons;

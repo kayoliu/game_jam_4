@@ -6,6 +6,7 @@ import { buildCopier, buildCooler, buildCoffeeBar, buildFileCabinet, buildSupply
 import { makeOfficeBoss, updateBossPose } from './boss-look.js';
 import { W, H, STATIONS, TASK_TYPES, OBSTACLES, TUNE, URGENCY, BOSS_DOOR, COWORKERS, TRAITS, DAY_NAMES } from './game3d.js';
 import { RANKS, CARD_TIERS, SLOT_SYMBOLS, UPGRADES, POCKET_ITEMS, effectText } from './progress3d.js';
+import { preloadUpgradeIcons, upgradeIconHtml } from './upgrade-icons.js';
 import { renderDailyRewards, updateDailyAction, setDailyReel } from './slot-ui.js';
 import { sfx } from './sfx.js';
 import { WorkGameView } from './work-game-view.js';
@@ -17,14 +18,13 @@ const S = 40;
 const wx = (x) => (x - W / 2) / S;
 const wz = (y) => (y - H / 2) / S;
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
-const PROMOTION_COLORS = [
-  '#aebbd0', // 試用期
-  '#6ee2ce', // 正職員工
-  '#83ddff', // 資深專員
-  '#d0a4ff', // 組長
-  '#ffc27b', // 經理
-  '#ff9fb7', // 資深主管
-];
+const PROMOTION_ART = {
+  '正職員工': 'staff-green',
+  '資深專員': 'senior',
+  '組長': 'lead-purple',
+  '資深主管': 'director-orange',
+  '經理': 'manager-gold',
+};
 const lerp = (a, b, t) => a + (b - a) * t;
 const WORK_ICON = {
   pc: 'computer', cabinet: 'cabinet', printer: 'printer', phone: 'phone', boss: 'boss-desk',
@@ -1669,17 +1669,15 @@ export class View3D {
   // ---------- 週五下班升級拉霸（kayo）：三張卡片就是三個輪子，停下後挑一個 ----------
   showReward() {
     const g = this.game;
-    this.setOverlay('🎰 週五升級拉霸', [
-      '撐過一整週了！轉出三個升級，挑一個永久帶走（每個都有好處，也有代價）',
-      '🎰 轉動中…（按 空白鍵 直接停）',
-    ], 120);
+    preloadUpgradeIcons();
+    this.setOverlay('週五升級', ['轉動中…'], 120);
     this.overlay.classList.add('comic-reward');
     this.rewardDone = false;
     const ids = Object.keys(UPGRADES);
     this.rewardCards = g.upgradeOffer.map((id, i) => {
       const c = document.createElement('div');
       c.className = 'card spin';
-      c.innerHTML = `<div class="key">${i + 1}</div><div class="icon">${UPGRADES[ids[i]].icon}</div><div class="name"></div>`
+      c.innerHTML = `<div class="key">${i + 1}</div><div class="icon">${upgradeIconHtml(ids[i])}</div><div class="name"></div>`
         + '<div class="good"></div><div class="bad"></div><div class="choose-upgrade">轉動中…</div>';
       c.setAttribute('role', 'button');
       c.setAttribute('aria-disabled', 'true');
@@ -1695,7 +1693,7 @@ export class View3D {
     this.slotTimers.push(setInterval(() => {
       k++;
       this.rewardCards.forEach((c, i) => {
-        if (c.classList.contains('spin')) c.querySelector('.icon').textContent = UPGRADES[ids[(k + i * 3) % ids.length]].icon;
+        if (c.classList.contains('spin')) c.querySelector('.icon').innerHTML = upgradeIconHtml(ids[(k + i * 3) % ids.length]);
       });
     }, 70));
     g.upgradeOffer.forEach((_, i) => this.slotTimers.push(setTimeout(() => this.stopRewardReel(i), 800 + i * 500)));
@@ -1709,7 +1707,7 @@ export class View3D {
     const u = UPGRADES[g.upgradeOffer[i]];
     c.classList.remove('spin');
     c.classList.add('stop');
-    c.querySelector('.icon').textContent = u.icon;
+    c.querySelector('.icon').innerHTML = upgradeIconHtml(g.upgradeOffer[i]);
     c.querySelector('.name').textContent = u.name;
     c.querySelector('.good').textContent = `✔ ${u.good}`;
     c.querySelector('.bad').textContent = g.offerJackpot ? '🎉 大獎：免代價！' : `✘ ${u.bad}`;
@@ -1729,17 +1727,15 @@ export class View3D {
       c.setAttribute('aria-disabled', 'false');
       c.querySelector('.choose-upgrade').textContent = '選擇此升級';
     });
-    const lines = this.overBody.textContent.split(String.fromCharCode(10));
     if (g.offerJackpot) {
       this.rewardCards.forEach((c) => c.classList.add('jackpot'));
-      this.overTitle.textContent = `🎰 三個${UPGRADES[g.offerJackpot].icon} 大獎！`;
-      lines[lines.length - 1] = `${UPGRADES[g.offerJackpot].name}免代價！點任一張或按 1 / 2 / 3 帶走`;
+      this.overTitle.textContent = '大獎！';
+      this.overBody.textContent = `三個${UPGRADES[g.offerJackpot].name}，免代價帶走`;
       sfx.win();
     } else {
-      lines[lines.length - 1] = '挑一個永久帶走（按 1 / 2 / 3 或點卡片）';
+      this.overBody.textContent = '挑一個永久帶走';
       sfx.combo();
     }
-    this.overBody.textContent = lines.join(String.fromCharCode(10));
   }
 
   // 單人重新開始；多人被開除後繼續觀戰。
@@ -1926,21 +1922,13 @@ export class View3D {
   }
 
   showPromotion(rank) {
-    const index = RANKS.findIndex((item) => item.name === rank);
-    const color = PROMOTION_COLORS[index] ?? '#ffd54f';
-    const heading = document.createElement('span');
-    const name = document.createElement('strong');
-    heading.className = 'promotion-heading';
-    heading.textContent = '升 職 ！';
-    name.className = 'promotion-name';
-    name.textContent = rank;
-    name.dataset.text = rank;
-    this.bannerEl.replaceChildren(heading, name);
-    this.bannerEl.style.setProperty('--promotion-color', color);
-    this.bannerEl.style.color = color;
-    this.bannerEl.classList.remove('promotion');
-    void this.bannerEl.offsetWidth; // 連續升階也重新播放跳字動畫
+    const art = PROMOTION_ART[rank];
+    if (!art) return this.showBanner('升職！' + rank);
+    const image = document.createElement('img');
+    image.alt = '升職！' + rank;
+    image.src = 'assets/ui/comic/promotion-title-' + art + '-v1.png';
     this.bannerEl.classList.add('promotion');
+    this.bannerEl.replaceChildren(image);
     this.bannerLife = 2.8;
   }
 
