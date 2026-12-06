@@ -21,33 +21,8 @@
   text-align: center;
 }
 
-.mode-logo {
-  display: block;
-  width: fit-content;
-  transform: rotate(-6deg) skew(-7deg);
-  font: 1000 clamp(72px, min(8vw, 14.5vh), 136px)/.82 "Arial Black", Impact, system-ui, sans-serif;
-  letter-spacing: -.075em;
-  paint-order: stroke fill;
-  -webkit-text-stroke: .09em var(--ink);
-  text-shadow: 0 .045em #8e4022, 0 .085em #8e4022, 0 .13em var(--ink);
-}
-
-.mode-logo b { display: block; font-weight: inherit; }
-.mode-logo b:first-child { margin-right: .55em; }
-.mode-logo b:last-child { color: var(--gold); margin-left: .12em; }
-
-.mode-ribbon {
-  position: relative;
-  display: inline-block;
-  margin: .65em 0 0 1.8em;
-  padding: .12em .75em .18em .9em;
-  transform: rotate(-4deg);
-  background: #a7382f;
-  border: 2px solid var(--ink);
-  box-shadow: 2px 3px var(--ink), inset 0 2px #ed8b66;
-  font-size: clamp(17px, 1.65vw, 26px);
-  letter-spacing: .14em;
-}
+.mode-wordmark { display: block; width: 100%; height: auto; }
+.mode-sheet #mode-title { width: 120%; margin-inline-start: -10%; }
 
 .mode-choices { display: grid; gap: 14px; }
 
@@ -146,10 +121,7 @@
     margin: auto auto 0;
     padding: 32vh max(24px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
   }
-  .mode-sheet h1 { margin-bottom: 20px; }
-  .mode-logo { display: flex; font-size: clamp(46px, 12vw, 72px); }
-  .mode-logo b:first-child { margin-right: .08em; }
-  .mode-ribbon { font-size: 16px; margin: .4em 0 0; }
+  .mode-sheet #mode-title { width: 100%; margin-inline-start: 0; margin-bottom: 20px; }
   .mode-practice { margin-top: 10px; }
 }
 
@@ -157,9 +129,6 @@
   #menu[data-screen="main"] { padding-block: max(12px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
   .mode-sheet { width: clamp(246px, 38vw, 390px); }
   .mode-sheet h1 { margin-bottom: 13px; }
-  .mode-logo { display: flex; font-size: clamp(46px, 6vw, 66px); }
-  .mode-logo b:first-child { margin-right: .08em; }
-  .mode-ribbon { margin-top: .35em; font-size: 15px; }
   .mode-choices { gap: 10px; }
   #menu .mode-ticket { min-height: 52px; }
   .mode-label { padding-block: 5px; }
