@@ -10,7 +10,7 @@ import { renderDailyRewards, updateDailyAction, setDailyReel } from './slot-ui.j
 import { sfx } from './sfx.js';
 import { WorkGameView } from './work-game-view.js';
 import { isWorkDelivery } from './work-minigames.js';
-import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance } from './models.js';
+import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance, preloadAnims } from './models.js';
 import { quality } from './quality.js';
 
 const S = 40;
@@ -310,7 +310,7 @@ export class View3D {
     for (const [id, c] of Object.entries(chars)) {
       const isCoworker = id in this.coworkerViews;
       const spec = c.modelSpec ?? ch[id] ?? (isCoworker ? ch.coworker : null);
-      if (spec) jobs.push(attachCharacter(c, spec));
+      if (spec) { preloadAnims(spec); jobs.push(attachCharacter(c, spec)); }
     }
     for (const [kind, spec] of Object.entries(man.replace ?? {})) {
       const heights = { plant: 1.9, chair: 1.6, trash: 0.8 };
@@ -364,6 +364,23 @@ export class View3D {
     addEventListener('orientationchange', () => setTimeout(fit, 300)); // iOS 轉向後 safe-area 晚一點才更新
 
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: false });
+    // 手機記憶體吃緊時瀏覽器會把 WebGL 整個收走（畫面變黑）：擋掉預設行為才有機會自己復原；
+    // 幾秒內沒回來就顯示「點一下重新載入」
+    r.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      console.warn('[view] WebGL context lost');
+      this.glLost = true;
+      clearTimeout(this.glLostTimer);
+      this.glLostTimer = setTimeout(() => { if (this.glLost) this.showGlLost(); }, 4000);
+    });
+    r.domElement.addEventListener('webglcontextrestored', () => {
+      console.warn('[view] WebGL context restored');
+      this.glLost = false;
+      clearTimeout(this.glLostTimer);
+      this.glLostEl?.remove();
+      this.glLostEl = null;
+      r.shadowMap.needsUpdate = true;
+    });
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     stage.prepend(r.domElement);
@@ -431,6 +448,16 @@ export class View3D {
     this.onChoose = null; // main3d.js 設定：點卡片時呼叫
     this.onSpace = null;  // main3d.js 設定：點按鈕時呼叫（等同空白鍵）
     this.shownMode = null; // 目前畫面顯示的是哪個階段（main3d.js 發現不一樣就呼叫 showStage）
+  }
+
+  // WebGL 被收走又沒自己回來：蓋一層提示，點一下重新載入（這一輪的進度不會留下來）
+  showGlLost() {
+    if (this.glLostEl) return;
+    const el = this.glLostEl = document.createElement('div');
+    el.style.cssText = 'position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;background:rgba(10,12,18,.92);color:#fff;font:700 22px "PingFang TC","Microsoft JhengHei",sans-serif;text-align:center;padding:24px;';
+    el.textContent = '📱 手機記憶體不足，畫面被系統收走了。點一下重新載入';
+    el.addEventListener('pointerup', () => location.reload());
+    document.body.appendChild(el);
   }
 
   applyPixel() {
@@ -1304,9 +1331,10 @@ export class View3D {
       const lv = (wk - 1) * 5 + i;
       const df = g.diffAt(lv, d === 5);
       let body;
-      if (r) body = `<div class="p-stamp">${r.met === false ? '⚠ 沒達標' : '✔ 下班'}</div><div class="p-line">KPI +${r.kpi}${r.quota ? ` / ${r.quota}` : ''}</div><div class="p-line">完成 ${r.done}　連擊 ${r.maxCombo}</div>${r.promotions.length ? `<div class="p-promo">🎊 ${r.promotions.at(-1)}</div>` : ''}`;
+      if (r?.absent) body = `<div class="p-stamp hosp">🏥 住院</div><div class="p-line">整天在醫院休養</div><div class="p-line">KPI +0</div>`;
+      else if (r) body = `${r.hospital ? '<div class="p-stamp sick">🚑 出勤·送醫</div>' : '<div class="p-stamp att">✔ 出勤</div>'}${r.met === false ? '<div class="p-line p-warn">⚠ 業績沒達標</div>' : ''}<div class="p-line">KPI +${r.kpi}${r.quota ? ` / ${r.quota}` : ''}</div><div class="p-line">完成 ${r.done}　連擊 ${r.maxCombo}</div>${r.promotions.length ? `<div class="p-promo">🎊 ${r.promotions.at(-1)}</div>` : ''}`;
       else body = `<div class="p-line">每波 ${df.wave} 份</div><div class="p-line">間隔 ${Math.round(df.interval)} 秒</div>${d === 5 ? '<div class="p-promo">🎰 下班升級拉霸</div>' : ''}`;
-      return `<div class="page ${state}"><div class="p-head">${name}</div><div class="p-num">${lv + 1}</div>${state === 'now' ? '<div class="p-token">🧑‍💼</div>' : ''}<div class="p-body">${body}</div></div>`;
+      return `<div class="page ${state}${r?.absent ? ' absent' : ''}"><div class="p-head">${name}</div><div class="p-num">${lv + 1}</div>${state === 'now' ? '<div class="p-token">🧑‍💼</div>' : ''}<div class="p-body">${body}</div></div>`;
     }).join('<div class="path"></div>');
 
     const next = g.nextRank;
@@ -1513,8 +1541,9 @@ export class View3D {
   showShop() {
     const g = this.game, v = g.verdict;
     const notices = [];
-    if (g.hospitalDay) notices.push('明天出院');
-    if (v?.quota && !v.met) notices.push(`業績未達標 · 警告 ${v.strikes}/${TUNE.strikesMax}`);
+    if (g.skipTomorrow) notices.push(`${g.tomorrowName}住院 · ${g.backDay.name}回來上班`);
+    else if (g.hospitalDay) notices.push('明天出院');
+    if (v?.quota && !v.met) notices.push(v.excused ? '業績未達標 · 送醫不記警告' : `業績未達標 · 警告 ${v.strikes}/${TUNE.strikesMax}`);
     if (g.promotions.length) notices.push(`升職至${g.promotions.at(-1)}`);
     this.setOverlay('', [], 60);
     this.overlay.classList.add('comic-shop');
@@ -1553,7 +1582,7 @@ export class View3D {
     bar.className = 'shop-bar';
     bar.innerHTML = `<button class="reroll"${g.wallet < TUNE.shopReroll ? ' disabled' : ''}>重新進貨 · ${TUNE.shopReroll} KPI <small>0</small></button>`
       + '<span class="shop-feedback" role="status"></span>'
-      + `<button class="leave">${g.friday ? '升級拉霸' : '下班回家'} <small>空白鍵</small></button>`;
+      + `<button class="leave">${g.rewardNext ? '升級拉霸' : g.skipTomorrow ? '去住院' : '下班回家'} <small>空白鍵</small></button>`;
     bar.querySelector('.shop-feedback').textContent = this.shopMsg || '';
     bar.querySelector('.reroll').addEventListener('click', () => this.onReroll?.());
     bar.querySelector('.leave').addEventListener('click', () => this.onSpace?.());
@@ -2105,9 +2134,9 @@ export class View3D {
           break;
         case 'phoneRing': sfx.phone(); this.floatAt(this.gp(STATIONS.phone.x + 100, STATIONS.phone.y - 50, 2), '📞 鈴鈴鈴！', 0x81c784); break;
         case 'gameOver': (e.result === 'win' ? sfx.win : sfx.lose)(); break;
-        case 'bell': // 18:00 下班鐘：畫面凍結、鏡頭拉遠、沒做完的工作冒煙退場
-          sfx.bell();
-          this.showBanner('🔔 18:00 下班了！', 0xffd54f, 2.6);
+        case 'bell': // 18:00 下班鐘：畫面凍結、鏡頭拉遠、沒做完的工作冒煙退場（單人送醫也走這裡，提早收工）
+          if (e.hospital) { sfx.lose(); this.showBanner(`🚑 體力耗盡，送醫院！${g.backDay.name}回來上班`, 0xff8a80, 2.6); }
+          else { sfx.bell(); this.showBanner('🔔 18:00 下班了！', 0xffd54f, 2.6); }
           this.shake = 0.3;
           this.smokeT = 0;
           this.bellDust = e.left;

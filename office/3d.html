@@ -316,6 +316,33 @@
   <link rel="stylesheet" href="./ui-loss.css" />
 </head>
 <body>
+  <!-- 開場載入畫面：寫在最前面，主程式還沒下載完就先顯示；背景從 assets/ui/loading/ 隨機挑一張（src/loading.js 負責進度和收起） -->
+  <style>
+    #loading { position:fixed; inset:0; z-index:3000; background:#0b0c12; overflow:hidden; transition:opacity .4s; font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif; }
+    #loading.ld-out { opacity:0; pointer-events:none; }
+    #loading .ld-blur, #loading .ld-art { position:absolute; inset:0; background-position:center; background-repeat:no-repeat; }
+    #loading .ld-blur { background-size:cover; filter:blur(24px) brightness(.45); transform:scale(1.15); }
+    #loading .ld-art { background-size:cover; background-position:center top; } /* 補滿整個畫面（比例不合時裁掉上下或左右） */
+    #loading .ld-art::after { content:''; position:absolute; left:0; right:0; bottom:0; height:30%; background:linear-gradient(transparent,rgba(8,10,16,.85)); } /* 底部壓暗，進度條才看得清楚 */
+    #loading .ld-bar { position:absolute; left:50%; bottom:calc(22px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(520px,72vw); text-align:center; }
+    #loading .ld-track { height:14px; border-radius:9px; background:rgba(12,14,22,.78); border:2px solid #ffe3ac; box-shadow:0 3px 0 rgba(0,0,0,.5); overflow:hidden; }
+    #loading .ld-fill { height:100%; width:0; background:linear-gradient(#ffd54f,#ff9d2e); transition:width .25s; }
+    #loading .ld-text { margin-top:8px; font-size:16px; font-weight:700; color:#fff; text-shadow:0 2px 4px #000, 0 0 8px #000; }
+  </style>
+  <div id="loading">
+    <div class="ld-blur"></div><div class="ld-art"></div>
+    <div class="ld-bar"><div class="ld-track"><div class="ld-fill"></div></div><div class="ld-text">載入中…</div></div>
+  </div>
+  <script>
+    (function () {
+      var COUNT = 4; // assets/ui/loading/loading-1.jpg … loading-N.jpg，加圖就改這個數字
+      var el = document.getElementById('loading');
+      if (new URLSearchParams(location.hash.slice(1)).has('practice')) { el.remove(); return; } // 練習頁不走這套
+      var url = 'url(./assets/ui/loading/loading-' + (1 + Math.floor(Math.random() * COUNT)) + '.jpg)';
+      el.querySelector('.ld-blur').style.backgroundImage = url;
+      el.querySelector('.ld-art').style.backgroundImage = url;
+    })();
+  </script>
   <div id="stage">
     <div id="worldUi" class="layer"></div>
     <div class="layer">

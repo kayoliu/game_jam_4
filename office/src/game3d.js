@@ -473,9 +473,21 @@ export class Game {
   }
 
   // 離開商店 → 週五升級拉霸 / 下一天
+  // 單人：今天送醫院 → 明天住院一天（跳過），後天回來上班
+  get skipTomorrow() { return this.hospitalDay && !this.multi; }
+  // 今天下班後會不會有升級拉霸：週五，或單人週四送醫（週五在醫院，週末照樣拉）
+  get rewardNext() { return this.friday || (this.skipTomorrow && this.day === 4); }
+  // 單人送醫：哪天回來上班（{ week, day, name }）
+  get backDay() {
+    let day = this.day + 1 + (this.skipTomorrow ? 1 : 0), week = this.week;
+    if (day > 5) { day -= 5; week++; }
+    return { week, day, name: (week > this.week ? '下' : '') + DAY_NAMES[day - 1] };
+  }
+  get tomorrowName() { return this.day === 5 ? '下週一' : DAY_NAMES[this.day]; }
+
   leaveShop() {
     if (this.stage !== 'shop') return;
-    if (this.friday) { this.rollUpgrades(); this.stage = 'reward'; } // 週五 → 升級拉霸
+    if (this.rewardNext) { this.rollUpgrades(); this.stage = 'reward'; } // 週五 → 升級拉霸
     else this.nextDay();
   }
 
@@ -484,15 +496,25 @@ export class Game {
 
   nextDay() {
     this.stress *= TUNE.stressCarry;
-    // 多人：昨天住院 → 今天出院，壓力降下來、體力只回一部分
-    this.discharged = this.hospitalDay;
-    if (this.discharged) this.stress = Math.min(this.stress, this.stressMax * TUNE.hospitalStress);
-    this.day++;
-    if (this.day > 5) { this.day = 1; this.week++; this.strikes = 0; } // 新的一週，警告歸零
+    const skip = this.skipTomorrow;
+    // 昨天住院 → 今天出院，壓力降下來；多人只住半天，體力只回一部分（單人住滿一天，體力回滿）
+    this.discharged = this.hospitalDay && this.multi;
+    if (this.hospitalDay) this.stress = Math.min(this.stress, this.stressMax * TUNE.hospitalStress);
+    this.advanceDay();
+    // 單人送醫：隔天整天在醫院（行事曆蓋「住院」章），再隔天才回來上班
+    if (skip) {
+      this.history.push({ week: this.week, day: this.day, kpi: 0, quota: 0, met: null, done: 0, maxCombo: 0, promotions: [], absent: true });
+      this.advanceDay();
+    }
     this.today = this.tomorrow;
     this.tomorrow = [];
     this.stage = 'map';
     this.resetDay();
+  }
+
+  advanceDay() {
+    this.day++;
+    if (this.day > 5) { this.day = 1; this.week++; this.strikes = 0; } // 新的一週，警告歸零
   }
 
   // ---------- 一天之內 ----------
@@ -1469,8 +1491,8 @@ export class Game {
     return n;
   }
 
-  // 多人：送醫院 → 今天剩下的工作全部作廢，住院觀戰到下班（不能動、不能工作、不收甩鍋）
-  hospitalize() {
+  // 送醫院 → 今天剩下的工作全部作廢。多人：住院觀戰到下班；單人：直接收工結算（見 end）
+  hospitalize(solo = false) {
     this.minigame = null;
     this.meter = null;
     this.tasks = [];
@@ -1480,6 +1502,7 @@ export class Game {
     this.refillPending = false;
     Object.assign(this.player, { moving: false, running: false, winded: false, working: null });
     this.hospitalDay = true;
+    if (solo) return;
     this.over = 'hospital';
     this.emit('hospital', {});
   }
@@ -1505,14 +1528,21 @@ export class Game {
 
   end(result) {
     this.hidePocket();
-    if (result === 'hospital' && this.multi) { this.hospitalize(); return; }
+    if (result === 'hospital') {
+      if (this.multi) { this.hospitalize(); return; }
+      // 單人：送醫不再 Game Over。今天提早收工（已賺的 KPI 照算），明天住院，後天回來上班
+      this.hospitalize(true);
+      result = 'win';
+    }
     this.minigame = null;
     if (result === 'win') {
       // 業績考核：正職起要達標，沒達標記一次警告，一週累積 strikesMax 次 → 開除
+      // 單人送醫那天不記警告（少賺的 KPI 跟少上的一天就是代價）
       const met = !this.quota || this.kpiDay >= this.quota;
-      if (!met) this.strikes++;
-      const fired = !met && this.strikes >= TUNE.strikesMax;
-      this.verdict = { quota: this.quota, met, strikes: this.strikes, fired };
+      const excused = this.skipTomorrow;
+      if (!met && !excused) this.strikes++;
+      const fired = !met && !excused && this.strikes >= TUNE.strikesMax;
+      this.verdict = { quota: this.quota, met, strikes: this.strikes, fired, excused };
       this.history.push({ week: this.week, day: this.day, kpi: this.kpiDay, quota: this.quota, met, done: this.doneCount, maxCombo: this.maxCombo, promotions: [...this.promotions], hospital: this.hospitalDay });
       if (fired) result = 'fired';
     }
@@ -1522,7 +1552,7 @@ export class Game {
       this.rollShop();
       this.stage = 'bell';
       this.bellT = 0;
-      this.emit('bell', { left: this.tasks.length });
+      this.emit('bell', { left: this.tasks.length, hospital: this.hospitalDay });
       return;
     }
     this.stage = 'lose';
