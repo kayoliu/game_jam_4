@@ -147,3 +147,11 @@ html.touch #overlay.comic-reward .card .icon svg { filter:none; }
 @keyframes bill-pop { 0% { transform:scale(1.35); } 100% { transform:scale(1); } }
 .bill-next { align-self:center; margin-top:10px; padding:12px 34px; border:3px solid #5b352c; border-radius:18px; background:var(--comic-gold); color:#39211d; font:inherit; font-size:26px; cursor:pointer; box-shadow:0 5px #a66e4a; }
 .bill-next small { display:block; font-size:13px; opacity:.7; }
+
+/* 金色按鈕底圖（kayo）：原本把 240×96 的圖整張拉成按鈕大小，寬按鈕的圓角和邊框會被壓扁變形。
+   改成九宮格切法（border-image）：四個角維持原比例，只拉伸中間。 */
+#mapScreen .mp-go, #mapScreen .mp-go:hover, .choose-upgrade, .daily-start,
+#gameActions button:first-child, #gameActions button:only-child {
+  background-image:none!important; border:0 solid transparent;
+  border-image:url(assets/ui/comic/button-gold.svg) 24 24 30 24 fill / 20px 20px 25px 20px stretch;
+}
