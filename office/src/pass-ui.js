@@ -50,9 +50,12 @@ html.touch #passAim text { font-size: 16px; }
 #passAim.hit text { stroke: #6d4c00; }
 #passAim.warn text { stroke: #8b0000; }
 /* 電腦版：不能按的小提示，顯示按鍵和冷卻 */
-#passKey { position: fixed; z-index: 60; right: 34px; bottom: 96px; padding: 6px 12px; border-radius: 10px; pointer-events: none;
-  font: 700 15px "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; color: #fff; background: rgba(40,28,48,.78); border: 2px solid rgba(225,190,231,.7); }
-#passKey b { display: inline-block; min-width: 20px; margin-right: 6px; padding: 0 5px; border-radius: 5px; text-align: center; background: #8e24aa; }
+#passKey { position: fixed; z-index: 60; right: 34px; bottom: 96px; padding: 10px 18px; border-radius: 12px; pointer-events: none;
+  font: 700 20px "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; color: #fff; background: rgba(40,28,48,.85); border: 2px solid rgba(225,190,231,.85);
+  box-shadow: 0 4px 0 rgba(0,0,0,.4); }
+#passKey b { display: inline-block; min-width: 30px; margin-right: 8px; padding: 2px 8px; border-radius: 6px; text-align: center; background: #8e24aa;
+  border: 2px solid #e1bee7; box-shadow: 0 3px 0 #4a148c; font-size: 22px; }
+#passKey small { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: #e1bee7; }
 #passKey.off { opacity: .55; }
 /* 冷卻中：放大、顯示剩幾秒，底下一條進度條（--p 0–100，填滿 = 可以再甩） */
 #passKey.cool { opacity: 1; padding: 8px 14px 12px; font-size: 17px; border-color: #9e9e9e; background: rgba(40,42,56,.9); }
@@ -92,7 +95,7 @@ export function createPassUi(game, view) {
   const knob = fab.firstChild;
   document.body.appendChild(svg);
 
-  let lastFab = '', lastBounce = '', lastCool = false, lastTip = '';
+  let lastFab = '', lastBounce = '', lastCool = false, lastTip = '', keyTipT = -1;
   let aim = null; // 瞄準中：{ id（pointerId）, ox, oy（按下的位置）, dx, dy（拖了多少）, target（圈圈罩到的同事）, point（落點） }
 
   // 可以甩的對象：其他玩家（出局、住院中的不算）和 AI 同事。單人、多人都用同一個搖桿
@@ -262,7 +265,12 @@ export function createPassUi(game, view) {
       fab.classList.toggle('aim', !!aim);
       fab.classList.toggle('hit', !!aim?.target);
       if (pc) {
-        const tip = cool ? `<b>G</b>甩鍋冷卻<span class="cd">${Math.ceil(game.passCool)}s</span>` : aim ? (aim.target ? '<b>G</b>放開甩出去' : '<b>G</b>用滑鼠瞄準') : '<b>G</b>甩鍋';
+        // 貼在「工作」鈕正上方（工作鈕在舞台裡、會跟著縮放），每半秒左右對一次位置，不要每格量版面
+        if (!(keyTipT = (keyTipT + 1) % 30)) {
+          const b = document.querySelector('#gameActions button')?.getBoundingClientRect();
+          if (b?.width) { keyTip.style.right = `${Math.round(innerWidth - b.right)}px`; keyTip.style.bottom = `${Math.round(innerHeight - b.top + 10)}px`; }
+        }
+        const tip = cool ? `<b>G</b>甩鍋冷卻<span class="cd">${Math.ceil(game.passCool)}s</span>` : aim ? (aim.target ? '<b>G</b>放開甩出去' : '<b>G</b>用滑鼠瞄準') : '<b>G</b>按住甩鍋<small>滑鼠指向同事，放開 G 甩出去</small>';
         if (tip !== lastTip) keyTip.innerHTML = lastTip = tip;
         keyTip.classList.toggle('cool', cool);
         if (cool) keyTip.style.setProperty('--p', Math.max(0, Math.min(100, (1 - game.passCool / TUNE.remotePassCool) * 100)).toFixed(1));

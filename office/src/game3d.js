@@ -1310,7 +1310,9 @@ export class Game {
           }
         }
       } else if (this.meter) this.hit();
-      else if (here === 'coworker') { /* 甩鍋一律用「甩鍋」搖桿（單人、多人都一樣），工作鍵在座位旁不做事 */ }
+      else if (here === 'coworker') { // 甩鍋不用工作鍵：在同事旁邊按的人多半是想甩，提醒正確按法
+        this.emit('hint', { text: '甩鍋：電腦按住 G 用滑鼠瞄準，手機用「甩鍋」搖桿' });
+      }
       else if (!here) this.emit('hint', { text: '要站到工作站上' });
       else if (here !== 'cooler' && here !== 'coffee') this.emit('hint', { text: '這裡沒事做' });
     }

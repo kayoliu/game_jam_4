@@ -430,6 +430,7 @@ export class View3D {
       const ring = new THREE.Mesh(new THREE.RingGeometry(c.r / S - 0.07, c.r / S, 40), new THREE.MeshBasicMaterial({ color: 0xce93d8, transparent: true, opacity: 0.35, depthWrite: false }));
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(wx(c.hx ?? c.x), 0.02, wz(c.hy ?? c.y));
+      ring.visible = false; // 甩鍋改用 G 鍵 / 甩鍋搖桿，不用走到座位旁，地上不畫像工作站的圈
       scene.add(v.root, ring);
       v.ring = ring;
       this.coworkerViews[c.id] = v;
@@ -1068,9 +1069,10 @@ export class View3D {
   tipText(id, name = '') {
     const touch = COARSE.matches;
     const key = touch ? '「工作」鈕' : 'Enter 或空白鍵';
+    const passHow = touch ? '按住「甩鍋」搖桿往外拖到他身上再放開' : '按住 G、滑鼠指向他再放開 G';
     // 同事個性：第一次走到他旁邊時介紹
     const tr = id.startsWith('cw_') && TRAITS[id.slice(3)];
-    if (tr) return `${tr.icon} ${name}・${tr.label}：${tr.desc}　按 ${key} 甩鍋過去`;
+    if (tr) return `${tr.icon} ${name}・${tr.label}：${tr.desc}　要甩給他：${passHow}`;
     return {
       ev_snitch: `🤭 ${name}要去跟老闆告狀了！走到老闆門口你就壓力上升、連擊中斷　趕快衝過去碰到她，就能攔下來`,
       ev_shove: `💢 ${name}占著工作站，按 ${key} 把他推開才能用　被推的人會記仇（怨氣 +${TUNE.shoveGrudge}）`,
@@ -1086,8 +1088,8 @@ export class View3D {
       slack: `💧 到飲水機按住 ${key} 可回體力、降壓力。☕ 在咖啡機按一下 ${key} 可立即減壓。`,
       boss: '❗ 老闆要出來了！摸魚被看到會加壓力',
       phone: '📞 電話響了！走過去接，是很快就能做完的小任務',
-      pass: `🙋 工作太多就甩給同事：按住「甩鍋」往外拖，把地上的圈圈拖到同事身上（變金色）再放開${touch ? '' : '（Q 選要甩哪份）'}。老闆在看時，沒有甩鍋券就會被抓；甩完要等 5 秒。`,
-      mp_pass: `🎯 甩鍋給其他玩家：按住「🎯 甩鍋」往外拖，角色身上會拉出一條拋物線，把地上的圈圈拖到那個人身上（變金色）再放開。圈圈裡沒人不會丟出去。老闆在看時甩會被抓，甩完要等 5 秒`,
+      pass: `🙋 工作太多就甩給同事：${touch ? '按住「甩鍋」往外拖，把地上的圈圈拖到同事身上（變金色）再放開' : '按住 G，用滑鼠指向同事（圈圈變金色）再放開 G（Q 選要甩哪份）'}。老闆在看時，沒有甩鍋券就會被抓；甩完要等 5 秒。`,
+      mp_pass: `🎯 甩鍋給其他玩家：${touch ? '按住「🎯 甩鍋」往外拖，角色身上會拉出一條拋物線，把地上的圈圈拖到那個人身上（變金色）再放開' : '按住 G，用滑鼠指向那個人（圈圈變金色）再放開 G'}。圈圈裡沒人不會丟出去。老闆在看時甩會被抓，甩完要等 5 秒`,
       mg_documentReport: `📄 製作報告：按住 ${key} 打字推進度，溫度條會跟著上升　太燙就先放開冷卻，過熱當機就失敗`,
       mg_printData: `🖨️ 列印資料：按住 ${key} 份數會一直往上加，數到目標份數的那一刻放開`,
       mg_expense: `🧾 核銷費用：按住 ${key} 金額會往上跳，快到目標時會變慢　剛好跳到目標金額時放開`,
