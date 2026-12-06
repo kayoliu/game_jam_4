@@ -8,6 +8,7 @@ import { createMenu } from './menu.js';
 import { createGameSkin } from './ui-skin.js';
 import { createPassUi } from './pass-ui.js';
 import { createLoading } from './loading.js';
+import { preloadDailyIcons } from './slot-ui.js';
 import { quality } from './quality.js';
 import { PROBATION_TASKS, STAFF_TASKS, SENIOR_TASKS } from './work-minigames.js';
 import { RANKS } from './progress3d.js';
@@ -86,8 +87,8 @@ view.init(document.getElementById('stage'));
 // 開場載入畫面：3D 模型 + 進遊戲馬上會用到的介面圖都載完才收起來
 const loading = createLoading();
 loading.wait(view.modelsReady);
+loading.wait(preloadDailyIcons()); // 拉霸圖示：載好並畫進 canvas，之後顯示不用再等
 loading.images([
-  ...['pass', 'stress', 'stamina', 'speed'].map((id) => `assets/ui/comic/reward-${id}-v2.png`),
   'assets/ui/comic/mode-selection-office.jpg', 'assets/ui/comic/loss-fired.jpg', 'assets/ui/comic/loss-hospital.jpg',
   'assets/ui/calendar/hero-portrait.webp',
   ...['ball', 'bento', 'breath', 'chocolate', 'coupon', 'drink', 'proud', 'skill', 'slides', 'sofa', 'tea', 'timebox', 'todo', 'walk'].map((n) => `assets/ui/shop/${n}.svg`),

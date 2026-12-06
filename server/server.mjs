@@ -45,10 +45,18 @@ const server = http.createServer((req, res) => {
   if (p === '/') p = '/index.html';
   const file = path.join(ROOT, p);
   if (!file.startsWith(ROOT)) { res.writeHead(403); res.end(); return; }
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404); res.end('not found'); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    res.end(data);
+  // no-cache = 每次都先問伺服器「有沒有變」；附上 ETag（大小＋修改時間），沒變就回 304 不重傳，
+  // 改過的檔案照樣馬上生效。原本沒有 ETag，手機上每張圖、每個模型每次都整個重新下載
+  fs.stat(file, (serr, st) => {
+    if (serr || !st.isFile()) { res.writeHead(404); res.end('not found'); return; }
+    const etag = `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const head = { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag };
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, head); res.end(); return; }
+    fs.readFile(file, (err, data) => {
+      if (err) { res.writeHead(404); res.end('not found'); return; }
+      res.writeHead(200, head);
+      res.end(data);
+    });
   });
 });
 
