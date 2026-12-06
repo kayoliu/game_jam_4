@@ -59,6 +59,7 @@ export function unlockAudio() {
     for (const [name, file] of Object.entries(SFX_FILES)) loadBuffer(name, file);
     loadBuffer('_music', MUSIC_FILE);
     for (const [who, v] of Object.entries(VOICE)) loadBuffer('_vo_' + who, v.file);
+    for (const [key, file] of Object.entries(VOICE_OVERRIDE)) loadBuffer('_vox_' + key, file);
     setInterval(updateMusic, 250);
   }
   if (ctx.state !== 'running') ctx.resume(); // iOS 鎖螢幕 / 來電 / 切 App 之後是 'interrupted'，不是 'suspended'
@@ -97,13 +98,19 @@ const VOICE = {
   // 系統旁白：key 直接用橫幅文字
   announcer: { file: 'vo_announcer.mp3', vol: 0.9, clips: { '再撐一小時！': [0.13, 1.28], '最後 30 分鐘！': [2.41, 3.58], '下班了！': [4.63, 5.41], '送醫院！': [6.53, 7.39], '升職！': [8.51, 9.11], '業績達標！': [10.2, 11.14], '老闆加碼！': [12.26, 13.33], '被告狀了！': [14.55, 15.48], '快攔住她！': [16.72, 17.75], '同事崩潰！': [18.81, 19.76], '急件退回！': [20.88, 21.83], '壓力過高！': [22.89, 24.01] } },
 };
+// 單句真人錄音：'角色.句子' → 整個檔播完。載入失敗就退回上面 VOICE 的原本那句
+const VOICE_OVERRIDE = {
+  'mei.ok': 'vo_mei_pass.wav',                    // 小美被甩鍋
+  'announcer.老闆加碼！': 'vo_refill_female.wav', // 老闆加碼橫幅（女聲）
+};
 const voicePlaying = {}; // 角色 → 正在講的 source（同一人講新的一句就切掉舊的）
 
 // 播某個角色的一句（delay 秒後）；角色或那句沒有配音就不出聲。rate 稍微隨機，重複聽比較不膩
 function voice(who, kind, delay = 0) {
   const v = VOICE[who];
-  const seg = v?.clips[kind];
-  const buf = buffers['_vo_' + who];
+  const own = buffers['_vox_' + who + '.' + kind];
+  const seg = own ? [0, own.duration] : v?.clips[kind];
+  const buf = own || buffers['_vo_' + who];
   if (!ctx || !seg || !buf) return false;
   try { voicePlaying[who]?.stop(); } catch { /* 已經播完 */ }
   const s = ctx.createBufferSource();
