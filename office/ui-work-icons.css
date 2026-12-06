@@ -1,0 +1,56 @@
+/* Q 版工作提示：工作卡與場景工作站共用同一組地點圖示。 */
+.slabel { display:flex; align-items:center; gap:5px; padding:3px 7px 3px 3px; border-radius:14px; background:rgba(15,26,34,.52); border:2px solid rgba(255,255,255,.3); color:#f8f4e7; -webkit-text-stroke:0; text-shadow:0 2px 3px #111; font-size:15px; }
+.slabel.has-work { background:rgba(23,48,50,.86); border-color:#8fe9c7; box-shadow:0 2px 0 rgba(0,0,0,.4),0 0 14px rgba(126,226,188,.3); }
+.slabel.target { border-color:#fff4a8; box-shadow:0 0 0 3px rgba(255,224,118,.55),0 0 22px rgba(255,224,118,.55); }
+.slabel .station-icon { position:relative; display:block; width:48px; height:48px; flex:none; }
+.slabel .station-icon > img:first-child { width:48px; height:48px; display:block; }
+.slabel .station-urgent { display:none; position:absolute; width:22px; height:22px; right:-5px; top:-5px; filter:drop-shadow(0 1px 2px #40271d); }
+.slabel.urgent .station-urgent { display:block; }
+.slabel .station-target { display:none; position:absolute; width:24px; height:24px; left:12px; bottom:-13px; filter:drop-shadow(0 2px 2px #1a3132); }
+.slabel.target .station-target { display:block; }
+.slabel .station-emoji { font-size:28px; width:34px; text-align:center; }
+.slabel b { color:#fff2a4; font-size:17px; margin-left:0; }
+
+#tickets { height:104px; }
+.ticket,.ticket.u1,.ticket.u2 { height:90px; overflow:visible; }
+.ticket .t-main { position:absolute; left:9px; top:9px; width:46px; height:46px; display:grid; place-items:center; border-radius:11px; background:#fff1cf; box-shadow:0 2px 0 #5a5963, inset 0 0 0 2px #dbbba0; }
+.ticket .t-main img { width:44px; height:44px; display:block; }
+.ticket.focus .t-main { background:#d9ffe6; }
+.ticket .t-title { left:64px; top:8px; right:45px; font-size:17px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ticket .t-place { position:absolute; left:64px; top:33px; right:10px; color:#fff0b7; font-size:15px; white-space:nowrap; }
+.ticket .t-tag { display:flex; align-items:center; gap:1px; right:8px; top:6px; font-size:13px; color:#ffe086; }
+.ticket .t-tag img { width:21px; height:21px; }
+.ticket .t-steps { left:64px; top:58px; gap:3px; }
+.ticket .t-steps .st { display:inline-flex; align-items:center; justify-content:center; width:19px; height:19px; }
+.ticket .t-steps .st img { width:19px; height:19px; }
+.ticket .t-steps .st.cur { transform:scale(1.18); filter:drop-shadow(0 0 2px #fff5a4); }
+.ticket .t-steps .ar { font-size:15px; line-height:19px; }
+.ticket .t-countdown { top:57px; right:10px; font-size:17px; }
+.ticket .t-pause { top:56px; right:52px; }
+.ticket .t-mess { left:64px; top:56px; font-size:13px; max-width:160px; }
+.ticket.mess .t-countdown { display:none; }
+.ticket .t-prog { left:10px; top:80px; max-width:214px; }
+.ticket .t-time { left:10px; right:10px; top:85px; }
+.ticket.urgent-shake .t-main img,.slabel.urgent-shake .station-icon > img:first-child { transform-origin:50% 65%; animation:workIconWiggle 1.2s ease-in-out infinite; }
+.ticket.urgent-fast .t-main img,.slabel.urgent-fast .station-icon > img:first-child { animation-duration:.65s; }
+@keyframes workIconWiggle { 0%,70%,100% { transform:rotate(0); } 76% { transform:rotate(-4deg); } 84% { transform:rotate(4deg); } 92% { transform:rotate(-2deg); } }
+@media (prefers-reduced-motion:reduce) { .ticket.urgent-shake .t-main img,.slabel.urgent-shake .station-icon > img:first-child { animation:none; } }
+@media (max-height:500px) {
+  #tickets { height:121px; }
+  .ticket,.ticket.u1,.ticket.u2 { width:264px; height:106px; }
+  .ticket .t-main { width:62px; height:62px; left:9px; top:9px; }
+  .ticket .t-main img { width:60px; height:60px; }
+  .ticket .t-title { left:80px; top:8px; right:45px; font-size:20px; }
+  .ticket .t-place { left:80px; top:39px; font-size:17px; }
+  .ticket .t-steps { left:80px; top:73px; }
+  .ticket .t-steps .st,.ticket .t-steps .st img { width:23px; height:23px; }
+  .ticket .t-steps .ar { font-size:18px; line-height:23px; }
+  .ticket .t-countdown { top:71px; font-size:20px; }
+  .ticket .t-pause { top:72px; }
+  .ticket .t-mess { left:80px; top:74px; font-size:14px; }
+  .ticket .t-prog { top:97px; max-width:244px; }
+  .ticket .t-time { top:101px; }
+  .slabel .station-icon,.slabel .station-icon > img:first-child { width:60px; height:60px; }
+  .slabel .station-target { left:18px; bottom:-12px; }
+  .slabel { font-size:17px; }
+}

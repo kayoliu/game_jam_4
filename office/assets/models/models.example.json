@@ -1,0 +1,17 @@
+{
+  "characters": {
+    "player":   { "file": "player.glb" },
+    "boss":     { "file": "boss.glb", "height": 2.8 },
+    "coworker": { "file": "coworker.glb" },
+    "mei":      { "file": "mei.glb", "rot": 180, "anims": { "work": "Typing", "idle": "Idle_Loop" } }
+  },
+  "replace": {
+    "plant": { "file": "plant.glb" },
+    "chair": { "file": "office_chair.glb", "rot": 180 },
+    "trash": { "file": "trash_can.glb" }
+  },
+  "props": [
+    { "file": "water_cooler.glb", "x": 1071, "y": 398, "height": 2.3 },
+    { "file": "cat.glb", "x": 700, "y": 600, "height": 0.5, "rot": 45 }
+  ]
+}

@@ -1,0 +1,200 @@
+[
+  {
+    "name": "calendar-normal",
+    "width": 160,
+    "height": 120,
+    "slice": 20
+  },
+  {
+    "name": "calendar-current",
+    "width": 160,
+    "height": 120,
+    "slice": 20
+  },
+  {
+    "name": "calendar-complete",
+    "width": 160,
+    "height": 120,
+    "slice": 20
+  },
+  {
+    "name": "calendar-disabled",
+    "width": 160,
+    "height": 120,
+    "slice": 20
+  },
+  {
+    "name": "rank-panel",
+    "width": 160,
+    "height": 120,
+    "slice": 20
+  },
+  {
+    "name": "bonus-panel",
+    "width": 160,
+    "height": 120,
+    "slice": 20
+  },
+  {
+    "name": "tier-normal",
+    "width": 160,
+    "height": 120,
+    "slice": 20
+  },
+  {
+    "name": "tier-selected",
+    "width": 160,
+    "height": 120,
+    "slice": 20
+  },
+  {
+    "name": "bonus-slot-empty",
+    "width": 160,
+    "height": 120,
+    "slice": 20
+  },
+  {
+    "name": "bonus-slot-filled",
+    "width": 160,
+    "height": 120,
+    "slice": 20
+  },
+  {
+    "name": "start-normal",
+    "width": 160,
+    "height": 120,
+    "slice": 20
+  },
+  {
+    "name": "start-hover",
+    "width": 160,
+    "height": 120,
+    "slice": 20
+  },
+  {
+    "name": "start-pressed",
+    "width": 160,
+    "height": 120,
+    "slice": 20
+  },
+  {
+    "name": "start-disabled",
+    "width": 160,
+    "height": 120,
+    "slice": 20
+  },
+  {
+    "name": "day-header-current",
+    "width": 240,
+    "height": 64,
+    "slice": null
+  },
+  {
+    "name": "day-header-future",
+    "width": 240,
+    "height": 64,
+    "slice": null
+  },
+  {
+    "name": "day-header-complete",
+    "width": 240,
+    "height": 64,
+    "slice": null
+  },
+  {
+    "name": "day-header-disabled",
+    "width": 240,
+    "height": 64,
+    "slice": null
+  },
+  {
+    "name": "reward-badge",
+    "width": 160,
+    "height": 44,
+    "slice": null
+  },
+  {
+    "name": "rank-badge",
+    "width": 120,
+    "height": 40,
+    "slice": null
+  },
+  {
+    "name": "kpi-track",
+    "width": 240,
+    "height": 24,
+    "slice": null
+  },
+  {
+    "name": "kpi-fill",
+    "width": 240,
+    "height": 20,
+    "slice": null
+  },
+  {
+    "name": "route-dot",
+    "width": 16,
+    "height": 16,
+    "slice": null
+  },
+  {
+    "name": "icon-play",
+    "width": 64,
+    "height": 64,
+    "slice": null
+  },
+  {
+    "name": "icon-plus",
+    "width": 64,
+    "height": 64,
+    "slice": null
+  },
+  {
+    "name": "icon-sparkles",
+    "width": 64,
+    "height": 64,
+    "slice": null
+  },
+  {
+    "name": "icon-calendar",
+    "width": 64,
+    "height": 64,
+    "slice": null
+  },
+  {
+    "name": "icon-id-card",
+    "width": 64,
+    "height": 64,
+    "slice": null
+  },
+  {
+    "name": "icon-slot-machine",
+    "width": 64,
+    "height": 64,
+    "slice": null
+  },
+  {
+    "name": "icon-check",
+    "width": 64,
+    "height": 64,
+    "slice": null
+  },
+  {
+    "name": "icon-lock",
+    "width": 64,
+    "height": 64,
+    "slice": null
+  },
+  {
+    "name": "icon-employee-marker",
+    "width": 64,
+    "height": 64,
+    "slice": null
+  },
+  {
+    "name": "background-slate",
+    "width": 1600,
+    "height": 900,
+    "slice": null
+  }
+]

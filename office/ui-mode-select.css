@@ -1,0 +1,218 @@
+#menu[data-screen="main"] {
+  --ink: #301d20;
+  --cream: #fff0cf;
+  --gold: #ffc52f;
+  justify-content: flex-start;
+  padding: max(24px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(6.5vw, env(safe-area-inset-left));
+  background: #093746 url("./assets/ui/comic/mode-selection-office.jpg") center / cover no-repeat;
+}
+
+.mode-sheet {
+  width: min(32vw, 445px);
+  margin-block: auto;
+  outline: none;
+  color: var(--cream);
+}
+
+.mode-sheet h1 {
+  width: fit-content;
+  margin: 0 0 clamp(22px, 4.2vh, 44px);
+  text-align: center;
+}
+
+.mode-wordmark { display: block; width: 100%; height: auto; }
+.mode-sheet #mode-title { width: 120%; margin-inline-start: -10%; }
+
+.mode-choices { display: grid; gap: 14px; }
+
+#menu .mode-ticket {
+  --paper: var(--cream);
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  min-height: clamp(72px, 10vh, 96px);
+  color: var(--ink);
+  text-align: left;
+  border: 3px solid var(--ink);
+  border-radius: 15px;
+  background: var(--paper);
+  box-shadow: inset 0 3px #fff6, 0 5px var(--ink), 0 8px 14px #041c2638;
+  transition: transform .14s, filter .14s;
+}
+
+#menu .mode-ticket:focus-visible { --paper: var(--gold); }
+
+.mode-stub {
+  flex: 0 0 21%;
+  display: grid;
+  place-content: center;
+  align-self: stretch;
+  border-right: 2px dashed #41222255;
+  font: 900 italic clamp(22px, 2.1vw, 32px)/1 "Arial Black", system-ui, sans-serif;
+  letter-spacing: -.06em;
+}
+
+.mode-label {
+  align-self: center;
+  flex: 1;
+  padding: 9px clamp(12px, 1.4vw, 21px);
+}
+
+.mode-label strong, .mode-label small { display: block; }
+.mode-label strong { font-size: clamp(22px, 2vw, 30px); line-height: 1.2; }
+.mode-label small { margin-top: 5px; font-size: clamp(15px, 1.15vw, 17px); line-height: 1.45; color: #604329; }
+.mode-ticket::after {
+  content: "";
+  align-self: center;
+  width: 9px;
+  height: 9px;
+  margin-right: 7%;
+  border: solid currentColor;
+  border-width: 3px 3px 0 0;
+  transform: rotate(45deg);
+}
+
+.mode-practice { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+.mode-practice::before { content: ""; width: 23px; height: 2px; background: #ffd174; }
+#menu .mode-practice > * {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 2px;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--cream);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: #fff0cf77;
+}
+
+@media (hover: hover) {
+  #menu .mode-ticket:hover { --paper: var(--gold); transform: translateY(-3px); filter: brightness(1.06); }
+  #menu .mode-practice > :hover { color: var(--gold); }
+}
+
+#menu .mode-sheet :focus-visible { outline: 3px solid white; outline-offset: 5px; }
+#menu .mode-ticket:active { --paper: var(--gold); transform: translateY(3px); box-shadow: 0 2px var(--ink); }
+
+@media (max-aspect-ratio: 1/1) {
+  #menu[data-screen="main"] {
+    align-items: stretch;
+    padding: 0;
+    background: #083644;
+  }
+  #menu[data-screen="main"]::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 52%;
+    background: linear-gradient(to top, #083644, transparent 25%),
+      url("./assets/ui/comic/mode-selection-office.jpg") 83% 40% / cover no-repeat;
+  }
+  .mode-sheet {
+    position: relative;
+    box-sizing: border-box;
+    width: min(100%, 500px);
+    margin: auto auto 0;
+    padding: 32vh max(24px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  }
+  .mode-sheet #mode-title { width: 100%; margin-inline-start: 0; margin-bottom: 20px; }
+  .mode-practice { margin-top: 10px; }
+}
+
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  #menu[data-screen="main"] { padding-block: max(12px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
+  .mode-sheet { width: clamp(246px, 38vw, 390px); }
+  .mode-sheet h1 { margin-bottom: 13px; }
+  .mode-choices { gap: 10px; }
+  #menu .mode-ticket { min-height: 52px; }
+  .mode-label { padding-block: 5px; }
+  .mode-label strong { font-size: 20px; }
+  .mode-practice { margin-top: 5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #menu .mode-ticket { transition: none; }
+}
+/* Multiplayer reception uses the same cream, plum and gold comic palette. */
+#menu[data-screen="join"], #menu[data-screen="room"] {
+  background:linear-gradient(115deg,#102c38ed,#241923e8);
+  color:#fff0cf;
+}
+#menu .mbox {
+  border:0; border-radius:24px;
+  background:linear-gradient(135deg,#493039,#241c26 75%);
+  box-shadow:none;
+  padding:28px;
+}
+#menu .mbox.wide { width:min(960px,100%); }
+#menu .mhead { padding:0 56px 22px; border-bottom:1px solid #efd2ab40; }
+#menu .mtitle { font-size:34px; color:#fff0cf; -webkit-text-stroke:0; text-shadow:0 3px #8d4132,0 5px #201219; overflow-wrap:anywhere; }
+#menu .msub { color:#e0c8ac; font-size:15px; }
+#menu .mback { background:#fff0cf; color:#38232a; border:2px solid #ad7956; box-shadow:0 4px #1d1319; }
+#menu .mcols { grid-template-columns:minmax(0,.9fr) minmax(0,1.25fr); gap:28px; margin-top:24px; }
+#menu .mcol { min-width:0; }
+#menu .lobby-create { background:#fff0cf0a; padding:20px; border:0; border-radius:16px; }
+#menu .lobby-heading { margin:0 0 18px; color:#fff0cf; font-size:21px; }
+#menu .mlabel { display:block; color:#e8d3b9; font-size:15px; margin:16px 0 7px; }
+#menu input { background:#fff0cf; color:#38232a; border:2px solid #b88963; box-shadow:inset 0 3px #d6b78d; min-height:52px; }
+#menu input::placeholder { color:#92795e; }
+#menu input:focus-visible, #menu .mbox button:focus-visible { outline:3px solid #ffc52f; outline-offset:4px; }
+#menu .mbtn { color:#fff0cf; background:linear-gradient(#65434a,#382832); border:2px solid #d5ac87; box-shadow:inset 0 2px #ffffff20,0 4px #1d1319; font-size:18px; }
+#menu .mbtn.go { color:#442819; background:linear-gradient(#ffe887,#ffc52f); border:2px solid #fff0cf; box-shadow:inset 0 2px #fff9,0 4px #b36b2f,0 7px #201219; }
+#menu .lobby-note { color:#cfb69e; font-size:12px; line-height:1.7; margin-top:15px; }
+#menu .lobby-list-head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
+#menu .lobby-list-head > span { color:#a0d9bc; font-size:12px; white-space:nowrap; }
+#menu .mrooms { max-height:330px; padding:3px 4px 7px; gap:12px; }
+#menu .mroom { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; padding:15px; border:2px solid #c5a281; background:linear-gradient(120deg,#573c43,#30242e); color:#fff0cf; box-shadow:0 4px #1d1319; }
+#menu .mroom b { overflow-wrap:anywhere; font-size:20px; }
+#menu .mroom .mcount { float:none; color:#fff0cf; font-size:21px; }
+#menu .mroom .mtag { grid-column:2; grid-row:2; float:none; margin:0; color:#243d30; background:#a4dfb6; border-radius:6px; font-size:13px; white-space:nowrap; }
+#menu .mroom .mnames { grid-column:1; grid-row:2; color:#dfcbb4; font-size:13px; align-self:center; }
+#menu .mroom:not(:disabled):hover { border-color:#ffda72; background:#62434a; }
+#menu .mroom:disabled { opacity:.65; }
+#menu .mroom:disabled .mtag { background:#705155; color:#fff0cf; }
+#menu .mempty { border:2px dashed #b18c70; color:#dfcbb4; padding:35px 20px; font-size:16px; }
+#menu .mslot { background:#32232d; border:2px solid #ac896f; color:#fff0cf; }
+#menu .mslot.me { border-color:#ffc52f; background:#52402d; }
+#menu .mslot.empty { color:#c5aa91; }
+#menu .mhint { color:#d2bda7; line-height:1.6; }
+@media(max-width:650px) {
+  #menu .mbox { padding:20px 16px; }
+  #menu .mcols { grid-template-columns:1fr; gap:22px; }
+  #menu .lobby-create { padding:16px; }
+  #menu .mtitle { font-size:27px; }
+  #menu .mrooms { max-height:300px; }
+}
+@media(max-height:520px) and (min-width:651px) {
+  #menu .mbox { padding:16px 22px; }
+  #menu .mhead { padding-bottom:12px; }
+  #menu .mcols { margin-top:14px; }
+  #menu .lobby-create { padding:12px; }
+  #menu .mrooms { max-height:240px; }
+  #menu .lobby-heading { margin-bottom:10px; }
+}
+/* Shared directional controls: yellow triangles with a dark comic outline. */
+.ui-direction {
+  display:inline-block; color:#ffc52f; font-family:Arial,sans-serif;
+  font-style:normal; font-weight:900; line-height:1; vertical-align:baseline;
+  -webkit-text-stroke:1px #633b20; paint-order:stroke fill;
+  text-shadow:0 1px 0 #633b20;
+}
+#menu .mback .ui-direction { font-size:26px; }
+#menu .mode-ticket::after {
+  content:'▶'; width:auto; height:auto; border:0; transform:none;
+  color:#ffc52f; font-size:25px; -webkit-text-stroke:1px #633b20;
+  paint-order:stroke fill; text-shadow:0 1px #633b20;
+}
+/* Back navigation stays easy to tap, with only the triangle visible. */
+#menu .mback {
+  background:transparent; border:0; border-radius:0; box-shadow:none;
+}
+/* Mode cards are self-explanatory actions; no directional decoration needed. */
+#menu .mode-ticket::after { content:none; display:none; }

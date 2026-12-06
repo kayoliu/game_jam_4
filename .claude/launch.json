@@ -1,0 +1,42 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "prototype",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "5173", "--directory", "prototype"],
+      "port": 5173
+    },
+    {
+      "name": "office",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "5174", "--directory", "office"],
+      "port": 5174
+    },
+    {
+      "name": "office-ps",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\Users\\yamajiang\\AppData\\Local\\Temp\\claude\\s\\575063089812\\scratchpad\\serve.ps1", "-Port", "5175", "-Root", "office"],
+      "port": 5175
+    },
+    {
+      "name": "office-alt",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "5178", "--directory", "office"],
+      "port": 5178,
+      "autoPort": false
+    },
+    {
+      "name": "overworked-loop",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "8765", "--directory", "fal-output/overworked"],
+      "port": 8765
+    },
+    {
+      "name": "godot-web",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "5175", "--directory", "Game jam 4/build/web"],
+      "port": 5175
+    }
+  ]
+}

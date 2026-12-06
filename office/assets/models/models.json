@@ -1,0 +1,27 @@
+{
+  "characters": {
+    "boss": {
+      "file": "office_boss.glb",
+      "anims": { "idle": "Breathing_Idle", "walk": "Walking" },
+      "animFiles": {
+        "look": "anims/boss_Looking_Around.fbx",
+        "throw": "anims/boss_Throw.fbx",
+        "point": "anims/boss_Pointing.fbx",
+        "angry": "anims/boss_Angry.fbx",
+        "door": "anims/boss_Open_Door_Outwards.fbx"
+      }
+    },
+    "aming": { "file": "coworkers/it_mixamo.glb" },
+    "mei": { "file": "coworkers/admin_mixamo.glb" },
+    "chen": { "file": "coworkers/rookie_mixamo.glb" },
+    "player": {
+      "file": "office_boy_anim.glb",
+      "anims": { "idle": "Idle", "run": "Run" },
+      "animFiles": {
+        "walk": "anims/walking.fbx",
+        "work": "anims/piano_playing.fbx",
+        "phone": "anims/phone_call.fbx"
+      }
+    }
+  }
+}
