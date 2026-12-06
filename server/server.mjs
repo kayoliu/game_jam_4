@@ -4,6 +4,7 @@
 //
 // 伺服器只轉送訊息：每個玩家的瀏覽器各自跑一份 Game。
 // 例外是 AI 玩家（bot.mjs）：在伺服器上跑自己的 Game，訊息走同一套流程。
+//   房間視窗：lobbyReady {on}（我準備好了）/ start（房主：大家都準備好才有效）→ server 廣播 enter，所有人一起進辦公室
 //   client → server：hello {room, name} / ready / out / pass {to, task} / status {s} / pos {p} / addBot / removeBot
 //   server → client：welcome {id} / roster {players, started} / go / pass {from, fromName, task} / status {from, s} / pos {from, p} / reset / error {msg}
 //   pos = 上班中每 0.1 秒的位置 {x, y, m（0 站 / 1 走 / 2 跑）, w（正在哪個工作站，沒有 = 0）}，只轉送給真人（AI 用不到）
@@ -127,13 +128,15 @@ function wsParse(buf) {
 const rooms = new Map(); // room → { players: Map<id, player>, started }
 let nextId = 1;
 
-const roster = (room) => [...room.players.values()].map((p) => ({ id: p.id, name: p.name, seat: p.seat, ready: p.ready, out: p.out, bot: !!p.bot, offline: !!p.offline }));
+// 房主 = 最早進房、還在的真人（他離開就換下一位）。只有房主能按「進入辦公室」，而且要其他真人都按了準備（lobby）
+const hostOf = (room) => [...room.players.values()].filter((p) => !p.bot).sort((a, b) => a.id - b.id)[0] ?? null;
+const roster = (room) => { const host = hostOf(room); return [...room.players.values()].map((p) => ({ id: p.id, name: p.name, seat: p.seat, ready: p.ready, out: p.out, bot: !!p.bot, offline: !!p.offline, host: p === host, lobby: !!p.lobby })); };
 // 送給一位玩家：真人走 WebSocket，AI 直接呼叫
 const deliver = (p, obj) => { if (p.bot) p.bot.onMsg(obj); else wsSend(p.sock, obj); };
 const broadcast = (room, obj, except) => { for (const p of room.players.values()) if (p !== except) deliver(p, obj); };
 function sendRoster(room) {
   const list = roster(room);
-  broadcast(room, { t: 'roster', players: list, started: room.started });
+  broadcast(room, { t: 'roster', players: list, started: room.started, entered: !!room.entered });
   for (const p of room.players.values()) if (p.bot) p.bot.setOthers(list.filter((o) => o.id !== p.id));
 }
 const humans = (room) => [...room.players.values()].filter((p) => !p.bot);
@@ -217,7 +220,8 @@ function checkReset(room) {
     if (!allOut(room)) return;
     const ps = [...room.players.values()];
     room.started = false;
-    for (const p of ps) { p.out = false; p.ready = false; }
+    room.entered = false; // 回到房間視窗：大家重新按準備、房主重新開始
+    for (const p of ps) { p.out = false; p.ready = false; p.lobby = false; }
     broadcast(room, { t: 'reset' });
     sendRoster(room);
   }, 6000);
@@ -279,6 +283,17 @@ function onMessage(conn, msg) {
 // 真人和 AI 的訊息都走這裡
 function handle(room, me, msg, key) {
   switch (msg.t) {
+    // 房間視窗裡的「準備好了 / 取消準備」（房主不用按）
+    case 'lobbyReady': if (!room.entered) { me.lobby = !!msg.on; sendRoster(room); } break;
+    // 房主按「進入辦公室」：其他真人都準備好了才算數 → 所有人一起進辦公室
+    case 'start': {
+      if (room.entered || me !== hostOf(room)) break;
+      if (humans(room).some((p) => p !== me && !p.lobby)) break;
+      room.entered = true;
+      broadcast(room, { t: 'enter' });
+      sendRoster(room);
+      break;
+    }
     case 'addBot': addBot(room, key); break;
     case 'removeBot': removeBot(room, key); break;
     case 'ready': me.ready = true; sendRoster(room); checkGo(room); break;

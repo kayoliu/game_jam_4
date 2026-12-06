@@ -74,7 +74,9 @@ export function createMenu({ net, onSolo, onEnter }) {
       const p = n.players.find((x) => x.seat === seat);
       if (!p) { rows.push('<div class="mslot empty">（空位）</div>'); continue; }
       const me = p.id === n.id;
-      rows.push(`<div class="mslot${me ? ' me' : ''}">${me ? '⭐' : p.bot ? '🤖' : '🎮'} ${esc(p.name)}${p.bot ? `<small>${test ? '狂甩鍋' : '簡單'}</small>` : ''}</div>`);
+      // 房主 👑；其他真人顯示有沒有按準備（AI 不用準備）
+      const tag = p.bot ? `<small>${test ? '狂甩鍋' : '簡單'}</small>` : p.host ? '<small class="host">房主</small>' : p.lobby ? '<small class="ok">✅ 準備好了</small>' : '<small class="wait">還沒準備</small>';
+      rows.push(`<div class="mslot${me ? ' me' : ''}">${p.host ? '👑' : me ? '⭐' : p.bot ? '🤖' : '🎮'} ${esc(p.name)}${tag}</div>`);
     }
     const full = n.players.length >= 4, hasBot = n.players.some((p) => p.bot);
     const lan = n.lan ? `${location.protocol}//${n.lan}:${location.port}` : location.origin;
@@ -88,12 +90,18 @@ export function createMenu({ net, onSolo, onEnter }) {
         </div>
         ${test ? '<div class="mhint">🔁 甩鍋測試房：AI 一拿到工作就甩給你，也會把你甩的彈回來。工作飛過來、圈圈對齊時按工作鍵 = 已讀不回</div>' : ''}
         <div class="mhint">朋友用同一個網路開：${esc(lan)}/3d.html?room=${esc(n.room)}（或開 3d.html <span class="ui-direction" aria-hidden="true">▶</span> 多人 <span class="ui-direction" aria-hidden="true">▶</span> 點房間）</div>`;
+    // 右下的大按鈕：房主 = 進入辦公室（其他真人都準備好才能按）；其他人 = 準備好了 / 取消準備
+    const wait = n.notReady.length;
+    const goBtn = n.isHost
+      ? `<button class="mbtn go" data-act="enter"${wait ? ' disabled' : ''}>${wait ? `等 ${wait} 人準備…` : '進入辦公室 <span class="ui-direction" aria-hidden="true">▶</span>'}</button>`
+      : n.me?.lobby ? '<button class="mbtn" data-act="lobbyReady">取消準備（等房主開始…）</button>'
+      : '<button class="mbtn go" data-act="lobbyReady">✅ 準備好了</button>';
     return `<div class="mbox">
       <div class="mtitle">🌐 房間「${esc(n.room)}」</div>
       ${body}
       <div class="mrow">
         <button class="mbtn" data-act="leave"><span class="ui-direction" aria-hidden="true">◀</span> 離開房間</button>
-        ${n.errorCode === 'name' ? '<button class="mbtn go" data-act="leave">換個名字 <span class="ui-direction" aria-hidden="true">▶</span></button>' : n.error || !n.id ? '' : '<button class="mbtn go" data-act="enter">進入辦公室 <span class="ui-direction" aria-hidden="true">▶</span></button>'}
+        ${n.errorCode === 'name' ? '<button class="mbtn go" data-act="leave">換個名字 <span class="ui-direction" aria-hidden="true">▶</span></button>' : n.error || !n.id ? '' : goBtn}
       </div>
     </div>`;
   }
@@ -164,7 +172,9 @@ export function createMenu({ net, onSolo, onEnter }) {
     if (act === 'pick') join(b.dataset.room);
     if (act === 'addBot' || act === 'removeBot') net.send(act);
     if (act === 'leave') { net?.close(); location.href = `${location.pathname}?multi=1`; } // 回到多人畫面（房間列表）
-    if (act === 'enter') { close(); onEnter(); }
+    // 房主：大家都準備好才送得出去（伺服器也會再檢查），收到 enter 後所有人一起進辦公室（main3d.js）
+    if (act === 'enter') net.send('start');
+    if (act === 'lobbyReady') net.send('lobbyReady', { on: !net.me?.lobby });
   }
   el.addEventListener('pointerup', activate);
   // 鍵盤與輔助工具使用原生按鈕 click；滑鼠和觸控已在 pointerup 處理。
