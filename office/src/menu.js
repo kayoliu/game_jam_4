@@ -2,7 +2,7 @@
 // 進房 = 帶 ?room=&name= 重新載入頁面（Net 在載入時連線）；離開房間 = 回到沒有參數的 3d.html。
 
 const NAME_KEY = 'tooMuch.name';
-// 單人版（itch.io 靜態網頁 / Windows 版，沒有多人伺服器；打包時 html 會加 window.TOO_MUCH_SOLO）：只留單人模式和職位試玩
+// 打包時 html 加 window.TOO_MUCH_SOLO 就永遠只有單人（目前的打包都不加，改成下面自動偵測）
 const SOLO_ONLY = !!window.TOO_MUCH_SOLO;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -12,6 +12,15 @@ export function createMenu({ net, onSolo, onEnter }) {
   el.id = 'menu';
   document.body.appendChild(el);
   let screen = null;
+  // 多人要有房間伺服器（server/server.mjs）。itch.io 這類靜態網頁沒有：先問一次 /api/rooms，問得到才顯示多人和甩鍋練習
+  let mpOk = !SOLO_ONLY && !!net; // 已經在房間裡 = 一定有伺服器
+  if (!SOLO_ONLY && !mpOk && location.protocol.startsWith('http')) {
+    fetch('/api/rooms', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (!Array.isArray(j?.rooms)) return;
+      mpOk = true;
+      if (screen === 'main') render();
+    }).catch(() => {});
+  }
   let html = '';
 
   function render() {
@@ -27,13 +36,13 @@ export function createMenu({ net, onSolo, onEnter }) {
             <span class="mode-stub" aria-hidden="true">1P</span>
             <span class="mode-label"><strong>單人模式</strong><small>自己撐過一週</small></span>
           </button>
-          ${SOLO_ONLY ? '' : `<button class="mode-ticket" data-act="multi">
+          ${!mpOk ? '' : `<button class="mode-ticket" data-act="multi">
             <span class="mode-stub" aria-hidden="true">MP</span>
             <span class="mode-label"><strong>多人模式</strong><small>最多 4 人，可加入 AI 同事</small></span>
           </button>`}
         </div>
         <div class="mode-practice">
-          ${SOLO_ONLY ? '' : '<button data-act="passTest" title="和 AI 練習彈回工作">甩鍋練習</button>'}
+          ${!mpOk ? '' : '<button data-act="passTest" title="和 AI 練習彈回工作">甩鍋練習</button>'}
           <a href="./3d.html#practice=ranks">職位切換試玩</a>
         </div>
       </section>`;

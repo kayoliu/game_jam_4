@@ -1,7 +1,8 @@
-﻿# 打包 Windows 版（Electron 外殼；解壓後雙擊 TooMuch.exe 就能玩，不用裝任何東西）
+﻿# 打包 Windows 版（Electron 外殼，單人 + 多人；解壓後雙擊 TooMuch.exe 就能玩，不用裝任何東西）
+# - exe 啟動時自己開多人房間伺服器（Electron 內建 Node），同網路的朋友用瀏覽器加入；第一次開會跳防火牆，允許私人網路即可
 # 用法（在專案根目錄）：powershell -ExecutionPolicy Bypass -File office\tools\build-exe.ps1
 # 產出：dist\TooMuch-windows\ 和 dist\too-much-windows.zip（發給玩家 / 上傳 itch 的 Windows 版）
-# - 先跑 build-itch.ps1，itch 版的檔案就是 resources\app\game\ 的內容
+# - 先跑 build-html.ps1，HTML 版（含 server\）就是 resources\app\game\ 的內容
 # - Electron 官方 zip 下載一次後放在 dist\.cache\（會核對官方 SHA256）
 # - electron.exe 只改檔名不改內容（自己用 csc 編的啟動器會被 Windows Defender 當病毒刪掉，Electron 官方檔不會）
 # - exe 沒有數位簽章，玩家第一次開會看到 SmartScreen：按「其他資訊 → 仍要執行」
@@ -18,7 +19,7 @@ $out = Join-Path $distRoot 'TooMuch-windows'
 $zip = Join-Path $distRoot 'too-much-windows.zip'
 $app = Join-Path $out 'resources\app'
 
-& (Join-Path $tools 'build-itch.ps1')
+& (Join-Path $tools 'build-html.ps1')
 
 # Electron 官方 zip（有快取就不重抓）
 New-Item -ItemType Directory -Force $cache | Out-Null
@@ -41,7 +42,8 @@ Remove-Item (Join-Path $out 'LICENSES.chromium.html') -ErrorAction SilentlyConti
 
 New-Item -ItemType Directory -Force $app | Out-Null
 Copy-Item (Join-Path $tools 'electron\main.js'), (Join-Path $tools 'electron\package.json') $app
-Copy-Item (Join-Path $distRoot 'itch') (Join-Path $app 'game') -Recurse
+Copy-Item (Join-Path $distRoot 'html') (Join-Path $app 'game') -Recurse
+Remove-Item (Join-Path $app 'game\start-server.bat'), (Join-Path $app 'game\說明.txt')   # exe 自己開伺服器，用不到
 
 # 視窗圖示：黃色圓角方塊 + 「社」字
 Add-Type -AssemblyName System.Drawing
