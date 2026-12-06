@@ -11,6 +11,7 @@ export class Net {
     this.id = null;
     this.players = [];      // [{ id, name, seat, ready, out }]
     this.started = false;
+    this.entered = false;   // 房主已經帶大家進辦公室了
     this.status = {};       // 其他玩家的狀態：id → s
     this.pos = {};          // 其他玩家的即時位置：id → { x, y, m, w, at（收到的時間 ms）, vx, vy（估計速度 px/秒） }
     this.error = '';
@@ -85,7 +86,9 @@ export class Net {
         this.id = m.id; this.lan = m.lan;
         if (m.rejoin) { this.reconnecting = false; this.tries = 0; this.error = ''; }
       }
-      if (m.t === 'roster') { this.players = m.players; this.started = m.started; }
+      if (m.t === 'roster') { this.players = m.players; this.started = m.started; this.entered = !!m.entered; }
+      if (m.t === 'enter') this.entered = true;   // 房主按了「進入辦公室」
+      if (m.t === 'reset') this.entered = false;  // 整間房重來：回房間視窗
       if (m.t === 'status') this.status[m.from] = m.s;
       if (m.t === 'pos' && m.p) {
         // 跟上一筆比，估計移動速度（畫面在兩筆之間往前推一點，走起來比較順）
@@ -108,6 +111,9 @@ export class Net {
   send(t, data = {}) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify({ t, ...data })); }
 
   get me() { return this.players.find((p) => p.id === this.id); }
+  get isHost() { return !!this.me?.host; }
+  // 房間視窗：還沒按準備的其他真人（房主要等他們）
+  get notReady() { return this.players.filter((p) => !p.bot && !p.host && !p.lobby); }
   get others() { return this.players.filter((p) => p.id !== this.id); }
   get alive() { return this.players.filter((p) => !p.out && !p.offline); } // 斷線中的不算在「要等的人」裡
 }

@@ -147,7 +147,10 @@ function netStatus() {
 }
 
 if (net) {
-  net.on('change', () => { syncSeats(); view.updateNet(); menu.update(); });
+  // 房主帶大家進辦公室（enter），或進房時大家已經進去了（名單的 entered）：關掉房間視窗
+  const enterOffice = () => { if (net.entered && menu.screen === 'room') { menu.close(); view.shownMode = null; } };
+  net.on('change', () => { syncSeats(); view.updateNet(); menu.update(); enterOffice(); });
+  net.on('enter', enterOffice);
   // 大家都準備好 → 一起上班
   net.on('go', () => {
     if (game.mode !== 'daySlot' || !view.netWaiting) return;

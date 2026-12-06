@@ -93,6 +93,19 @@ if (typeof WebSocket === 'function') {
     await sleep(150);
     const idA = a.last('welcome')?.id, idB = b.last('welcome')?.id;
     check(idA && idB, '兩個人都要拿到 welcome');
+    // 房間視窗：只有房主（先進房的 a）能開始，而且要 b 先按準備
+    check(a.last('roster')?.players.find((p) => p.id === idA)?.host === true, '先進房的人要是房主');
+    b.send('start'); a.send('start');
+    await sleep(150);
+    check(!a.last('enter') && !b.last('enter'), '有人還沒準備時，誰按開始都不能進辦公室');
+    b.send('lobbyReady', { on: true });
+    await sleep(100);
+    b.send('start');
+    await sleep(100);
+    check(!b.last('enter'), '不是房主不能開始');
+    a.send('start');
+    await sleep(150);
+    check(a.last('enter') && b.last('enter') && b.last('roster')?.entered === true, '大家都準備好、房主按開始 → 所有人收到 enter');
     a.send('ready'); b.send('ready');
     await sleep(150);
     check(a.last('go') && b.last('go'), '兩人都準備 → 都要收到 go');
@@ -125,7 +138,7 @@ if (typeof WebSocket === 'function') {
     check(r.headers.get('content-encoding') === 'gzip', 'JS 檔要用 gzip 送');
     check((await r.text()).includes('export class'), '壓縮後的內容要正確');
     b.ws.close(1000);
-    console.log('連線流程：進房、開工、重連、補訊息、離開、壓縮');
+    console.log('連線流程：進房、房主開始、開工、重連、補訊息、離開、壓縮');
   } catch (e) { fail(`連線流程測試出錯：${e.stack}`); }
   srv.kill();
 } else console.log('（這版 Node 沒有內建 WebSocket，略過連線流程測試）');
