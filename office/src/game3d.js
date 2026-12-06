@@ -1205,7 +1205,7 @@ export class Game {
     if (this.tasks.length >= 3) this.tip('many');
     if (this.combo >= 2) this.tip('combo');
     if (this.staminaRatio < 0.65) this.tip('slack');
-    if (t > 40 && this.tasks.length >= 4) this.tip('pass');
+    if (t > 15 && this.tasks.length >= 3) this.tip('pass'); // 第一天早點教甩鍋（做得快的人也看得到）
   }
 
   hidePocket() {
@@ -1329,7 +1329,9 @@ export class Game {
           }
         }
       } else if (this.meter) this.hit();
-      else if (here === 'coworker') { /* 甩鍋一律用「甩鍋」搖桿（單人、多人都一樣），工作鍵在座位旁不做事 */ }
+      else if (here === 'coworker') { // 甩鍋不用工作鍵：在同事旁邊按的人多半是想甩，提醒正確按法
+        this.emit('hint', { text: '甩鍋：電腦按住 G 用滑鼠瞄準，手機用「甩鍋」搖桿' });
+      }
       else if (!here) this.emit('hint', { text: '要站到工作站上' });
       else if (here !== 'cooler' && here !== 'coffee') this.emit('hint', { text: '這裡沒事做' });
     }
