@@ -8,8 +8,8 @@ export const RANKS = [
   { name: '正職員工', kpi: 150 },
   { name: '資深專員', kpi: 400 },
   { name: '組長',     kpi: 800 },
-  { name: '經理',     kpi: 1400 },
-  { name: '資深主管', kpi: 2200 },
+  { name: '資深主管',     kpi: 1400 },
+  { name: '經理', kpi: 2200 },
 ];
 
 // 能力值（下班抽卡用）。unit 只用來顯示
