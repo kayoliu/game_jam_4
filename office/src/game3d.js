@@ -229,7 +229,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 export class Game {
-  constructor() {
+  constructor({ practiceRank = null } = {}) {
+    this.practiceRank = practiceRank;
+    this.noTips = practiceRank !== null;
     this.workGames = new WorkMinigames(this);
     this.remoteSeats = {};      // 多人：同事位置 id → { id, name, out, hosp }（其他玩家坐在這個位置）
     this.remoteHosp = {};       // 多人：其他玩家 id → 是否住院中（從 status 來）
@@ -253,7 +255,7 @@ export class Game {
     this.tipsSeen = new Set();  // 第一天教學提示，出現過的不再出現
     this.passTotal = 0;         // 整輪甩出去幾份（含彈回去的），結算「年度甩鍋王」
     this.bounceTotal = 0;       // 整輪彈回去幾次
-    this.rank = 0;              // RANKS 的 index
+    this.rank = this.practiceRank ?? 0; // RANKS 的 index
     this.perma = [];            // 下班抽卡拿到的永久加成 { icon, name, stat, value, from }
     this.upgrades = [];         // 週五升級拉霸拿到的升級 id
     this.freeUpgrades = [];     // 大獎拿到的（免代價）
@@ -759,7 +761,7 @@ export class Game {
     this.wallet += v;
     if (this.quota && this.kpiDay >= this.quota && this.kpiDay - v < this.quota) this.emit('quotaMet');
     // KPI 達標就升職（可以一次跳好幾階）
-    while (this.nextRank && this.kpi >= this.nextRank.kpi) {
+    while (this.practiceRank === null && this.nextRank && this.kpi >= this.nextRank.kpi) {
       this.rank++;
       this.promotions.push(this.rankName);
       this.emit('promote', { rank: this.rankName });
@@ -855,6 +857,7 @@ export class Game {
   }
 
   passTask(target = null, task = null) {
+    if (this.practiceRank !== null) return;
     const c = target ?? this.coworkerAt(this.player.x, this.player.y);
     const t = task ?? (target ? this.candidatesAt('coworker')[0] ?? null : this.focusTask());
     if (c && c.out > 0) { this.emit('hint', { text: `${c.name}崩潰中，不收` }); return; }
@@ -1138,7 +1141,8 @@ export class Game {
     if (this.stage === 'bell') { this.bellT += dt; if (this.bellT >= TUNE.bellSeconds) this.toBill(); return; }
     if (this.stage === 'play' && this.over === 'hospital') { this.updateHospital(dt); return; }
     if (this.stage !== 'play' || this.over) return;
-    if (!input.exploreOnly) this.time += dt;
+    const practice = this.practiceRank !== null;
+    if (!input.exploreOnly && !practice) this.time += dt;
     const p = this.player;
     const usingPocket = this.pocket && input.pocket && !input.exploreOnly;
     if (usingPocket) {
@@ -1221,6 +1225,9 @@ export class Game {
     }
     if (this.minigame && !usingPocket) p.working = this.minigame.station;
     else if (this.meter) p.working = this.meter.station;
+
+    // 職位試玩只處理開場工作卡。小遊戲各自計時，辦公室不再派件或催件。
+    if (practice) return;
 
     // 壓力：手上任務越多漲越快
     const ramp = this.dayRamp(TUNE.stressRamp);

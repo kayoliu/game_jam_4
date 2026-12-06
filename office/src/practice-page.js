@@ -97,18 +97,6 @@ export function mountPracticePage() {
     #overTitle { font-size: 56px; }
     #overBody { margin-top: 24px; font-size: 24px; line-height: 40px; color: #e0e0e0; white-space: pre-line; }
     .practice-link { color: #ffe47d; text-underline-offset: 4px; }
-    #rankControls {
-      position: absolute; z-index: 3; top: 68px; right: 14px; display: flex; gap: 5px;
-      padding: 4px; background: #171923; border: 2px solid #3b4257;
-    }
-    #rankControls[hidden] { display: none; }
-    #rankControls button {
-      min-height: 60px; padding: 0 12px; border: 2px solid transparent;
-      color: #e8ebf7; background: #292e41; font: inherit; font-size: 22px;
-      cursor: pointer; touch-action: manipulation;
-    }
-    #rankControls button[aria-pressed="true"] { color: #fff3bd; background: #3c3551; border-color: #ffe47d; }
-    #rankControls button:focus-visible { outline: 3px solid #88d9ff; }
     #cards { display: flex; justify-content: center; gap: 30px; margin-top: 26px; }
     .card { position: relative; width: 330px; height: 300px; box-sizing: border-box; padding: 24px 18px 0; border-radius: 14px; background: #f5ecd2; border: 5px solid #3b3326; color: #2a2318; cursor: pointer; transition: transform .08s; }
     .card:hover { background: #fff3b0; transform: translateY(-10px); }
@@ -151,7 +139,6 @@ export function mountPracticePage() {
       <div id="camHint">C 切換鏡頭　P 像素濾鏡</div>
       <div id="overlay"><div id="overTitle"></div><div id="overBody"></div><div id="cards"></div></div>
     </div>
-    <div id="rankControls" role="group" aria-label="測試職位" hidden></div>
   </div>
     <div id="touchControls" class="layer" hidden>
       <div id="touchStick" aria-label="移動搖桿" hidden><div id="touchKnob"></div></div>

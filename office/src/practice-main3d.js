@@ -1,22 +1,13 @@
-// 獨立的 3D 職位試玩入口。
-import { Game, PROBATION_TASKS, SENIOR_TASKS, STAFF_TASKS, TUNE } from './practice-game.js';
+// 獨立的 3D 工作卡試玩入口。
+import { Game, SENIOR_TASKS, STAFF_TASKS, TUNE } from './practice-game.js';
 import { View3D } from './practice-view3d.js';
 import { unlockAudio } from './sfx.js';
 
-const practiceFromHash = () => new URLSearchParams(location.hash.slice(1)).get('practice');
-const practice = practiceFromHash();
-const rankTest = practice === 'ranks';
-const ranks = [
-  { name: '試用期', tasks: PROBATION_TASKS },
-  { name: '正式員工', tasks: STAFF_TASKS },
-  { name: '資深員工', tasks: SENIOR_TASKS },
-];
-let rankIndex = 0;
+const practice = new URLSearchParams(location.hash.slice(1)).get('practice');
 const seniorTasks = practice === 'senior' ? SENIOR_TASKS : SENIOR_TASKS.filter((type) => type === practice);
 const staffTasks = practice === 'staff' ? STAFF_TASKS : STAFF_TASKS.filter((type) => type === practice);
-const practicePool = rankTest ? ranks[0].tasks : seniorTasks.length ? seniorTasks : null;
+const practicePool = seniorTasks.length ? seniorTasks : null;
 const game = new Game({ officeTasks: true, practicePool });
-window.addEventListener('hashchange', () => { if (practiceFromHash() !== practice) location.reload(); });
 const view = new View3D(game);
 view.init(document.getElementById('stage'));
 
@@ -30,36 +21,8 @@ const touchControls = document.getElementById('touchControls');
 const touchStick = document.getElementById('touchStick');
 const touchKnob = document.getElementById('touchKnob');
 const touchWork = document.getElementById('touchWork');
-const rankControls = document.getElementById('rankControls');
 const stick = { pointer: null, x: 0, y: 0 };
 let workPointer = null;
-
-if (rankTest) {
-  ranks.forEach((rank, index) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = rank.name;
-    button.setAttribute('aria-pressed', String(index === rankIndex));
-    button.addEventListener('click', () => {
-      button.blur();
-      if (rankIndex === index && game.mode === 'play') return;
-      rankIndex = index;
-      game.practicePool = rank.tasks;
-      for (const [i, item] of [...rankControls.children].entries()) {
-        item.setAttribute('aria-pressed', String(i === rankIndex));
-      }
-      if (game.mode === 'play') {
-        clearInput();
-        game.loadPracticeCards(rank.tasks);
-        view.clearPracticeDisplay();
-      } else {
-        restartRun();
-      }
-    });
-    rankControls.appendChild(button);
-  });
-  rankControls.hidden = false;
-}
 
 function practiceTasks() { return game.practicePool ?? staffTasks; }
 
@@ -166,7 +129,7 @@ for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
 }
 
 window.addEventListener('keydown', (e) => {
-  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && e.target?.matches?.('.practice-link, #rankControls button')) return;
+  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && e.target?.matches?.('.practice-link')) return;
   if (WORK_KEYS.includes(e.code) || ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) || (e.code === 'Tab' && game.mode === 'play' && !rankTest)) e.preventDefault();
   unlockAudio();
   if (e.repeat) return;
