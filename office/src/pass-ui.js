@@ -71,6 +71,16 @@ html.touch #passAim text { font-size: 16px; }
 #bounceBtn small { display: block; font-size: 14px; font-weight: 400; }
 #bounceBtn.good { background: #ffd54f; color: #3e2723; border-color: #fff; box-shadow: 0 0 26px #ffd54f, 0 6px 0 rgba(0,0,0,.45); transform: translateX(-50%) scale(1.12); }
 #bounceBtn.used { opacity: .5; }
+html.touch #bounceBtn {
+  min-width:0; min-height:48px; max-width:85vw; box-sizing:border-box;
+  padding:3px 10px; line-height:1.15; overflow-wrap:anywhere;
+  background:transparent; border:2px solid #ffcc80; border-radius:14px;
+  box-shadow:none; text-shadow:-1px -1px 1px #28171c,1px -1px 1px #28171c,-1px 1px 1px #28171c,1px 2px 1px #28171c;
+}
+html.touch #bounceBtn.good {
+  color:#ffd54f; border-color:#ffd54f; box-shadow:0 0 7px #ffd54f;
+  transform:translateX(-50%);
+}
 `;
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -287,7 +297,8 @@ export function createPassUi(game, view) {
     if (inc) {
       const f = inc.t / TUNE.bounceWindow;
       const good = Math.abs(f - TUNE.bounceAt) <= TUNE.bounceTol;
-      const html = good ? `↩ 現在！彈回去<small>彈回給 ${esc(inc.fromName)}</small>` : `↩ 彈回<small>${esc(inc.fromName)} 甩過來了，圈圈對齊再按</small>`;
+      const hint = desktop() ? '甩過來了，圈圈對齊再按' : '來件・對圈再按';
+      const html = good ? `↩ 現在！彈回去<small>彈回給 ${esc(inc.fromName)}</small>` : `↩ 彈回<small>${esc(inc.fromName)} ${hint}</small>`;
       if (html !== lastBounce) bounce.innerHTML = lastBounce = html;
       bounce.classList.toggle('good', good);
       bounce.classList.toggle('used', !!inc.tried);

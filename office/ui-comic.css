@@ -244,6 +244,19 @@ html.touch body #touch .btn.on { background:#805a1e; border-color:var(--comic-go
   background: #271d24; border: solid var(--work-edge); border-width: 0 2px 2px 0;
 }
 #workGameUi #workGame.senior-alert { --work-edge: var(--comic-red); }
+html.touch #workGameUi #workGame {
+  width:200px; height:auto; padding:2px 4px;
+  grid-template-rows:auto auto; row-gap:3px;
+  border:0; background:transparent; box-shadow:none;
+  text-shadow:-1px -1px 1px #28171c,1px -1px 1px #28171c,-1px 1px 1px #28171c,1px 2px 1px #28171c;
+}
+html.touch #workGameUi #workGame::after { content:none; }
+html.touch #workGameUi #workGameTitle { padding:0; border:0; gap:5px; }
+html.touch #workGameUi :is(.work-timing,.work-files,.staff-work,.senior-work) { margin-top:0; }
+html.touch #workGameUi #workGame.senior-alert .senior-notice { text-decoration:underline var(--work-edge) 2px; }
+html.touch #bounceRing :is(.b-ring,.b-target) { width:68px; height:68px; }
+html.touch #bounceRing .b-target { background:transparent; }
+html.touch #bounceRing .b-text { top:42px; }
 #workGameUi #workGameTitle {
   justify-content: flex-start; gap: 8px; padding-bottom: 4px;
   border-bottom: 1px solid #ccb18f55; font-weight: 800;

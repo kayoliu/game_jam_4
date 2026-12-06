@@ -679,7 +679,7 @@ export class View3D {
     if (min < (this.lastMin ?? 0) - 1) this.duskSaid = {};
     this.lastMin = min;
     this.duskSaid ??= {};
-    if (g.mode === 'play' && !g.over) {
+    if (g.mode === 'play' && !g.over && !g.overtime) {
       if (min >= 480 && !this.duskSaid[480]) { this.duskSaid[480] = true; sfx.phase(); this.showBanner('再撐一小時！', 0xffb74d, 2.2, '17:00'); }
       if (min >= 510 && !this.duskSaid[510]) { this.duskSaid[510] = true; sfx.phase(); this.showBanner('最後 30 分鐘！', 0xff8a65, 2.2, '17:30'); }
     }
@@ -1658,6 +1658,17 @@ export class View3D {
   }
 
   showShiftChoice() {
+    // 清掉本班已播出的短暫回饋，再顯示打卡單；加班首幀仍可播新的事件。
+    for (const f of this.floats) f.e.remove();
+    this.floats.length = 0;
+    for (const who of [this.player, this.boss, ...Object.values(this.coworkerViews)]) {
+      who.bubble?.remove();
+      who.bubble = null;
+    }
+    this.statPops.replaceChildren();
+    this.statChips.clear();
+    for (const flyer of this.flyers) flyer.el.remove();
+    this.flyers.length = 0;
     sfx.bell();
     this.setOverlay('', []);
     this.overlay.classList.add('shift-choice');
