@@ -298,7 +298,7 @@ export class Game {
   get diffT() { return clamp((this.level + this.mod.extraDays) / TUNE.diffDays, 0, 1); }
   get staminaMax() { return this.mod.staminaMax + this.buff.stamina; }
   get startStamina() { return Math.round(this.staminaMax * (this.discharged ? TUNE.hospitalStamina : 1)); }
-  get stressMax() { return 30 + this.buff.stress; }
+  get stressMax() { return 60 + this.buff.stress; }
   get rankName() { return RANKS[this.rank].name; }
   get nextRank() { return RANKS[this.rank + 1] ?? null; }
   get availableTasks() { return availableWorkTasks(this.rank); }

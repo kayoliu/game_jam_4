@@ -18,14 +18,13 @@ const S = 40;
 const wx = (x) => (x - W / 2) / S;
 const wz = (y) => (y - H / 2) / S;
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
-const PROMOTION_COLORS = [
-  '#aebbd0', // 試用期
-  '#6ee2ce', // 正職員工
-  '#83ddff', // 資深專員
-  '#d0a4ff', // 組長
-  '#ffc27b', // 經理
-  '#ff9fb7', // 資深主管
-];
+const PROMOTION_ART = {
+  '正職員工': 'staff-green',
+  '資深專員': 'senior',
+  '組長': 'lead-purple',
+  '資深主管': 'director-orange',
+  '經理': 'manager-gold',
+};
 const lerp = (a, b, t) => a + (b - a) * t;
 const WORK_ICON = {
   pc: 'computer', cabinet: 'cabinet', printer: 'printer', phone: 'phone', boss: 'boss-desk',
@@ -1923,21 +1922,13 @@ export class View3D {
   }
 
   showPromotion(rank) {
-    const index = RANKS.findIndex((item) => item.name === rank);
-    const color = PROMOTION_COLORS[index] ?? '#ffd54f';
-    const heading = document.createElement('span');
-    const name = document.createElement('strong');
-    heading.className = 'promotion-heading';
-    heading.textContent = '升 職 ！';
-    name.className = 'promotion-name';
-    name.textContent = rank;
-    name.dataset.text = rank;
-    this.bannerEl.replaceChildren(heading, name);
-    this.bannerEl.style.setProperty('--promotion-color', color);
-    this.bannerEl.style.color = color;
-    this.bannerEl.classList.remove('promotion');
-    void this.bannerEl.offsetWidth; // 連續升階也重新播放跳字動畫
+    const art = PROMOTION_ART[rank];
+    if (!art) return this.showBanner('升職！' + rank);
+    const image = document.createElement('img');
+    image.alt = '升職！' + rank;
+    image.src = 'assets/ui/comic/promotion-title-' + art + '-v1.png';
     this.bannerEl.classList.add('promotion');
+    this.bannerEl.replaceChildren(image);
     this.bannerLife = 2.8;
   }
 
