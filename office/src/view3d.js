@@ -364,6 +364,23 @@ export class View3D {
     addEventListener('orientationchange', () => setTimeout(fit, 300)); // iOS 轉向後 safe-area 晚一點才更新
 
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: false });
+    // 手機記憶體吃緊時瀏覽器會把 WebGL 整個收走（畫面變黑）：擋掉預設行為才有機會自己復原；
+    // 幾秒內沒回來就顯示「點一下重新載入」
+    r.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      console.warn('[view] WebGL context lost');
+      this.glLost = true;
+      clearTimeout(this.glLostTimer);
+      this.glLostTimer = setTimeout(() => { if (this.glLost) this.showGlLost(); }, 4000);
+    });
+    r.domElement.addEventListener('webglcontextrestored', () => {
+      console.warn('[view] WebGL context restored');
+      this.glLost = false;
+      clearTimeout(this.glLostTimer);
+      this.glLostEl?.remove();
+      this.glLostEl = null;
+      r.shadowMap.needsUpdate = true;
+    });
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     stage.prepend(r.domElement);
@@ -431,6 +448,16 @@ export class View3D {
     this.onChoose = null; // main3d.js 設定：點卡片時呼叫
     this.onSpace = null;  // main3d.js 設定：點按鈕時呼叫（等同空白鍵）
     this.shownMode = null; // 目前畫面顯示的是哪個階段（main3d.js 發現不一樣就呼叫 showStage）
+  }
+
+  // WebGL 被收走又沒自己回來：蓋一層提示，點一下重新載入（這一輪的進度不會留下來）
+  showGlLost() {
+    if (this.glLostEl) return;
+    const el = this.glLostEl = document.createElement('div');
+    el.style.cssText = 'position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;background:rgba(10,12,18,.92);color:#fff;font:700 22px "PingFang TC","Microsoft JhengHei",sans-serif;text-align:center;padding:24px;';
+    el.textContent = '📱 手機記憶體不足，畫面被系統收走了。點一下重新載入';
+    el.addEventListener('pointerup', () => location.reload());
+    document.body.appendChild(el);
   }
 
   applyPixel() {

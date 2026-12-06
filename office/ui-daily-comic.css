@@ -24,4 +24,6 @@
 .daily-start kbd { font-weight:900; font-family:inherit; font-size:20px; padding:5px 10px; background:#fff0cf; border:2px solid #653b2c; border-radius:9px; box-shadow:0 3px #a66b42; }
 .daily-start:disabled { filter:grayscale(.4); }
 html.touch .daily-start kbd { display:none; }
+/* iOS Safari：縮放過的舞台裡，img 加 filter 有時整張不畫出來 → 觸控裝置不加陰影 / 模糊 */
+html.touch #overlay.daily-slot .reel img, html.touch #overlay.daily-slot .reel.spin img, html.touch .daily-icon { filter:none; }
 @media(prefers-reduced-motion:reduce) { #overlay.daily-slot .reel { animation:none; } }

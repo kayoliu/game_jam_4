@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { quality } from './quality.js';
 
 const BASE = './assets/models/';
 const loader = new GLTFLoader();
@@ -87,13 +88,48 @@ export async function loadManifest() {
   }
 }
 
+// 貼圖太大就縮小（quality.maxTexture）：角色原檔是 4096×4096，畫面上角色才幾十像素高，
+// 四張就吃掉 300MB 以上顯示記憶體 → iPhone 會整個畫面黑掉（WebGL context lost）、過燙、圖片消失。
+// 同一個模型的所有實例共用同一張貼圖，所以載入後縮一次就好。
+function shrinkTextures(gltf) {
+  const max = quality.maxTexture;
+  if (!max) return;
+  const seen = new Set();
+  gltf.scene.traverse((o) => {
+    for (const m of [].concat(o.material ?? [])) {
+      for (const k in m) {
+        const t = m[k];
+        if (!t?.isTexture || seen.has(t.source)) continue;
+        seen.add(t.source);
+        const img = t.image;
+        const w = img?.width ?? 0, h = img?.height ?? 0;
+        if (Math.max(w, h) <= max) continue;
+        const s = max / Math.max(w, h);
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(w * s));
+        cv.height = Math.max(1, Math.round(h * s));
+        const ctx = cv.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+        t.image = cv;
+        t.needsUpdate = true;
+        img.close?.(); // ImageBitmap：馬上還記憶體
+      }
+    }
+  });
+}
+
+// 一次只解一個模型：四張 4096 貼圖同時解碼，手機記憶體瞬間就滿
+let loadChain = Promise.resolve();
 function loadGltf(file) {
   const url = /^(https?:)?\/\//.test(file) ? file : BASE + file;
   if (!cache.has(url)) {
-    cache.set(url, loader.loadAsync(url).catch((e) => {
+    const p = loadChain.then(() => loader.loadAsync(url)).then((gltf) => { shrinkTextures(gltf); return gltf; }).catch((e) => {
       console.warn(`[models] 載入失敗：${url}`, e);
       return null;
-    }));
+    });
+    loadChain = p;
+    cache.set(url, p);
   }
   return cache.get(url);
 }
