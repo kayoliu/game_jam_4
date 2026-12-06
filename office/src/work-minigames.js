@@ -2,7 +2,7 @@
 export const MINIGAME_TASKS = {
   email:  { name: '回覆 Email', icon: '✉️', steps: ['pc'], hits: [1], pay: 300, deadline: 30 },
   filing: { name: '整理資料', icon: '📁', steps: ['cabinet'], hits: [1], pay: 500, deadline: 40 },
-  client: { name: '聯絡客戶', icon: '📞', steps: ['phone'], hits: [1], pay: 200, deadline: 15 },
+  client: { name: '聯絡客戶', icon: '📞', steps: ['phone'], hits: [1], pay: 200, deadline: 18 },
   documentReport: { name: '製作報告', icon: '📄', steps: ['pc'], hits: [1], pay: 500, deadline: 40 },
   printData: { name: '列印資料', icon: '🖨️', steps: ['printer'], hits: [1], pay: 200, deadline: 30 },
   expense: { name: '核銷費用', icon: '🧾', steps: ['pc'], hits: [1], pay: 300, deadline: 30 },
