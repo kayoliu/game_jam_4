@@ -14,6 +14,9 @@ import { isWorkDelivery } from './work-minigames.js';
 import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance, preloadAnims, limitFurnitureShadows } from './models.js';
 import { quality } from './quality.js';
 
+// 是不是觸控裝置：查詢物件只建一次，每幀讀 .matches 就好（原本每幀重建六次）
+const COARSE = matchMedia('(pointer: coarse)');
+
 const S = 40;
 const wx = (x) => (x - W / 2) / S;
 const wz = (y) => (y - H / 2) / S;
@@ -945,6 +948,13 @@ export class View3D {
       rank: $('rankName'), kpi: $('m-kpi'), kpiNum: $('kpiNum'), kpiText: $('kpiText'),
     };
     this.ticketsEl = $('tickets');
+    // 工作列的位置和大小：只在尺寸變了 / 捲動時量一次，不要每幀問瀏覽器（每問一次就強迫重排版面）
+    this.queueBox = null;
+    this.queueScroll = 0;
+    const measureQueue = () => { this.queueBox = null; };
+    if (window.ResizeObserver) new ResizeObserver(measureQueue).observe(this.ticketsEl);
+    addEventListener('resize', measureQueue);
+    this.ticketsEl.addEventListener('scroll', () => { this.queueScroll = this.ticketsEl.scrollLeft; }, { passive: true });
     this.comboEl = $('combo'); this.comboText = $('comboText'); this.comboSub = $('comboSub'); this.comboBar = $('comboBar').firstElementChild;
     this.bannerEl = $('banner');
     this.tooMuchEl = $('tooMuch');
@@ -1032,14 +1042,14 @@ export class View3D {
     const s = 1 + 2.2 * Math.max(0, (TUNE.bounceAt - f) / TUNE.bounceAt);
     this.bounceRingEl.style.transform = `translate(-50%, -50%) scale(${s})`;
     this.bounceEl.classList.toggle('good', good);
-    const key = matchMedia('(pointer: coarse)').matches ? '「工作」' : '空白鍵';
+    const key = COARSE.matches ? '「工作」' : '空白鍵';
     this.bounceTextEl.textContent = good ? `現在！按 ${key} 彈回給 ${inc.fromName}` : `${inc.fromName} 甩鍋過來了！圈圈對齊時按 ${key}`;
     this.place(this.bounceEl, this.pHead(this.player, 0.5), -50, -50);
   }
 
   // 教學提示文字：手機把按鍵說法換成按鈕
   tipText(id, name = '') {
-    const touch = matchMedia('(pointer: coarse)').matches;
+    const touch = COARSE.matches;
     const key = touch ? '「工作」鈕' : 'Enter 或空白鍵';
     // 同事個性：第一次走到他旁邊時介紹
     const tr = id.startsWith('cw_') && TRAITS[id.slice(3)];
@@ -1074,7 +1084,7 @@ export class View3D {
       this.tutorOpen = t;
       this.tutorT = 0;
       this.tutorKey = null; // 新提示：重新挑位置
-      const touch = matchMedia('(pointer: coarse)').matches;
+      const touch = COARSE.matches;
       this.tutorEl.innerHTML = `<small>${t.label}・遊戲暫停</small>${t.text}<em>${touch ? '點一下畫面' : '按 空白鍵 / Enter'} 繼續</em><button class="skip" type="button">⏭ 跳過教學</button>`;
       sfx.step();
     }
@@ -1519,16 +1529,20 @@ export class View3D {
       this.netPanel.append(this.netRows);
       this.overlay.parentElement.insertBefore(this.netPanel, this.overlay);
     }
+    // 名字、狀態都是別人送來的：字串先跳脫、數字先轉成數字，才放進 innerHTML
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
     const rows = n.others.map((p) => {
       const st = n.status[p.id];
-      if (p.out) return `<div class="np out">💀 ${p.name}　出局</div>`;
-      if (st?.mode === 'hospital') return `<div class="np out">🏥 ${p.name}　住院中（明天回來）</div>`;
+      const name = esc(p.name);
+      if (p.out) return `<div class="np out">💀 ${name}　出局</div>`;
+      if (st?.mode === 'hospital') return `<div class="np out">🏥 ${name}　住院中（明天回來）</div>`;
       const icon = p.bot ? '🤖' : '🎮';
-      if (!st) return `<div class="np">${icon} ${p.name}　…</div>`;
-      const pct = Math.round(st.stress / st.stressMax * 100);
-      return `<div class="np${pct >= 75 ? ' hot' : ''}">${icon} ${p.name}　📄${st.tasks}　壓力 ${pct}%　KPI ${st.kpi ?? 0}</div>`;
+      if (!st) return `<div class="np">${icon} ${name}　…</div>`;
+      const pct = Math.round(num(st.stress) / (num(st.stressMax) || 1) * 100);
+      return `<div class="np${pct >= 75 ? ' hot' : ''}">${icon} ${name}　📄${num(st.tasks)}　壓力 ${pct}%　KPI ${num(st.kpi)}</div>`;
     });
-    if (n.error) rows.unshift(`<div class="np out">⚠️ ${n.error}</div>`);
+    if (n.error) rows.unshift(`<div class="np out">⚠️ ${esc(n.error)}</div>`);
     const html = rows.join('');
     if (html !== this.netPanelHtml) { this.netRows.innerHTML = html; this.netPanelHtml = html; }
     // 玩家名單只在上班中顯示（週曆、結算畫面不蓋住日曆卡片）
@@ -2268,7 +2282,7 @@ export class View3D {
       slotX += cardWidth + gap + Math.min(list.length - 1, 3) * 10;
     }
     const rowWidth = slotX - gap;
-    const rowLeft = Math.max(0, (this.ticketsEl.clientWidth - rowWidth) / 2);
+    const rowLeft = Math.max(0, (this.queueRect().w - rowWidth) / 2);
     g.tasks.forEach((t) => {
       const L = layout.get(t.id);
       const lay = Math.min(L.layer, 3);
@@ -2299,7 +2313,7 @@ export class View3D {
       c.e.style.transform = `translate(${c.x}px, ${c.y}px)`;
       // Remember each category's position, including the slot it just completed in.
       this.comboSlots ??= new Map();
-      if (top) this.comboSlots.set(t.type, { x: c.x, y: Math.min(L.size - 1, 3) * 8, width: c.e.offsetWidth });
+      if (top) this.comboSlots.set(t.type, { x: c.x, y: Math.min(L.size - 1, 3) * 8, width: (c.w ||= c.e.offsetWidth) });
       const def = TASK_TYPES[t.type];
       c.steps.forEach((st, k) => { st.className = 'st ' + (k < t.step ? 'done' : k === t.step ? 'cur' : 'next'); });
       const delivering = isWorkDelivery(t);
@@ -2339,8 +2353,20 @@ export class View3D {
     });
   }
 
+  // 工作列的量測結果（有快取；沒顯示時量到 0 就不存，下一幀再量）
+  queueRect() {
+    if (!this.queueBox) {
+      const q = this.ticketsEl;
+      const box = { w: q.clientWidth, h: q.clientHeight, left: q.offsetLeft, top: q.offsetTop };
+      if (!box.w) return box;
+      this.queueBox = box;
+      this.queueScroll = q.scrollLeft;
+    }
+    return this.queueBox;
+  }
+
   drawHudMeter(el, value, opts = {}) {
-    const fill = el.querySelector('.fill');
+    const fill = el._fill ??= el.querySelector('.fill');
     el.classList.toggle('meter-danger', !!opts.danger);
     fill.style.width = `calc(${value}% - ${value / 100 * 4}px)`;
     fill.style.background = hex(opts.color);
@@ -2797,30 +2823,12 @@ export class View3D {
 
     // 同事占著你站的工作站：提示推開他
     const hog = here && !g.minigame && g.started && !g.over ? g.hogAt(here) : null;
-    const showPass = !!hog && !g.minigame && g.started && !g.over;
-    this.passHint.style.display = showPass ? 'block' : 'none';
+    this.passHint.style.display = hog ? 'block' : 'none';
     if (hog) {
-      const key = matchMedia('(pointer: coarse)').matches ? '按「工作」' : '空白鍵';
+      const key = COARSE.matches ? '按「工作」' : '空白鍵';
       this.passHint.classList.remove('remote');
       this.passHint.textContent = `💢 ${hog.name}在用！${key} 推開他`;
       this.place(this.passHint, head, -50, -100, -6);
-    } else if (showPass) {
-      const ft = g.focusTask();
-      const key = matchMedia('(pointer: coarse)').matches ? '按「甩鍋」' : '空白鍵';
-      const r = near.remote;
-      const who = r ? `${r.bot ? '🤖' : '🎮'}${r.name}` : near.name;
-      this.passHint.classList.toggle('remote', !!r);
-      const blocked = near.out > 0 ? `💥 ${near.name}崩潰中，不收` : r?.out ? `💀 ${r.name} 已經出局了` : r?.hosp ? `🏥 ${r.name} 住院中，今天不收`
-        : near.trip ? `🚶 ${near.name}${g.tripText(near)}，等他回座位`
-        : g.passBlockReason(ft, !!r);
-      if (blocked) this.passHint.textContent = blocked;
-      else {
-        const job = `${ft.mess ? '🔥爛攤子・' : URGENCY[ft.urgency].icon}${TASK_TYPES[ft.type].name}`;
-        const grudge = ft.mess && !r && !g.buff.pass && near.grudgeMax !== Infinity ? `（怨氣 +${TUNE.messGrudge}）` : '';
-        const notice = g.passWarning || (g.buff.pass > 0 ? '🎫 自動用券' : grudge);
-        this.passHint.textContent = `${key} 把${job}甩給${who}${notice ? `　${notice}` : ''}`;
-      }
-      this.place(this.passHint, head, -50, -100, showQ ? -46 : -6);
     }
 
     for (const c of [P, B, ...Object.values(this.coworkerViews)]) {
@@ -2840,9 +2848,9 @@ export class View3D {
     }
 
     // 手上有爛攤子：頭上冒黑煙（下面那段原本的寫法保留；新的煙霧都走 puff()）
-    this.smokeT = (this.smokeT ?? 0) - dt;
-    if (g.started && !g.over && this.smokeT <= 0 && g.tasks.some((t) => t.mess)) {
-      this.smokeT = 0.1;
+    this.messSmokeT = (this.messSmokeT ?? 0) - dt;
+    if (g.started && !g.over && this.messSmokeT <= 0 && g.tasks.some((t) => t.mess)) {
+      this.messSmokeT = 0.1;
       const v = this.pHead(P, 0.1);
       v.x += (Math.random() - 0.5) * 0.4;
       const m = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: Math.random() < 0.3 ? 0xff7043 : 0x4a4a4a, transparent: true }));
@@ -2882,7 +2890,7 @@ export class View3D {
       : low ? '🚑 體力快沒了！去茶水間'
       : g.player.running ? `🏃 跑步中 體力 -${TUNE.runStamina}/秒`
       : g.player.winded ? '😮‍💨 喘不過氣，跑不動'
-      : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}　${matchMedia('(pointer: coarse)').matches ? '搖桿推到底跑步' : 'Shift 跑步'}`;
+      : `每 ${TUNE.stressTick} 秒 體力 -${g.drainPerTick.toFixed(1)}　${COARSE.matches ? '搖桿推到底跑步' : 'Shift 跑步'}`;
     this.hud.drain.style.color = g.drainPerTick - TUNE.baseDrain >= TUNE.stressDrainMax * 0.6 || low ? '#ff8a80' : '#c9cbd6';
     const next = g.practiceRank === null ? g.nextRank : null, cur = RANKS[g.rank];
     this.hud.rank.textContent = g.rankName;
@@ -2899,14 +2907,14 @@ export class View3D {
     if (showCombo) {
       const sameType = g.tasks.find(t => !t.mess && t.type === g.lastType);
       const anchor = this.comboSlots?.get(g.lastType);
-      const queue = this.ticketsEl;
+      const queue = this.queueRect();
       const width = anchor?.width ?? 184;
-      const localX = (anchor?.x ?? 0) - queue.scrollLeft;
+      const localX = (anchor?.x ?? 0) - this.queueScroll;
       // A cleared category uses a labelled spot below the queue; never covers another card.
-      this.comboEl.style.left = `${queue.offsetLeft + Math.max(0, Math.min(queue.clientWidth - width, localX))}px`;
-      this.comboEl.style.top = `${queue.offsetTop + (sameType ? 14 + 72 + (anchor?.y ?? 0) : queue.clientHeight) + 24}px`;
+      this.comboEl.style.left = `${queue.left + Math.max(0, Math.min(queue.w - width, localX))}px`;
+      this.comboEl.style.top = `${queue.top + (sameType ? 14 + 72 + (anchor?.y ?? 0) : queue.h) + 24}px`;
       this.comboEl.style.width = `${width}px`;
-      this.comboEl.style.visibility = sameType && (localX < 0 || localX + width > queue.clientWidth) ? 'hidden' : 'visible';
+      this.comboEl.style.visibility = sameType && (localX < 0 || localX + width > queue.w) ? 'hidden' : 'visible';
       this.comboEl.title = `上一份：${TASK_TYPES[g.lastType].name}；完成不同種類的工作才增加連擊。倍率同時提升 KPI 與完成減壓。`;
       const mult = g.comboMult;
       if (!this.comboNumber) {

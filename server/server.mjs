@@ -28,9 +28,20 @@ const MIME = {
 };
 
 // ---------- 靜態檔案 ----------
+// 任何沒接到的例外都只記下來，不讓整台伺服器（所有房間）跟著結束
+process.on('uncaughtException', (e) => console.error('uncaughtException', e));
+process.on('unhandledRejection', (e) => console.error('unhandledRejection', e));
+
 const server = http.createServer((req, res) => {
+  try { serve(req, res); } catch (e) { // 壞網址（%E0、%00、//…）：回 400，不能讓例外冒出去
+    console.warn('bad request', req.url, e.message);
+    try { res.writeHead(400); res.end('bad request'); } catch {}
+  }
+});
+function serve(req, res) {
   const url = new URL(req.url, 'http://x');
   let p = decodeURIComponent(url.pathname);
+  if (p.includes('\0')) { res.writeHead(400); res.end('bad request'); return; }
   // 已建立的房間：多人選單列出來讓人點
   if (p === '/api/rooms') {
     const list = [...rooms.entries()].map(([name, room]) => ({
@@ -58,11 +69,11 @@ const server = http.createServer((req, res) => {
       res.end(data);
     });
   });
-});
+}
 
 // ---------- 最小 WebSocket（只用文字訊息） ----------
 function wsSend(sock, obj) {
-  if (sock.destroyed) return;
+  if (!sock || sock.destroyed) return; // sock 是 null = 斷線中、等他重連
   const data = Buffer.from(JSON.stringify(obj));
   const n = data.length;
   const head = n < 126 ? Buffer.from([0x81, n])
@@ -138,9 +149,30 @@ function removeBot(room, key) {
 }
 
 // AI 的遊戲在這裡跑：每 50ms 一格
+// 某隻 AI 出例外（遊戲規則合併出 bug）：只移除那一隻，其他房間照常
 setInterval(() => {
-  for (const room of rooms.values()) for (const p of room.players.values()) if (p.bot) p.bot.tick(0.05);
+  for (const room of rooms.values()) for (const p of [...room.players.values()]) {
+    if (!p.bot) continue;
+    try { p.bot.tick(0.05); } catch (e) {
+      console.error(`AI ${p.name} 出錯，移除`, e);
+      room.players.delete(p.id);
+      try { sendRoster(room); checkGo(room); } catch {}
+    }
+  }
 }, 50);
+
+// 別人送來的資料只留簡單的欄位：有限的數字、短字串、布林（擋掉 HTML、NaN、超大物件）
+function clean(o) {
+  const out = {};
+  if (!o || typeof o !== 'object') return out;
+  for (const k of Object.keys(o).slice(0, 32)) {
+    const v = o[k];
+    if (typeof v === 'number') { if (Number.isFinite(v)) out[k] = v; }
+    else if (typeof v === 'boolean') out[k] = v;
+    else if (typeof v === 'string') out[k] = v.slice(0, 24).replace(/[<>&"']/g, '');
+  }
+  return out;
+}
 
 // 還沒出局的人都按了準備 → 一起上班
 function checkGo(room) {
@@ -172,7 +204,20 @@ function onMessage(conn, msg) {
   if (msg.t === 'hello') {
     if (conn.room) return;
     const key = String(msg.room || 'lobby').slice(0, 24);
+    const token = typeof msg.token === 'string' ? msg.token.slice(0, 40) : '';
     let room = rooms.get(key);
+    // 斷線重連：同一個 token 在保留時間內回來 → 接回原本的 id 和座位（房間已經開始也可以）
+    const back = token && room ? [...room.players.values()].find((pl) => pl.offline && pl.token === token) : null;
+    if (back) {
+      clearTimeout(back.graceTimer);
+      back.offline = false; back.sock = conn.sock;
+      conn.room = room; conn.player = back; conn.key = key;
+      wsSend(conn.sock, { t: 'welcome', id: back.id, seat: back.seat, lan: lanIps()[0], rejoin: true });
+      sendRoster(room);
+      console.log(`[${key}] ${back.name} 重新連上`);
+      return;
+    }
+    if (msg.rejoin) { wsSend(conn.sock, { t: 'error', code: 'gone', msg: '斷線太久，位子已經收掉了（重新整理頁面再加入）' }); return; }
     if (!room) rooms.set(key, room = { players: new Map(), started: false });
     if (room.started) { wsSend(conn.sock, { t: 'error', msg: '這間房已經開始了，換個房號或等他們全員出局' }); return; }
     if (room.players.size >= MAX_PLAYERS) { wsSend(conn.sock, { t: 'error', msg: `這間房滿了（最多 ${MAX_PLAYERS} 人）` }); return; }
@@ -186,7 +231,7 @@ function onMessage(conn, msg) {
       return;
     }
     if (!name) { let k = seat + 1; while (taken.has(`玩家${k}`)) k++; name = `玩家${k}`; }
-    const p = { id: nextId++, name, seat, ready: false, out: false, sock: conn.sock };
+    const p = { id: nextId++, name, seat, ready: false, out: false, sock: conn.sock, token };
     room.players.set(p.id, p);
     conn.room = room; conn.player = p; conn.key = key;
     wsSend(conn.sock, { t: 'welcome', id: p.id, seat, lan: lanIps()[0] });
@@ -205,23 +250,37 @@ function handle(room, me, msg, key) {
     case 'removeBot': removeBot(room, key); break;
     case 'ready': me.ready = true; sendRoster(room); checkGo(room); break;
     case 'out': me.out = true; me.ready = false; sendRoster(room); checkReset(room); checkGo(room); break;
-    case 'status': broadcast(room, { t: 'status', from: me.id, s: msg.s }, me); break;
+    case 'status': broadcast(room, { t: 'status', from: me.id, s: clean(msg.s) }, me); break;
     case 'pos': { // 位置訊息很頻繁：只送給真人
-      const out = { t: 'pos', from: me.id, p: msg.p };
+      const out = { t: 'pos', from: me.id, p: clean(msg.p) };
       for (const p of room.players.values()) if (p !== me && !p.bot) wsSend(p.sock, out);
       break;
     }
     case 'pass': {
       const to = room.players.get(msg.to);
-      if (to && !to.out) deliver(to, { t: 'pass', from: me.id, fromName: me.name, task: msg.task });
+      if (to && !to.out) deliver(to, { t: 'pass', from: me.id, fromName: me.name, task: clean(msg.task) });
       break;
     }
   }
 }
 
+// 遊戲進行中斷線（手機鎖螢幕、切 App、Wi-Fi 抖一下）：座位保留 GRACE 毫秒等他重連，逾時才真的離開。
+// 還在房間視窗（沒開始）或主動離開（close frame）就馬上離開
+const GRACE = 30000;
 function onClose(conn) {
   const { room, player: me } = conn;
-  if (!room || !room.players.has(me.id)) return;
+  if (!room || !room.players.has(me.id) || me.sock !== conn.sock) return; // 已經用新連線接回去了
+  if (room.started && !me.out && !conn.left && me.token) {
+    me.offline = true; me.sock = null;
+    console.log(`[${conn.key}] ${me.name} 斷線，保留座位 ${GRACE / 1000} 秒`);
+    me.graceTimer = setTimeout(() => { if (me.offline) leave(room, me, conn.key); }, GRACE);
+    return;
+  }
+  leave(room, me, conn.key);
+}
+function leave(room, me, key) {
+  if (!room.players.has(me.id)) return;
+  const conn = { key };
   room.players.delete(me.id);
   console.log(`[${conn.key}] ${me.name} 離開（${room.players.size}/${MAX_PLAYERS}）`);
   if (!humans(room).length) { // 只剩 AI：整間房收掉
@@ -257,9 +316,15 @@ server.on('upgrade', (req, sock) => {
     conn.seen = Date.now(); // 收到任何東西（含 pong）= 還活著
     let frames;
     [frames, buf] = wsParse(Buffer.concat([buf, chunk]));
+    if (buf.length > 65536) { sock.destroy(); return; } // 我們的訊息都很小；塞超大 frame 的直接斷
     for (const f of frames) {
-      if (f.op === 0x8) { try { sock.write(Buffer.from([0x88, 0])); } catch {} sock.destroy(); return; } // close：回 close 後直接斷，馬上離開房間
-      if (f.op === 0x9) { sock.write(Buffer.concat([Buffer.from([0x8a, f.payload.length]), f.payload])); continue; } // ping → pong
+      if (f.op === 0x8) {
+        // close：只有前端自己按離開 / 關頁面（代碼 1000）才馬上讓出座位；其他關閉（瀏覽器把連線收掉、網路層中斷）照樣保留座位等重連
+        conn.left = f.payload.length >= 2 && f.payload.readUInt16BE(0) === 1000;
+        try { sock.write(Buffer.from([0x88, 0])); } catch {}
+        sock.destroy(); return;
+      }
+      if (f.op === 0x9) { if (f.payload.length > 125) continue; sock.write(Buffer.concat([Buffer.from([0x8a, f.payload.length]), f.payload])); continue; } // ping → pong
       if (f.op !== 0x1) continue;
       try { onMessage(conn, JSON.parse(f.payload.toString())); } catch (e) { console.warn('bad message', e.message); }
     }

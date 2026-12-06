@@ -104,8 +104,8 @@ if (crewPreview) {
     hint.textContent = missing.length ? `模型載入失敗：${missing.join('、')}` : 'WASD 或方向鍵移動　・　按住 Shift 跑步　・　P 切換像素效果';
   });
 }
-// 調參面板從 CDN 載入 lil-gui；載不到也不影響遊戲
-import('./tunepanel3d.js').then((m) => m.initTunePanel(game)).catch((err) => console.warn('調參面板載入失敗', err));
+// 調參面板（F1）：手機用不到就不載（網址加 ?tune=1 可強制載入）；載不到也不影響遊戲
+if (!matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('tune')) import('./tunepanel3d.js').then((m) => m.initTunePanel(game)).catch((err) => console.warn('調參面板載入失敗', err));
 
 // ---------- 多人（網址有 ?room= 才啟用） ----------
 // 其他玩家依座位順序坐進同事的位置（阿明 → 小美 → 小陳），站過去按工作鍵 = 甩鍋給他
@@ -277,7 +277,6 @@ function readTouch() {
       workPressCount += tc.pressCount.get('work') ?? 0;
       workReleased ||= tc.released.has('work') && !touchWorkHeld;
     }
-    if (tc.pressed.has('cycle') && !view.tutorOpen) game.cycleFocus();
   }
   if (view.tutorOpen && tc.pressed.has('work')) view.dismissTutor(); // 點畫面其他地方：壓黑那層自己會關
   return tc;
