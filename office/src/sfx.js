@@ -58,6 +58,7 @@ export function unlockAudio() {
     musicBus.connect(ctx.destination);
     for (const [name, file] of Object.entries(SFX_FILES)) loadBuffer(name, file);
     loadBuffer('_music', MUSIC_FILE);
+    for (const [who, v] of Object.entries(VOICE)) loadBuffer('_vo_' + who, v.file);
     setInterval(updateMusic, 250);
   }
   if (ctx.state !== 'running') ctx.resume(); // iOS 鎖螢幕 / 來電 / 切 App 之後是 'interrupted'，不是 'suspended'
@@ -82,6 +83,38 @@ function playFile(name, vol = 1, rate = 1) {
   s.playbackRate.value = rate;
   s.connect(g).connect(sfxBus);
   s.start();
+  return true;
+}
+
+// ---------- 角色配音（fal ElevenLabs，每個角色一個檔，用時間區段切出短語） ----------
+// [開始秒, 結束秒]，由靜音偵測量出來
+const VOICE = {
+  boss:  { file: 'vo_boss.mp3',  vol: 1, clips: { drop: [0, 0.57], refill: [1.65, 2.33], tooMuch: [3.42, 3.93], out: [5.22, 5.42], caught: [6.47, 7.06], pass: [8.11, 8.86] } },
+  aming: { file: 'vo_aming.mp3', vol: 1, clips: { ok: [0.14, 0.63], sure: [1.71, 2.2], angry: [3.39, 3.7], break: [4.79, 5.8] } },
+  mei:   { file: 'vo_mei.mp3',   vol: 1, clips: { ok: [0.04, 0.31], angry: [1.35, 1.66], plan: [2.64, 3.1], snitch: [4.08, 4.6], stop: [5.62, 6.27] } },
+  chen:  { file: 'vo_chen.mp3',  vol: 1, clips: { ok: [0.07, 1.05], fail: [2.1, 2.75], angry: [3.8, 4.08] } },
+  player:    { file: 'vo_player.mp3',    vol: 1, clips: { focus: [0.04, 0.8], grudge: [1.9, 2.73], bounce: [3.8, 4.58], done: [5.08, 5.29], caught: [6.26, 6.71], tooMuch: [9.29, 9.87], tired: [10.91, 11.34], promote: [12.4, 13.74] } },
+  // 系統旁白：key 直接用橫幅文字
+  announcer: { file: 'vo_announcer.mp3', vol: 0.9, clips: { '再撐一小時！': [0.13, 1.28], '最後 30 分鐘！': [2.41, 3.58], '下班了！': [4.63, 5.41], '送醫院！': [6.53, 7.39], '升職！': [8.51, 9.11], '業績達標！': [10.2, 11.14], '老闆加碼！': [12.26, 13.33], '被告狀了！': [14.55, 15.48], '快攔住她！': [16.72, 17.75], '同事崩潰！': [18.81, 19.76], '急件退回！': [20.88, 21.83], '壓力過高！': [22.89, 24.01] } },
+};
+const voicePlaying = {}; // 角色 → 正在講的 source（同一人講新的一句就切掉舊的）
+
+// 播某個角色的一句（delay 秒後）；角色或那句沒有配音就不出聲。rate 稍微隨機，重複聽比較不膩
+function voice(who, kind, delay = 0) {
+  const v = VOICE[who];
+  const seg = v?.clips[kind];
+  const buf = buffers['_vo_' + who];
+  if (!ctx || !seg || !buf) return false;
+  try { voicePlaying[who]?.stop(); } catch { /* 已經播完 */ }
+  const s = ctx.createBufferSource();
+  const g = ctx.createGain();
+  g.gain.value = v.vol;
+  s.buffer = buf;
+  s.playbackRate.value = 0.96 + Math.random() * 0.08;
+  s.connect(g).connect(sfxBus);
+  s.start(ctx.currentTime + delay, seg[0], seg[1] - seg[0]);
+  voicePlaying[who] = s;
+  s.onended = () => { if (voicePlaying[who] === s) delete voicePlaying[who]; };
   return true;
 }
 
@@ -156,6 +189,7 @@ function noise(dur, vol = 0.3, delay = 0) {
 }
 
 export const sfx = {
+  voice,
   good: () => playFile('good') || tone(660, 0.07, { vol: 0.25 }),
   perfect: () => playFile('perfect') || (tone(880, 0.06, { vol: 0.3 }), tone(1320, 0.12, { vol: 0.25, delay: 0.05 })),
   miss: () => playFile('miss') || tone(160, 0.15, { type: 'sawtooth', vol: 0.3, slide: -60 }),

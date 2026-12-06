@@ -13,6 +13,8 @@ export const H = 768;
 
 // 所有平衡數值集中在這裡（遊戲中按 F1 可以即時調）
 export const TUNE = {
+  overtimeSeconds: 20,
+  overtimeKpi: 2,
   bellSeconds: 2.8,         // 18:00 鐘響後畫面凍結幾秒才進今日帳單
   daySeconds: 120,        // 09:00 → 18:00 的實際秒數
   stressCarry: 0.2,         // 壓力留到隔天的比例（體力每天回滿）
@@ -223,6 +225,10 @@ const BOSS_SPOTS = [{ x: 1000, y: 215 }, { x: 1075, y: 225 }, { x: 1150, y: 212 
 
 const LINES_NORMAL = ['這個今天要！', '順便幫我弄一下', '客戶在催了', '很簡單吧？', '下班前給我'];
 const LINES_REFILL = ['這麼快？那再多做點', '既然你有空…', '這些也交給你', '年輕人要多磨練', '我就知道你可以'];
+const LINES_OVERTIME = [
+  '嗯，算你懂事。', '這才像話。', '行，沒白帶你。', '還知道留下來啊。',
+  '不錯，省得我開口。', '這態度，明天也要有。', '總算有點上進心了。', '很好，這疊也歸你。',
+];
 const LINES_TOO_MUCH = ['還沒好？', '效率呢？', '別人都做得完', '這不是加班，是熱情'];
 
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
@@ -254,6 +260,7 @@ export class Game {
   // ---------- 整輪（局外） ----------
   // 新的一輪：第 1 週週一、試用期、沒有任何加成
   newRun() {
+    this.overtimeLines = [];
     this.week = 1;
     this.day = 1;               // 1 = 週一 … 5 = 週五
     this.kpi = 0;               // 累積賺到的 KPI（跨關卡，只會增加，用來升職）
@@ -320,6 +327,7 @@ export class Game {
     this.started = false;
     this.over = null;           // null | 'win' | 'hospital'
     this.time = 0;
+    this.overtime = false;
     this.slot = null;           // 上班前的拉霸結果：{ reels, jackpot, values }
     this.buff = { speed: 0, stress: 0, stamina: 0, pass: 0 }; // 拉霸給的當天 buff
     this.offer = [];
@@ -608,7 +616,7 @@ export class Game {
 
   // 看的是座位：人離座時站過去也算「在他位子旁邊」，只是甩不了
   coworkerAt(x, y) {
-    return this.coworkers.find((c) => Math.hypot(x - (c.hx ?? c.x), y - (c.hy ?? c.y)) <= c.r) ?? null;
+    return this.coworkers.find((c) => !c.leftOffice && c.trip?.kind !== 'leave' && Math.hypot(x - (c.hx ?? c.x), y - (c.hy ?? c.y)) <= c.r) ?? null;
   }
 
   // 正在用這個工作站的同事（你要用就得推開他）
@@ -821,7 +829,7 @@ export class Game {
     const mult = this.comboMult;
     if (mult > prevMult) this.emit('comboTier', { mult, combo: this.combo });
     const u = URGENCY[t.urgency];
-    const kpi = Math.round((TUNE.kpiDone[t.type] + kpiBonus) * u.kpi * mult * this.mod.kpi);
+    const kpi = Math.round((TUNE.kpiDone[t.type] + kpiBonus) * u.kpi * mult * this.mod.kpi) * (this.overtime ? TUNE.overtimeKpi : 1);
     this.addKpi(kpi);
     const reduction = TUNE.stressDone[t.type] * u.stress * mult * this.mod.relief;
     const relief = -this.addStress(-reduction);
@@ -852,7 +860,7 @@ export class Game {
       if (c.remote) {
         c.remote.hosp = !!this.remoteHosp[c.remote.id] || !!c.remote.off; // 斷線中（off）比照住院：不收甩鍋
         // 換成真人玩家坐：NPC 不再走動，人回到座位
-        Object.assign(c, { trip: null, snitchPending: null, moving: false, working: undefined, x: c.hx ?? c.x, y: c.hy ?? c.y });
+        Object.assign(c, { leftOffice: false, trip: null, snitchPending: null, moving: false, working: undefined, x: c.hx ?? c.x, y: c.hy ?? c.y });
       }
     }
   }
@@ -933,6 +941,7 @@ export class Game {
     if (this.practiceRank !== null) return;
     const c = target ?? this.coworkerAt(this.player.x, this.player.y);
     const t = task ?? (target ? this.candidatesAt('coworker')[0] ?? null : this.focusTask());
+    if (c?.leftOffice || c?.trip?.kind === 'leave') { this.emit('hint', { text: c.name + '下班了' }); return; }
     if (c && c.out > 0) { this.emit('hint', { text: `${c.name}崩潰中，不收` }); return; }
     if (c && c.trip) { this.emit('hint', { text: `${c.name}${this.tripText(c)}，等他回座位` }); return; }
     if (!c) { this.emit('hint', { text: '要站到同事桌旁' }); return; }
@@ -1021,7 +1030,7 @@ export class Game {
   updateCoworkers(dt) {
     if (this.passCool > 0) this.passCool -= dt;
     for (const c of this.coworkers) {
-      if (c.remote) continue; // 其他玩家：他自己的遊戲在跑
+      if (c.remote || c.leftOffice) continue;
       if (c.out > 0) c.out -= dt;
       this.updateCwTrip(c, dt);
       if (c.grudge > 0) {
@@ -1088,7 +1097,7 @@ export class Game {
       return;
     }
     // 一趟差事最多停一次，摸完沿原路繼續走。
-    if (tr.kind !== 'snitch' && !c.out && !c.snitchPending && Math.hypot(this.cat.x - c.x, this.cat.y - c.y) <= 40) {
+    if (tr.kind === 'errand' && !c.out && !c.snitchPending && Math.hypot(this.cat.x - c.x, this.cat.y - c.y) <= 40) {
       tr.petTime ??= 214 / 30;
       if (tr.petTime > 0) {
         tr.petTime -= dt;
@@ -1106,7 +1115,10 @@ export class Game {
       step = 0;
     }
     c.moving = tr.i < tr.path.length;
-    if (!c.moving) this.cwArrive(c);
+    if (!c.moving && tr.kind === 'leave') {
+      c.leftOffice = true;
+      c.trip = null;
+    } else if (!c.moving) this.cwArrive(c);
   }
 
   startErrand(c) {
@@ -1222,7 +1234,14 @@ export class Game {
   }
 
   update(dt, input) {
-    if (this.stage === 'bell') { this.bellT += dt; if (this.bellT >= TUNE.bellSeconds) this.toBill(); return; }
+    if (this.stage === 'shiftChoice' || this.stage === 'bell') {
+      for (const c of this.coworkers) if (c.trip?.kind === 'leave') this.updateCwTrip(c, dt);
+      if (this.stage === 'bell') {
+        this.bellT += dt;
+        if (this.bellT >= TUNE.bellSeconds) this.toBill();
+      }
+      return;
+    }
     if (this.stage === 'play' && this.over === 'hospital') { this.updateHospital(dt); return; }
     if (this.stage !== 'play' || this.over) return;
     const practice = this.practiceRank !== null;
@@ -1375,7 +1394,40 @@ export class Game {
     this.stress = clamp(this.stress, 0, this.stressMax);
 
     if (this.stamina <= 0) this.end('hospital');
-    else if (this.time >= TUNE.daySeconds) this.end('win');
+    else if (this.overtime && this.time >= TUNE.daySeconds + TUNE.overtimeSeconds) this.end('win');
+    else if (!this.overtime && this.time >= TUNE.daySeconds) {
+      this.time = TUNE.daySeconds;
+      this.stage = 'shiftChoice';
+      this.hidePocket();
+      this.startDepartures();
+    }
+  }
+
+  startDepartures() {
+    for (const c of this.coworkers) {
+      if (c.remote || c.out > 0 || Math.random() >= 0.65) continue;
+      // 先沿原路回座位前走道，再穿過前牆中央的紅地毯。
+      const tr = c.trip;
+      let path = [];
+      if (tr?.phase === 'back') path = tr.path.slice(tr.i, -1);
+      else if (tr) path = tr.path.slice(0, tr.i).reverse();
+      path.push([c.hx, c.hy], [690, c.hy], [690, 716], [690, 765]);
+      c.snitchPending = null;
+      c.trip = { kind: 'leave', phase: 'go', path, i: 0 };
+    }
+  }
+
+  chooseShift(stay) {
+    if (this.stage !== 'shiftChoice') return;
+    if (!stay) { this.end('win'); return; }
+    this.stage = 'play';
+    this.overtime = true;
+    if (!this.tasks.length) this.addTask(pick(this.availableTasks));
+    if (!this.overtimeLines.length) this.overtimeLines = [...LINES_OVERTIME];
+    const line = pick(this.overtimeLines.filter(text => text !== this.lastOvertimeLine));
+    this.overtimeLines.splice(this.overtimeLines.indexOf(line), 1);
+    this.lastOvertimeLine = line;
+    this.emit('overtime', { text: line });
   }
 
   drinkCoffee() {
@@ -1393,12 +1445,12 @@ export class Game {
     const count = Math.max(0, Math.min(want, TUNE.taskCap - this.tasks.length));
     const pool = this.availableTasks.filter(type => type !== 'client');
     const playerJobs = Array.from({ length: count }, () => pick(pool));
-    const staff = this.coworkers.filter(c => c.out <= 0 && !c.remote?.out && !c.remote?.hosp)
+    const staff = this.coworkers.filter(c => !c.leftOffice && c.trip?.kind !== 'leave' && c.out <= 0 && !c.remote?.out && !c.remote?.hosp)
       .map(c => ({ coworker: c, type: pick(pool), remote: c.remote?.id }));
     const delivery = { elapsed: 0, duration: WORK_FLIGHT, playerJobs, staff, want };
     this.boss.delivery = delivery;
     const lines = refill ? LINES_REFILL : this.tasks.length + count >= TUNE.tooMuchAt ? LINES_TOO_MUCH : LINES_NORMAL;
-    this.emit('bossSay', { text: pick(lines), count, wave: this.wave, refill, delivery });
+    this.emit('bossSay', { text: pick(lines), count, wave: this.wave, refill, tooMuch: lines === LINES_TOO_MUCH, delivery });
   }
 
   landBossWork(delivery) {
@@ -1411,7 +1463,7 @@ export class Game {
       this.emit('overflow', { count: overflow });
     }
     for (const { coworker: c, remote } of delivery.staff) {
-      if (remote != null || c.remote || c.out > 0) continue;
+      if (remote != null || c.remote || c.out > 0 || c.leftOffice || c.trip?.kind === 'leave') continue;
       c.bossJobs++;
       if (c.trip?.kind === 'errand' && c.trip.phase !== 'back') this.cwReturn(c);
     }

@@ -209,7 +209,8 @@ function onSpace() {
 
 // 商店 / 週五升級：拉霸還在轉就先停下來看結果，不直接選
 function choose(i) {
-  if (game.mode === 'shop') game.buy(i);
+  if (game.mode === 'shiftChoice' && i < 2) game.chooseShift(i === 1);
+  else if (game.mode === 'shop') game.buy(i);
   else if (game.mode === 'reward') {
     if (!view.rewardDone) view.skipReward();
     else game.chooseUpgrade(i);

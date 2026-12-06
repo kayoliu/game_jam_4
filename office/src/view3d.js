@@ -657,7 +657,7 @@ export class View3D {
       l.bulbMat.color.setHex(_ca.setHex(0x555044).lerp(_cb.setHex(0xfff1b0), lamp).getHex());
     }
     // 時鐘
-    const total = 540 + m;
+    const total = 540 + min;
     this.clockHands.m.rotation.z = -((total % 60) / 60) * Math.PI * 2;
     this.clockHands.h.rotation.z = -((total % 720) / 720) * Math.PI * 2;
     // 窗景每過一遊戲分鐘重畫一次
@@ -1273,7 +1273,7 @@ export class View3D {
 
   // ---------- 非上班畫面：說明 / 地圖 / 拉霸 / 抽卡 / 週五升級 / 送醫院 ----------
   setOverlay(title, lines, top = 230, lineHeight = 40) {
-    this.overlay.classList.remove('daily-slot', 'comic-shop', 'comic-reward', 'comic-bill');
+    this.overlay.classList.remove('daily-slot', 'comic-shop', 'comic-reward', 'comic-bill', 'shift-choice');
     this.overlay.style.display = 'block';
     this.mapEl.style.display = 'none';
     this.clearSlotTimers();
@@ -1310,6 +1310,7 @@ export class View3D {
     this.spectating = false; // 多人被開除：結算收起來觀戰中（toggleLoseOverlay）
     if (mode === 'map') this.showMap();
     else if (mode === 'daySlot') this.showSlot();
+    else if (mode === 'shiftChoice') this.showShiftChoice();
     else if (mode === 'bill') this.showBill();
     else if (mode === 'shop') { this.shopMsg = ''; this.showShop(); }
     else if (mode === 'reward') this.showReward();
@@ -1328,6 +1329,7 @@ export class View3D {
 
   // 同事頭上的狀態：怨氣格、手上的工作、崩潰倒數
   coworkerStatus(c) {
+    if (c.trip?.kind === 'leave') return '下班回家';
     if (c.out > 0) return `💥 崩潰中 ${Math.ceil(c.out)}s`;
     const grudge = c.grudgeMax === Infinity ? '' : (c.grudge > 0 ? '😠'.repeat(c.grudge) + '·'.repeat(c.grudgeMax - c.grudge) : '');
     const pile = c.pile.length ? `📄${c.pile.length}${c.tr.breakAt ? `/${c.tr.breakAt}` : ''}` : '';
@@ -1655,6 +1657,26 @@ export class View3D {
     ];
   }
 
+  showShiftChoice() {
+    sfx.bell();
+    this.setOverlay('', []);
+    this.overlay.classList.add('shift-choice');
+    const panel = document.createElement('section');
+    panel.className = 'shift-slip';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-labelledby', 'shift-title');
+    panel.innerHTML = '<header>出勤打卡單 <time>18:00</time></header>'
+      + '<h2 id="shift-title">今天要加班嗎？</h2>'
+      + '<p>留下 ' + TUNE.overtimeSeconds + ' 秒，每完成一份任務</p>'
+      + '<strong>KPI ×' + TUNE.overtimeKpi + '</strong>'
+      + '<footer><button>直接下班 <kbd>1</kbd></button><button>繼續加班 <kbd>2</kbd></button></footer>';
+    panel.querySelectorAll('button').forEach((btn, i) => {
+      btn.onclick = () => this.game.chooseShift(i === 1);
+    });
+    this.cardsEl.append(panel);
+    this.overlay.appendChild(this.cardsEl);
+  }
+
   showBill() {
     const g = this.game;
     this.setOverlay(g.hospitalDay ? '🏥 今日帳單（住院中）' : `📋 ${g.dayName}　今日帳單`, [], 90);
@@ -1956,6 +1978,7 @@ export class View3D {
   }
 
   showBanner(text, color = 0xffc52f, life = 1.6, detail = '') {
+    sfx.voice('announcer', text); // 有旁白的橫幅才會出聲（升職由主角自己喊）
     this.bannerEl.classList.remove('promotion');
     this.bannerEl.style.setProperty('--banner-accent', hex(color));
     const title = document.createElement('strong');
@@ -2012,6 +2035,7 @@ export class View3D {
           P.jumpT = JUMP_T;
           this.setExpr(P, 'happy', 1.0);
           sfx.done(e.mult);
+          if (Math.random() < 0.35) sfx.voice('player', 'done', 0.15); // 每次都喊太吵
           this.burst(this.pHead(P, -1), 0xffffff, 16, 7);
           this.hitstop = 0.08;
           this.floatAt(this.pHead(P, 1.4), `+${e.kpi} KPI${e.mult > 1 ? ` (×${e.mult})` : ''}`, 0x9ccc65);
@@ -2060,8 +2084,13 @@ export class View3D {
           sfx.win();
           P.jumpT = JUMP_T;
           this.setExpr(P, 'happy', 2.4);
+          sfx.voice('player', 'promote', 0.3);
           this.showPromotion(e.rank);
           this.burst(this.pHead(P, 0.2), 0xffd54f, 30, 8);
+          break;
+        case 'overtime':
+          this.say('boss', e.text, 0xfff8d1, 0x533719);
+          this.showBanner('老闆稱讚了你！', 0xffc52f, 2.5, '加班任務 KPI ×' + TUNE.overtimeKpi);
           break;
         case 'bossSay': {
           const { delivery } = e;
@@ -2073,6 +2102,7 @@ export class View3D {
           delivery.staff.forEach(({ type, coworker }, i) => send(type, this.coworkerViews[coworker.id], 1.2 + i * 0.55));
           this.boss.squashT = 0.15;
           sfx.bossDrop();
+          sfx.voice('boss', e.refill ? 'refill' : e.tooMuch ? 'tooMuch' : 'drop');
           this.say('boss', e.text, 0xffffff, 0x111111);
           this.floatAt(this.pHead(this.boss, 0.8), `${e.refill ? '加碼 ' : `第 ${e.wave} 波 `}+${e.count} 份`, e.refill ? 0xff7043 : 0xffa726);
           this.burst(origin, 0xf5ecd2, 4, 3);
@@ -2094,18 +2124,22 @@ export class View3D {
         }
         case 'focus': {
           const t = g.focusTask();
+          if (t) sfx.voice('player', 'focus');
           if (t) this.say('player', `先做 ${URGENCY[t.urgency].icon}${TASK_TYPES[t.type].name}`, 0xe3f2fd, 0x0d47a1);
           break;
         }
-        case 'tooMuch': sfx.tooMuch(); this.tooMuchPop = 0.6; this.shake = 0.35; this.bossAngryT = 1.2; break;
-        case 'bossOut': this.say('boss', '喂！', 0xffffff, 0x111111); break;
+        case 'tooMuch': sfx.tooMuch(); sfx.voice('player', 'tooMuch', 0.4); this.tooMuchPop = 0.6; this.shake = 0.35; this.bossAngryT = 1.2; break;
+        case 'bossOut': sfx.voice('boss', 'out'); this.say('boss', '喂！', 0xffffff, 0x111111); break;
         case 'passed': {
           const cv = this.coworkerViews[e.coworker.id];
           cv.squashT = 0.15;
           this.setExpr(cv, e.mess ? 'angry' : e.coworker.trait === 'rookie' ? 'happy' : 'sweat', 1.6);
           sfx.step();
           this.burst(this.pHead(cv, -0.8), e.mess ? 0x616161 : 0xf5ecd2, e.mess ? 14 : 8, 4);
-          if (e.text) this.say(e.coworker.id, e.text, e.mess ? 0xffcdd2 : 0xffffff, e.mess ? 0x8b0000 : 0x333333);
+          if (e.text) {
+            sfx.voice(e.coworker.id, e.mess ? 'angry' : e.coworker.trait === 'pushover' ? 'sure' : 'ok');
+            this.say(e.coworker.id, e.text, e.mess ? 0xffcdd2 : 0xffffff, e.mess ? 0x8b0000 : 0x333333);
+          }
           this.floatAt(this.pHead(cv, 1.2), e.mess ? `🔥 爛攤子 → ${e.coworker.name} 背鍋` : `甩鍋 ${TASK_TYPES[e.task.type].icon} → ${e.coworker.name}`, e.mess ? 0xff8a65 : 0xce93d8);
           break;
         }
@@ -2123,6 +2157,7 @@ export class View3D {
           sfx.bossDrop();
           this.shake = 0.25;
           this.floatAt(this.pHead(P, 1.4), `📥 ${e.fromName} 甩來 ${e.mess ? '🔥爛攤子' : `${URGENCY[e.task.urgency].icon}${TASK_TYPES[e.task.type].name}`}${e.locked ? '🔒' : ''}`, e.mess ? 0xff8a65 : 0xce93d8);
+          if (!e.locked) sfx.voice('player', 'grudge', 0.3);
           this.say('player', e.locked ? '用甩鍋券丟的…甩不掉' : `${e.fromName}你給我記住`, 0xffebee, 0xb71c1c);
           break;
         }
@@ -2130,6 +2165,7 @@ export class View3D {
           const cv = this.coworkerViews[e.coworker.id];
           sfx.perfect();
           this.burst(this.pHead(cv, -0.8), 0xffd54f, 12, 4);
+          sfx.voice(e.coworker.id, e.coworker.trait === 'pushover' ? 'sure' : 'ok');
           this.say(e.coworker.id, e.text, 0xfff8e1, 0x5d4037);
           this.floatAt(this.pHead(cv, 1.2), `🎫 甩鍋券 → ${e.coworker.name}（剩 ${e.left} 張）`, 0xffd54f);
           break;
@@ -2140,6 +2176,7 @@ export class View3D {
           this.setExpr(this.boss, 'angry', 3);
           this.bossAngryT = 1.2;
           sfx.caught();
+          sfx.voice(e.coworker.id, 'snitch');
           this.say(e.coworker.id, e.text, 0xfff9c4, 0x6d4c41);
           this.showBanner('被告狀了！', 0xff873b, 1.6, `${e.coworker.name} 跟老闆說了`);
           break;
@@ -2147,11 +2184,13 @@ export class View3D {
         case 'snitchPlan': {
           const cv = this.coworkerViews[e.coworker.id];
           this.setExpr(cv, 'happy', 2);
+          sfx.voice(e.coworker.id, 'plan');
           this.say(e.coworker.id, e.text, 0xfff9c4, 0x6d4c41);
           break;
         }
         case 'snitchGo': {
           sfx.warn();
+          sfx.voice(e.coworker.id, 'snitch');
           this.say(e.coworker.id, '老闆～我跟你說喔', 0xfff9c4, 0x6d4c41);
           this.showBanner('快攔住她！', 0xff6054, 1.8, `${e.coworker.name} 要去告狀了`);
           break;
@@ -2160,6 +2199,7 @@ export class View3D {
           const cv = this.coworkerViews[e.coworker.id];
           sfx.perfect();
           this.setExpr(cv, 'sweat', 2);
+          sfx.voice(e.coworker.id, 'stop');
           this.say(e.coworker.id, e.text, 0xffffff, 0x333333);
           this.floatAt(this.pHead(cv, 1.2), '✋ 攔下來了！', 0x81c784);
           break;
@@ -2169,6 +2209,7 @@ export class View3D {
           sfx.step();
           cv.squashT = 0.15;
           this.setExpr(cv, 'angry', TUNE.shoveAngry);
+          sfx.voice(e.coworker.id, 'angry');
           this.say(e.coworker.id, e.text, 0xffcdd2, 0x8b0000);
           this.burst(this.pHead(cv, -0.8), 0xf5ecd2, 8, 4);
           this.shake = Math.max(this.shake, 0.12);
@@ -2178,6 +2219,7 @@ export class View3D {
           const cv = this.coworkerViews[e.coworker.id];
           cv.jumpT = JUMP_T;
           sfx.tooMuch();
+          sfx.voice(e.coworker.id, 'break') || sfx.voice(e.coworker.id, 'angry');
           this.say(e.coworker.id, e.text, 0xffcdd2, 0x8b0000);
           this.burst(this.pHead(cv, -0.6), 0xf5ecd2, 24, 9);
           this.showBanner('同事崩潰！', 0xff6054, 2, `${e.coworker.name} 丟回 ${e.count} 份急件`);
@@ -2188,6 +2230,7 @@ export class View3D {
           const cv = this.coworkerViews[e.coworker.id];
           this.setExpr(cv, 'panic', 2);
           sfx.warn();
+          sfx.voice(e.coworker.id, 'fail');
           this.say(e.coworker.id, e.text, 0xffffff, 0x333333);
           this.burst(this.pHead(cv, -0.6), 0x616161, 12, 5);
           this.floatAt(this.pHead(cv, 1.5), `🐣 ${e.coworker.name} 搞砸了：🔥爛攤子飛回來`, 0xff7043);
@@ -2201,6 +2244,7 @@ export class View3D {
         case 'grudgeBurst': {
           const cv = this.coworkerViews[e.coworker.id];
           sfx.tooMuch();
+          sfx.voice(e.coworker.id, 'angry');
           this.say(e.coworker.id, e.text, 0xffcdd2, 0x8b0000);
           this.burst(this.pHead(cv, -0.8), 0xf5ecd2, 20, 8);
           this.showBanner('急件退回！', 0xce93d8, 1.8, `${e.coworker.name} 丟回 ${e.count} 份急件`);
@@ -2212,6 +2256,8 @@ export class View3D {
           this.bossPointT = 1.1;
           this.setExpr(P, 'panic', 1.5);
           sfx.caught();
+          sfx.voice('boss', 'pass');
+          sfx.voice('player', 'caught', 1);
           this.say('boss', '自己的工作自己做！', 0xffcdd2, 0x8b0000);
           this.shake = 0.25;
           break;
@@ -2220,6 +2266,8 @@ export class View3D {
           this.bossPointT = 1.1;
           this.setExpr(P, 'panic', 1.5);
           sfx.caught();
+          sfx.voice('boss', 'caught');
+          sfx.voice('player', 'caught', 0.8);
           this.say('boss', e.snack ? '我聽到拆包裝的聲音了！' : '又在摸魚？', 0xffcdd2, 0x8b0000);
           break;
         case 'pocketDone':
@@ -2233,7 +2281,7 @@ export class View3D {
         case 'gameOver': (e.result === 'win' ? sfx.win : sfx.lose)(); break;
         case 'bell': // 18:00 下班鐘：畫面凍結、鏡頭拉遠、沒做完的工作冒煙退場（單人送醫也走這裡，提早收工）
           if (e.hospital) { sfx.lose(); this.showBanner('送醫院！', 0xff6054, 2.6, `體力耗盡，${g.backDay.name}回來上班`); }
-          else { sfx.bell(); this.showBanner('下班了！', 0xffc52f, 2.6, '18:00'); }
+          else { sfx.bell(); this.showBanner('下班了！', 0xffc52f, 2.6, this.game.clock()); }
           this.shake = 0.3;
           this.smokeT = 0;
           this.bellDust = e.left;
@@ -2244,7 +2292,10 @@ export class View3D {
           break;
         case 'hint':
           if (g.mode === 'shop') { this.shopMsg = `⚠️ ${e.text}`; this.showShop(); break; }
-          if (!this.hintCool || this.hintCool <= 0) { this.say('player', e.text, 0xffffff, 0x333333); this.hintCool = 1.2; }
+          if (!this.hintCool || this.hintCool <= 0) {
+            if (e.text.includes('喘不過氣')) sfx.voice('player', 'tired');
+            this.say('player', e.text, 0xffffff, 0x333333); this.hintCool = 1.2;
+          }
           break;
         case 'incoming': // 別人甩來的工作開始飛
           sfx.warn();
@@ -2257,6 +2308,7 @@ export class View3D {
           this.fly(this.pHead(P, 0.5), this.seatHead(e.to), 0.45, this.jobIcon(e.job), 1.4);
           this.burst(this.pHead(P, 0.5), 0xffd54f, 16, 6);
           this.floatAt(this.pHead(P, 1.4), `↩ 已讀不回！彈回給 ${e.toName}`, 0xffd54f);
+          sfx.voice('player', 'bounce');
           this.say('player', pickLine(['不好意思，這不是我的', '已讀不回', '退回原寄件人', '你自己的鍋自己背']), 0xfff8e1, 0x5d4037);
           break;
         case 'bounceMiss':
@@ -2630,6 +2682,14 @@ export class View3D {
     const near = g.coworkerAt(p.x, p.y);
     for (const c of g.coworkers) {
       const v = this.coworkerViews[c.id];
+      v.root.visible = v.stack.visible = !c.leftOffice;
+      v.ring.visible = !c.leftOffice && c.trip?.kind !== 'leave';
+      if (c.leftOffice) {
+        this.cwLabels[c.id].style.display = 'none';
+        this.cwMoods[c.id].style.display = 'none';
+        continue;
+      }
+      this.cwLabels[c.id].style.display = '';
       const isNear = near && near.id === c.id && !c.trip;
       const out = c.out > 0;
       const pile = c.pile ?? [];
@@ -2773,7 +2833,7 @@ export class View3D {
     // 鏡頭
     const pp = P.root.position;
     let wantPos, wantTarget;
-    if (g.mode === 'bell' || g.mode === 'bill') {
+    if (g.mode === 'shiftChoice' || g.mode === 'bell' || g.mode === 'bill') {
       // 下班：鏡頭慢慢拉遠，看整間辦公室
       wantTarget = new THREE.Vector3(0, 0, 0.6);
       wantPos = new THREE.Vector3(0, 40, 30);
@@ -2930,7 +2990,10 @@ export class View3D {
     this.drawIncoming();
     // HUD
     const practice = g.practiceRank !== null;
-    this.hud.clock.textContent = practice ? '職位試玩' : `${g.dayName} ${g.clock()}`;
+    if (g.overtime && g.mode === 'play') {
+      const remaining = Math.max(0, Math.ceil(TUNE.daySeconds + TUNE.overtimeSeconds - g.time));
+      this.hud.clock.textContent = `加班 ${remaining} 秒`;
+    } else this.hud.clock.textContent = practice ? '職位試玩' : `${g.dayName} ${g.clock()}`;
     const low = g.staminaRatio <= 0.25;
     this.drawHudMeter(this.hud.stamina, g.staminaRatio * 100, { danger: low || this.drainFlash > 0, color: low ? 0xef5350 : 0x4fc3f7 });
     this.hud.staminaNum.textContent = `${Math.ceil(g.stamina)}/${g.staminaMax}`;

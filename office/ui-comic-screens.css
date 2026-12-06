@@ -148,6 +148,28 @@ html.touch #overlay.comic-reward .card .icon svg { filter:none; }
 .bill-next { align-self:center; margin-top:10px; padding:12px 34px; border:3px solid #5b352c; border-radius:18px; background:var(--comic-gold); color:#39211d; font:inherit; font-size:26px; cursor:pointer; box-shadow:0 5px #a66e4a; }
 .bill-next small { display:block; font-size:13px; opacity:.7; }
 
+#overlay.shift-choice { background:rgba(28,23,33,.35); }
+#overlay.shift-choice #overTitle, #overlay.shift-choice #overBody { display:none; }
+#overlay.shift-choice #cards { height:100%; margin:0; align-items:center; }
+.shift-slip {
+  width:500px; padding:22px 32px 30px; box-sizing:border-box;
+  color:#35242a; text-shadow:none; text-align:center;
+  border:5px solid #35242a; border-radius:10px;
+  background:repeating-linear-gradient(0deg,transparent 0 27px,#e7cd993f 28px 29px),#fff2cf;
+  box-shadow:8px 9px 0 #35242a;
+}
+.shift-slip header { display:flex; justify-content:space-between; align-items:center; padding-bottom:8px; border-bottom:3px dashed #b39269; font-size:20px; font-weight:900; letter-spacing:.12em; }
+.shift-slip time { font:900 24px monospace; letter-spacing:.04em; }
+.shift-slip h2 { margin:16px 0 8px; font-size:44px; line-height:1.12; }
+.shift-slip p { margin:0; font-size:22px; font-weight:700; }
+.shift-slip strong { display:inline-block; transform:rotate(-4deg); margin:12px 0 18px; padding:0 18px; border:4px double currentColor; color:#a33422; font:bold 48px/1.1 system-ui,sans-serif; }
+.shift-slip footer { display:flex; justify-content:center; gap:16px; }
+.shift-slip button { padding:10px 15px; border:3px solid #35242a; border-radius:10px; background:#fff8e6; color:#35242a; font:inherit; font-size:23px; font-weight:900; box-shadow:0 4px #35242a; cursor:pointer; }
+.shift-slip button:last-child { background:#ffc52f; }
+.shift-slip button:focus-visible { outline:4px solid #16778a; outline-offset:4px; }
+.shift-slip button:active { transform:translateY(3px); box-shadow:0 1px #35242a; }
+.shift-slip kbd { font-size:15px; }
+
 /* 金色按鈕底圖（kayo）：原本把 240×96 的圖整張拉成按鈕大小，寬按鈕的圓角和邊框會被壓扁變形。
    改成九宮格切法（border-image）：四個角維持原比例，只拉伸中間。 */
 #mapScreen .mp-go, #mapScreen .mp-go:hover, .choose-upgrade, .daily-start,
