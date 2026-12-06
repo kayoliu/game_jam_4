@@ -11,15 +11,22 @@ const loader = new GLTFLoader();
 const cache = new Map();
 const fbxLoader = new FBXLoader();
 const fbxCache = new Map();
+// 載入進度（給開場載入畫面用）：total = 已經要求的檔案數，done = 載完（或失敗）的數量
+export const loadProgress = { total: 0, done: 0, onChange: null };
+function track(p) {
+  loadProgress.total++;
+  loadProgress.onChange?.();
+  return p.finally(() => { loadProgress.done++; loadProgress.onChange?.(); });
+}
 
 // 單獨的動畫檔（Mixamo FBX）：只拿動畫，模型本身不用
 function loadFbx(file) {
   const url = /^(https?:)?\/\//.test(file) ? file : BASE + file;
   if (!fbxCache.has(url)) {
-    fbxCache.set(url, fbxLoader.loadAsync(url).catch((e) => {
+    fbxCache.set(url, track(fbxLoader.loadAsync(url).catch((e) => {
       console.warn(`[models] 動畫載入失敗：${url}`, e);
       return null;
-    }));
+    })));
   }
   return fbxCache.get(url);
 }
@@ -77,6 +84,11 @@ function fitClip(fbx, model, name) {
   return new THREE.AnimationClip(name, src.duration, tracks);
 }
 
+// 先把動畫檔排進去下載（不用等角色模型載完才一個一個要），進度條的總數也才會一開始就對
+export function preloadAnims(spec) {
+  for (const file of Object.values(spec?.animFiles ?? {})) loadFbx(file);
+}
+
 export async function loadManifest() {
   try {
     const res = await fetch(BASE + 'models.json', { cache: 'no-store' });
@@ -129,7 +141,7 @@ function loadGltf(file) {
       return null;
     });
     loadChain = p;
-    cache.set(url, p);
+    cache.set(url, track(p));
   }
   return cache.get(url);
 }

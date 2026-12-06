@@ -10,7 +10,7 @@ import { renderDailyRewards, updateDailyAction, setDailyReel } from './slot-ui.j
 import { sfx } from './sfx.js';
 import { WorkGameView } from './work-game-view.js';
 import { isWorkDelivery } from './work-minigames.js';
-import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance } from './models.js';
+import { loadManifest, attachCharacter, setCharAnim, replaceProp, instance, preloadAnims } from './models.js';
 import { quality } from './quality.js';
 
 const S = 40;
@@ -310,7 +310,7 @@ export class View3D {
     for (const [id, c] of Object.entries(chars)) {
       const isCoworker = id in this.coworkerViews;
       const spec = c.modelSpec ?? ch[id] ?? (isCoworker ? ch.coworker : null);
-      if (spec) jobs.push(attachCharacter(c, spec));
+      if (spec) { preloadAnims(spec); jobs.push(attachCharacter(c, spec)); }
     }
     for (const [kind, spec] of Object.entries(man.replace ?? {})) {
       const heights = { plant: 1.9, chair: 1.6, trash: 0.8 };
