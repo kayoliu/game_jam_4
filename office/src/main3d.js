@@ -259,10 +259,10 @@ const touch = createTouchControls({
 });
 function readTouch() {
   const tc = touch.poll();
-  // 工作鈕的字跟著情境換：工作飛過來 = 彈回、站在同事 / 玩家旁邊 = 甩鍋
+  // 工作鈕的字跟著情境換：工作飛過來 = 彈回；單人站在同事旁邊 = 甩鍋（多人不變，甩鍋用搖桿）
   if (game.mode === 'play') {
     const p = game.player;
-    const near = !game.minigame && !game.meter && game.coworkerAt(p.x, p.y) && !game.stationAt(p.x, p.y);
+    const near = game.deskPass && !game.minigame && !game.meter && game.coworkerAt(p.x, p.y) && !game.stationAt(p.x, p.y);
     if (game.incoming?.length) touch.setLabel('work', '↩彈回', 'bounce');
     else if (near) touch.setLabel('work', '甩鍋', 'pass');
     else touch.setLabel('work', '工作');

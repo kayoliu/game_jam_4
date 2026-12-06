@@ -1,5 +1,5 @@
 // 多人甩鍋的按鈕（kayo）：
-//   1. 「🎯 甩鍋」鈕：按住往外拖 = 瞄準。角色身上拉出一條拋物線、地上出現落點圈圈，
+//   1. 「🎯 甩鍋」搖桿（外圈 ＋ 中間圓鈕，手機、電腦同一個樣子）：按住往外拖 = 瞄準，圓鈕跟著手指在外圈裡移動。角色身上拉出一條拋物線、地上出現落點圈圈，
 //      圈圈罩到其他玩家（看他的人現在站哪，不是座位）就亮起來；放開 = 甩給他。
 //      圈圈裡沒人時放開不會丟出去、也不進冷卻。拖得越遠丟得越遠，拖回按鈕上放開 = 取消。
 //   2. 別人甩過來時，畫面中間跳出「↩ 彈回」鈕（圈圈對齊時按才彈得回去）
@@ -8,7 +8,8 @@
 import { TASK_TYPES, TUNE, URGENCY, W, H } from './game3d.js';
 
 const AIM_DEAD = 14;    // 拖不到這麼遠（螢幕像素）= 還沒開始瞄準，放開算取消
-const AIM_DRAG = 110;   // 拖這麼遠 = 丟到最遠
+const AIM_DRAG = 100;   // 拖這麼遠 = 丟到最遠（手指可以拖出外圈，圓鈕停在圈邊）
+const KNOB_R = 34;      // 圓鈕在外圈裡最多移動多遠（螢幕像素）
 const AIM_RANGE = 1000; // 最遠丟多遠（遊戲座標；辦公室寬約 1300）
 const AIM_HIT = 80;     // 落點圈圈的半徑：人在圈圈裡就算中
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -16,23 +17,24 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 const CSS = `
 #passFab, #bounceBtn { position: fixed; z-index: 60; font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; font-weight: 700;
   -webkit-user-select: none; user-select: none; touch-action: none; }
-#passFab { right: 20px; top: 56%; padding: 10px 18px; border-radius: 14px; font-size: 20px; color: #fff; cursor: grab;
-  background: rgba(142,36,170,.9); border: 3px solid #e1bee7; box-shadow: 0 4px 0 rgba(0,0,0,.45); }
-#passFab small { display: block; font-size: 12px; font-weight: 400; opacity: .85; }
-#passFab.off { background: rgba(60,62,80,.85); border-color: #9e9e9e; color: #cfd0d8; }
-#passFab.aim { cursor: grabbing; border-color: #fff; box-shadow: 0 0 18px #ce93d8, 0 4px 0 rgba(0,0,0,.45); }
-#passFab.aim.hit { background: #ffb300; color: #3e2723; border-color: #fff; box-shadow: 0 0 22px #ffd54f, 0 4px 0 rgba(0,0,0,.45); }
-/* 冷卻中：變灰，紫色進度從左到右（觸控圓鈕改成從 12 點順時針的扇形）；--p 由 update() 每格設定 0–100 */
-#passFab.cool { background-color: rgba(60,62,80,.85); background-image: linear-gradient(90deg, rgba(142,36,170,.9) calc(var(--p, 0) * 1%), transparent 0); border-color: #9e9e9e; color: #e0e0e6; }
-#passFab .cd { display: block; font-size: 30px; line-height: 1.1; }
-html.touch #passFab:not([hidden]) { top: auto; right: calc(240px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); width: 76px; height: 76px; padding: 0;
-  border-radius: 50%; font-size: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.15; }
-html.touch #passFab small { display: none; }
-html.touch #passFab.cool { background-image: conic-gradient(rgba(142,36,170,.9) calc(var(--p, 0) * 1%), transparent 0); }
-html.touch #passFab .cd { font-size: 24px; }
+/* 甩鍋搖桿：外圈（#passFab）＋ 中間的圓鈕（.k）。按住圓鈕往外拖，圓鈕跟著手指在外圈裡移動，放開彈回中間。手機、電腦同一個樣子 */
+#passFab { right: 34px; bottom: 96px; width: 140px; height: 140px; border-radius: 50%; box-sizing: border-box; cursor: grab;
+  background: rgba(255,255,255,.1); border: 3px solid rgba(255,255,255,.4); }
+html.touch #passFab { right: calc(158px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); }
+#passFab .k { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.15; font-size: 22px; color: #fff;
+  background: rgba(142,36,170,.9); border: 3px solid #e1bee7; box-shadow: 0 4px 0 rgba(0,0,0,.45);
+  transform: translate(var(--kx, 0px), var(--ky, 0px)); transition: transform .12s ease-out; pointer-events: none; }
+#passFab.aim { cursor: grabbing; border-color: rgba(255,255,255,.8); background: rgba(255,255,255,.16); }
+#passFab.aim .k { transition: none; border-color: #fff; box-shadow: 0 0 18px #ce93d8, 0 4px 0 rgba(0,0,0,.45); }
+#passFab.aim.hit .k { background: #ffb300; color: #3e2723; box-shadow: 0 0 22px #ffd54f, 0 4px 0 rgba(0,0,0,.45); }
+#passFab.off .k { background: rgba(60,62,80,.85); border-color: #9e9e9e; color: #cfd0d8; }
+/* 冷卻中：圓鈕變灰，紫色扇形從 12 點順時針填滿；--p 由 update() 每格設定 0–100 */
+#passFab.cool .k { background-color: rgba(60,62,80,.85); background-image: conic-gradient(rgba(142,36,170,.9) calc(var(--p, 0) * 1%), transparent 0); border-color: #9e9e9e; color: #e0e0e6; }
+#passFab .cd { display: block; font-size: 24px; line-height: 1.1; }
 /* 冷卻結束：閃三下提醒「可以再甩了」 */
 @keyframes passReady { 0%, 100% { box-shadow: 0 4px 0 rgba(0,0,0,.45); } 50% { box-shadow: 0 0 26px 10px #ffd54f; } }
-#passFab.flash { animation: passReady .45s ease-in-out 3; }
+#passFab.flash .k { animation: passReady .45s ease-in-out 3; }
 /* 瞄準線：全螢幕、不擋點擊 */
 #passAim { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 59; pointer-events: none; overflow: visible; }
 #passAim .arc { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 2 12; opacity: .9; filter: drop-shadow(0 2px 2px rgba(0,0,0,.6)); }
@@ -41,8 +43,6 @@ html.touch #passFab .cd { font-size: 24px; }
 #passAim.hit .ring { fill: rgba(255,213,79,.38); stroke: #ffd54f; stroke-width: 4; }
 #passAim.warn .arc { stroke: #ff8a80; }
 #passAim.warn .ring { fill: rgba(255,82,82,.3); stroke: #ff5252; }
-#passAim .knob { fill: rgba(255,255,255,.9); stroke: #6a1b9a; stroke-width: 3; }
-#passAim .stick { stroke: rgba(255,255,255,.55); stroke-width: 4; stroke-linecap: round; }
 #passAim text { font: 700 20px "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; fill: #fff; paint-order: stroke fill; stroke: #311b92; stroke-width: 5px; text-anchor: middle; }
 html.touch #passAim text { font-size: 16px; }
 #passAim.hit text { stroke: #6d4c00; }
@@ -67,8 +67,9 @@ export function createPassUi(game, view) {
   svg.id = 'passAim';
   svg.style.display = 'none';
   const sv = (tag, cls) => { const e = document.createElementNS(SVGNS, tag); e.setAttribute('class', cls); svg.appendChild(e); return e; };
-  const stickEl = sv('line', 'stick'), ringEl = sv('polygon', 'ring'), arcEl = sv('polyline', 'arc'), labelEl = sv('text', 'label'), knobEl = sv('circle', 'knob');
-  knobEl.setAttribute('r', 16);
+  const ringEl = sv('polygon', 'ring'), arcEl = sv('polyline', 'arc'), labelEl = sv('text', 'label');
+  fab.innerHTML = '<div class="k"></div>';
+  const knob = fab.firstChild;
   document.body.appendChild(svg);
 
   let lastFab = '', lastBounce = '', lastCool = false;
@@ -112,11 +113,11 @@ export function createPassUi(game, view) {
   function drawAim() {
     const on = !!aim?.point;
     svg.style.display = aim ? '' : 'none';
+    // 圓鈕跟著手指走，最遠到外圈邊；放開（aim = null）彈回中間
+    const kl = aim ? Math.hypot(aim.dx, aim.dy) : 0, kk = kl > KNOB_R ? KNOB_R / kl : 1;
+    fab.style.setProperty('--kx', `${aim ? (aim.dx * kk).toFixed(1) : 0}px`);
+    fab.style.setProperty('--ky', `${aim ? (aim.dy * kk).toFixed(1) : 0}px`);
     if (!aim) return;
-    // 按鈕上的把手
-    const kx = aim.ox + aim.dx, ky = aim.oy + aim.dy;
-    stickEl.setAttribute('x1', aim.ox); stickEl.setAttribute('y1', aim.oy); stickEl.setAttribute('x2', kx); stickEl.setAttribute('y2', ky);
-    knobEl.setAttribute('cx', kx); knobEl.setAttribute('cy', ky);
     for (const e of [ringEl, arcEl, labelEl]) e.style.display = on ? '' : 'none';
     if (!on) return;
     const p = game.player, t = aim.target, hit = !!t;
@@ -160,8 +161,8 @@ export function createPassUi(game, view) {
     if (!usable() || aim) return;
     const w = game.passBlockReason(curTask(), true);
     if (w) { game.emit('hint', { text: w }); return; }
-    const r = fab.getBoundingClientRect();
-    aim = { id: e.pointerId, ox: r.left + r.width / 2, oy: r.top + r.height / 2, dx: 0, dy: 0, target: null, point: null };
+    // 按下的位置當搖桿中心（按在圓鈕邊邊也不會一按就偏一邊）
+    aim = { id: e.pointerId, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0, target: null, point: null };
     try { fab.setPointerCapture(e.pointerId); } catch { /* 合成事件沒有真的指標 */ }
   });
   fab.addEventListener('pointermove', (e) => {
@@ -173,7 +174,7 @@ export function createPassUi(game, view) {
   fab.addEventListener('pointerup', (e) => { stop(e); endAim(e, true); });
   fab.addEventListener('pointercancel', (e) => endAim(e, false));
   fab.addEventListener('click', stop);
-  fab.addEventListener('animationend', () => fab.classList.remove('flash')); // 閃完就收起來
+  knob.addEventListener('animationend', () => fab.classList.remove('flash')); // 閃完就收起來
   bounce.addEventListener('pointerdown', (e) => { stop(e); game.bounceTap = true; });
   for (const t of ['pointerup', 'click']) bounce.addEventListener(t, stop);
   // 鍵盤：瞄準中按 Esc 取消（名單選人拿掉了，E 不再有作用）
@@ -198,10 +199,11 @@ export function createPassUi(game, view) {
       if (cool) {
         // 大字倒數 ＋ 進度（已過的冷卻比例，填滿 = 可以甩了）
         fab.style.setProperty('--p', Math.max(0, Math.min(100, (1 - game.passCool / TUNE.remotePassCool) * 100)).toFixed(1));
-        html = `<span class="cd">⏳ ${Math.ceil(game.passCool)}</span><small>甩鍋冷卻中</small>`;
-      } else if (aim) html = `🎯 ${aim.target ? '放開！' : '瞄準'}<small>${aim.target ? `甩給 ${esc(aim.target.remote.name)}` : aim.point ? '把圈圈拖到人身上' : '往外拖'}</small>`;
-      else html = `🎯 甩鍋<small>${esc(w || game.passWarning || '按住拖曳瞄準，放開甩出去')}</small>`;
-      if (html !== lastFab) fab.innerHTML = lastFab = html;
+        html = `<span class="cd">${Math.ceil(game.passCool)}</span>`;
+      } else if (aim) html = aim.target ? '放開！' : '瞄準';
+      else html = '甩鍋';
+      if (html !== lastFab) knob.innerHTML = lastFab = html;
+      fab.title = w || game.passWarning || '按住往外拖瞄準，放開甩出去';
       fab.classList.toggle('cool', cool);
       fab.classList.toggle('off', !!w && !aim);
       fab.classList.toggle('aim', !!aim);

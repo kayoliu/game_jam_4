@@ -52,7 +52,7 @@
 #gameActions button:disabled { opacity:.42; cursor:default; background:rgba(0,0,0,.25); }
 #gameActions button:focus-visible { outline:2px solid #7ee2bc; outline-offset:3px; }
 html.touch #gameActions { display:none; }
-html.touch body #touch .btn { background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.6); border-radius:14px; color:#fff; text-shadow:0 1px 3px #000; }
+html.touch body #touch .btn { background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.6); border-radius:50%; color:#fff; text-shadow:0 1px 3px #000; }
 html.touch body #touch .btn.on { background:rgba(64,150,121,.5); border-color:#7ee2bc; }
 #meter .m-bg { background:rgba(0,0,0,.55); outline:2px solid rgba(255,255,255,.65); border-radius:4px; }
 #meter .m-zone { background:#7ee2bc; } #meter .m-perf { background:#efcf75; } #meter .m-needle { background:#fff; }

@@ -112,7 +112,7 @@ export function createGameSkin(game, view, stage, { work, releaseWork, cycle, ca
       load.classList.toggle('danger', game.tooMuch);
       heading.textContent = game.tasks.length ? `工作 ${game.tasks.length}/${TUNE.taskCap}${queue.scrollWidth > queue.clientWidth ? '　↔ 捲動' : ''}` : '暫無工作';
       // 工作鈕的字跟著情境換：工作飛過來 = 彈回、站在同事 / 玩家旁邊 = 甩鍋
-      const workLabel = game.incoming?.length ? '↩ 彈回去' : !game.minigame && game.here() === 'coworker' ? '甩鍋' : '工作 / 長按休息';
+      const workLabel = game.incoming?.length ? '↩ 彈回去' : game.deskPass && !game.minigame && game.here() === 'coworker' ? '甩鍋' : '工作 / 長按休息';
       const span = actions.children[0].lastElementChild;
       if (span.textContent !== workLabel) span.textContent = workLabel;
     },

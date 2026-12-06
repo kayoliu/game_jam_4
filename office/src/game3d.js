@@ -622,6 +622,8 @@ export class Game {
   get messes() { return this.tasks.filter((t) => t.mess); }
 
   // 現在站的地方：工作站 id，或站在同事旁邊時是 'coworker'
+  // 走到座位旁按工作鍵甩鍋：只有單人（多人改用「🎯 甩鍋」搖桿，工作鍵就只是工作）
+  get deskPass() { return !this.coworkers.some((c) => c.remote); }
   here() {
     const p = this.player;
     return this.stationAt(p.x, p.y) ?? (this.coworkerAt(p.x, p.y) ? 'coworker' : null);
@@ -1237,7 +1239,7 @@ export class Game {
           }
         }
       } else if (this.meter) this.hit();
-      else if (here === 'coworker') this.passTask();
+      else if (here === 'coworker') { if (this.deskPass) this.passTask(); }
       else if (!here) this.emit('hint', { text: '要站到工作站上' });
       else if (here !== 'cooler' && here !== 'coffee') this.emit('hint', { text: '這裡沒事做' });
     }

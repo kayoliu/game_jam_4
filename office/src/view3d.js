@@ -2742,7 +2742,7 @@ export class View3D {
 
     // 同事占著你站的工作站：提示推開他
     const hog = here && !g.minigame && g.started && !g.over ? g.hogAt(here) : null;
-    const showPass = (here === 'coworker' || !!hog) && !g.minigame && g.started && !g.over;
+    const showPass = ((here === 'coworker' && g.deskPass) || !!hog) && !g.minigame && g.started && !g.over;
     this.passHint.style.display = showPass ? 'block' : 'none';
     if (hog) {
       const key = matchMedia('(pointer: coarse)').matches ? '按「工作」' : '空白鍵';
