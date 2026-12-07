@@ -7,6 +7,12 @@ const JOBS := {
 	"phone": ["聯絡客戶", 18, 6, 14, 0.85, 0.0]
 }
 const DAY := 120.0
+const WIRE_TYPES := {"pc":"email","cabinet":"filing","phone":"client"}
+const RECEIVING_STATIONS := {
+	"email":"pc","code":"pc","expense":"pc","clearBugs":"pc",
+	"filing":"cabinet","report":"cabinet","documentReport":"cabinet","printData":"cabinet",
+	"reviseAgain":"cabinet","stampFiles":"cabinet","client":"phone","call":"phone"
+}
 var jobs: Array[Dictionary] = []
 var elapsed := 0.0
 var stamina := 100.0
@@ -24,6 +30,7 @@ var last_kind := ""
 var kpi := 0
 var completed := 0
 var passed := 0
+var bounced := 0
 var expired := 0
 var lock_until := 0.0
 var active := -1
@@ -60,6 +67,22 @@ func remove_job(i: int) -> void:
 	if i < selected: selected -= 1
 	selected = clampi(selected, 0, maxi(0, jobs.size() - 1))
 	if jobs.is_empty(): next_wave = minf(next_wave, elapsed + 1.2)
+
+func receive_job(parcel: Dictionary, sender: String, hurried := false) -> void:
+	var kind: String = RECEIVING_STATIONS.get(parcel.get("type",""),"")
+	if kind.is_empty(): return
+	var before := jobs.size()
+	add_job(kind,true)
+	if hurried: stress = minf(tolerance,stress + 15)
+	if jobs.size() == before:
+		notice = "%s 轉來工作，待辦爆滿！" % sender
+		return
+	var job := jobs.back() as Dictionary
+	job.locked = parcel.get("locked",false)
+	if parcel.get("mess",false): job.until = elapsed
+	elif hurried: job.until = elapsed + (job.until - elapsed) * 0.6
+	notice = "%s 轉來%s" % [sender,JOBS[kind][0]]
+	sound = "bossDrop"
 
 func tick(dt: float, running: bool, drinking: bool) -> void:
 	if result != "": return
@@ -154,6 +177,9 @@ func hit() -> void:
 
 func pass_job(person: String) -> void:
 	if jobs.is_empty(): return
+	if jobs[selected].get("locked",false):
+		notice = "這份工作已鎖定"
+		return
 	var kind: String = jobs[selected].kind
 	remove_job(selected)
 	passed += 1

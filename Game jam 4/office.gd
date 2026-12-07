@@ -11,6 +11,7 @@ var actor: Node3D
 var animator: AnimationPlayer
 var walls: Array[Rect2] = []
 var clock_label: Label3D
+var desk_labels := {}
 var motion := Vector2.ZERO
 
 func box(pos: Vector3, dimensions: Vector3, color: String) -> MeshInstance3D:
@@ -139,7 +140,7 @@ func _ready() -> void:
 			sprite.pixel_size = 0.64 / sprite.texture.get_width()
 			add_child(sprite)
 			sprite.position = Vector3(p.x,1.82,p.y)
-		else: lettering(SITES[key][1],Vector3(p.x,1.9,p.y),0.0065)
+		else: desk_labels[key] = lettering(SITES[key][1],Vector3(p.x,1.9,p.y),0.0065)
 	clock_label = lettering("TOO MUCH",Vector3(3.6,1.46,-5.21),0.006)
 	actor = model("office_boy_anim",Vector3(0,0,0.5),1.58)
 	animator = actor.find_child("*AnimationPlayer*",true,false) as AnimationPlayer
@@ -153,6 +154,10 @@ func animate(moving: bool) -> void:
 				animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 				animator.play(clip,0.12)
 			return
+
+func sync_desks(room: RefCounted) -> void:
+	for key in room.DESKS:
+		desk_labels[key].text = room.occupant(key).get("name",SITES[key][1])
 
 func walk(direction: Vector2, distance: float) -> void:
 	var pos := Vector2(actor.position.x,actor.position.z)
