@@ -1136,8 +1136,10 @@ export class View3D {
       wantTarget = new THREE.Vector3(pp.x, 0.8, pp.z);
       wantPos = new THREE.Vector3(pp.x, 12, pp.z + 10);
     } else {
-      wantTarget = new THREE.Vector3(pp.x * 0.22, 0, 0.6 + pp.z * 0.15);
-      wantPos = new THREE.Vector3(pp.x * 0.22, 26, 19 + pp.z * 0.15);
+      const followX = pp.x * 0.55;
+      const followZ = pp.z * 0.50;
+      wantTarget = new THREE.Vector3(followX, 0, 0.6 + followZ);
+      wantPos = new THREE.Vector3(followX, 26, 19 + followZ);
     }
     const k = Math.min(1, dt * 4);
     this.camPos.lerp(wantPos, k);

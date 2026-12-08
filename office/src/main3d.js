@@ -153,6 +153,7 @@ function netPos() {
 
 function netStatus() {
   return {
+    ...game.lastShiftStatus,
     stress: Math.round(game.stress), stressMax: game.stressMax, stamina: Math.round(game.stamina), staminaMax: game.staminaMax,
     kpi: game.kpi, passTotal: game.passTotal, bounceTotal: game.bounceTotal, wallet: game.wallet, kpiDay: game.kpiDay, quota: game.quota, strikes: game.strikes, rank: game.rankName, tasks: game.tasks.length, mode: game.mode, day: game.dayName, week: game.week,
   };
@@ -182,7 +183,10 @@ if (net) {
     view.updateNet();
   });
   net.on('pass', (m) => game.receiveTask(m.task, m.fromName, m.from)); // 先飛過來，可以彈回去；住院中不收
-  net.on('status', (m) => game.setRemoteStatus(m.from, m.s)); // 誰住院中 → 不能甩給他
+  net.on('status', (m) => {
+    game.setRemoteStatus(m.from, m.s);
+    if (game.mode === 'bill') view.updateOfficeReport();
+  });
   // 全員出局 → 整間房從週一重來
   // 回到房間視窗，可以重新調整 AI
   net.on('reset', () => { view.netWaiting = false; game.newRun(); view.shownMode = null; menu.open('room'); });
