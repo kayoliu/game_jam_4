@@ -1593,6 +1593,7 @@ export class View3D {
   // 房間有變動（有人加入 / 準備 / 出局）時重畫目前的畫面
   updateNet() {
     const g = this.game;
+    if (g.mode === 'bill') this.updateOfficeReport();
     if (g.mode === 'daySlot' && this.slotDone) updateDailyAction(this);
   }
 
@@ -1732,6 +1733,38 @@ export class View3D {
     this.overlay.appendChild(this.cardsEl);
   }
 
+  updateOfficeReport() {
+    const list = this.cardsEl.querySelector('.office-standings');
+    if (!list) return;
+    const g = this.game, net = this.net;
+    const rows = [{ name: net?.me?.name || '我', score: net ? g.kpiDay : g.doneCount, me: true }];
+    if (net) {
+      for (const p of net.others) {
+        const s = net.status[p.id];
+        const settled = s?.settledWeek === g.week && s.settledDay === g.day;
+        const today = s?.week === g.week && s.day === g.dayName;
+        const score = settled ? s.settledKpi : today ? s.kpiDay : null;
+        const status = p.offline ? '離線' : today && !settled && ['play', 'hospital', 'shiftChoice'].includes(s.mode) ? '上班中' : '';
+        rows.push({ name: p.name, score: Number.isFinite(score) ? score : null, status });
+      }
+    } else {
+      for (const c of g.coworkers) rows.push({ name: c.name, score: c.doneToday });
+    }
+    rows.sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity));
+    let place = 0;
+    list.replaceChildren(...rows.map((r, i) => {
+      if (!i || r.score !== rows[i - 1].score) place = i + 1;
+      const row = document.createElement('li');
+      if (r.me) row.className = 'is-me';
+      const rank = document.createElement('span'), name = document.createElement('span'), value = document.createElement('strong');
+      rank.textContent = r.score === null ? '—' : String(place);
+      name.textContent = r.name + (r.me && net ? '（我）' : '') + (r.status ? ` · ${r.status}` : '');
+      value.textContent = r.score === null ? '待同步' : r.score + (net ? ' KPI' : ' 件');
+      row.append(rank, name, value);
+      return row;
+    }));
+  }
+
   showBill() {
     const g = this.game;
     this.setOverlay(g.hospitalDay ? '🏥 今日帳單（住院中）' : `📋 ${g.dayName}　今日帳單`, [], 90);
@@ -1739,13 +1772,26 @@ export class View3D {
     const rows = this.billRows();
     const panel = document.createElement('div');
     panel.className = 'bill';
+    const stats = document.createElement('div');
+    stats.className = 'bill-stats';
+    panel.append(stats);
     const els = rows.map((r) => {
       const row = document.createElement('div');
       row.className = 'bill-row';
       row.innerHTML = `<span class="bill-icon">${r.icon}</span><span class="bill-label">${r.label}</span><span class="bill-num">0</span><span class="bill-unit">${r.unit}</span>`;
-      panel.append(row);
+      stats.append(row);
       return row;
     });
+    const report = document.createElement('section');
+    report.className = 'office-report';
+    report.innerHTML = '<h2>今日辦公室戰報</h2><h3></h3><ol class="office-standings"></ol><p></p>';
+    report.querySelector('h3').textContent = this.net ? '同房玩家 · 今日 KPI' : '同事排名 · 完成件數';
+    const score = this.net ? g.kpiDay : g.doneCount;
+    const best = g.previousBest;
+    const unit = this.net ? ' KPI' : ' 件';
+    const note = best === null ? '首次紀錄' : score > best ? `刷新紀錄 ＋${score - best}${unit}` : score === best ? '追平紀錄' : `距紀錄 ${best - score}${unit}`;
+    report.querySelector('p').textContent = `${RANKS[g.shiftRank].name}個人最佳　${Math.max(score, best ?? score)}${unit}（${note}）`;
+    panel.append(report);
     const btn = document.createElement('button');
     btn.className = 'bill-next';
     btn.innerHTML = '前往下班商店<small>空白鍵</small>';
@@ -1755,6 +1801,7 @@ export class View3D {
     this.cardsEl.className = '';
     this.cardsEl.append(panel);
     this.overlay.appendChild(this.cardsEl);
+    this.updateOfficeReport();
 
     this.billDone = false;
     this.billSettle = els.map(() => null);
@@ -3029,10 +3076,11 @@ export class View3D {
       wantTarget = new THREE.Vector3(pp.x, 0.8, pp.z);
       wantPos = new THREE.Vector3(pp.x, 12, pp.z + 10);
     } else {
-      // 往上（老闆辦公室方向）時鏡頭多追一些，避免老闆被前排海量工作擋住
-      const zf = pp.z < 0 ? 0.45 : 0.15;
-      wantTarget = new THREE.Vector3(pp.x * 0.22, 0, 0.6 + pp.z * zf);
-      wantPos = new THREE.Vector3(pp.x * 0.22, 26, 19 + pp.z * zf);
+      // 全景跟隨人物平移，讓人物走到辦公室邊緣時仍靠近畫面中央。
+      const followX = pp.x * 0.55;
+      const followZ = pp.z * (pp.z < 0 ? 0.70 : 0.50);
+      wantTarget = new THREE.Vector3(followX, 0, 0.6 + followZ);
+      wantPos = new THREE.Vector3(followX, 26, 19 + followZ);
     }
     const k = Math.min(1, dt * 4);
     this.camPos.lerp(wantPos, k);

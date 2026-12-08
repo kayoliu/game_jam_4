@@ -136,7 +136,16 @@ html.touch #overlay.comic-reward .card .icon svg { filter:none; }
 #overlay.comic-bill { background:linear-gradient(120deg,#102c37cc,#1a1622cc); padding-top:60px; box-sizing:border-box; }
 #overlay.comic-bill #overTitle { margin:0!important; color:var(--comic-cream); font-size:44px; text-shadow:0 3px #80362e,0 5px #1b1420; }
 #overlay.comic-bill #overBody { display:none; }
-.bill { width:620px; margin:34px auto 0; display:flex; flex-direction:column; gap:14px; }
+.bill { width:min(1120px,94%); margin:30px auto 0; display:grid; grid-template-columns:1fr 1fr; align-items:start; gap:22px 28px; }
+.bill-stats { display:grid; gap:14px; }
+.office-report { padding:20px 26px; border:3px solid var(--comic-ink); border-radius:18px; background:var(--comic-cream); color:var(--comic-ink); box-shadow:0 5px var(--comic-ink); text-align:left; }
+.office-report h2 { margin:0; font-size:32px; }
+.office-report h3 { margin:4px 0 12px; font-size:19px; }
+.office-standings { list-style:none; margin:0; padding:0; }
+.office-standings li { display:grid; grid-template-columns:36px 1fr auto; padding:7px 10px; gap:6px; border-bottom:1px solid #c4aa85; font-size:22px; }
+.office-standings .is-me { background:var(--comic-gold); }
+.office-report p { margin:16px 0 0; font-size:20px; }
+.bill .bill-next { grid-column:1 / -1; justify-self:center; }
 .bill-row { display:flex; align-items:center; gap:16px; padding:12px 26px; border:2px solid #e9cbaa; border-radius:20px; background:linear-gradient(135deg,#513541e0,#261c27ee); color:var(--comic-cream); box-shadow:0 5px #1c1420; opacity:0; transform:translateY(14px); transition:opacity .25s,transform .25s; }
 .bill-row.show { opacity:1; transform:none; }
 .bill-icon { font-size:40px; width:54px; }

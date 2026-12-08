@@ -88,6 +88,7 @@ export class Bot {
   status() {
     const g = this.game;
     return {
+      ...g.lastShiftStatus,
       stress: Math.round(g.stress), stressMax: g.stressMax, stamina: Math.round(g.stamina), staminaMax: g.staminaMax,
       kpi: g.kpi, passTotal: g.passTotal, bounceTotal: g.bounceTotal, wallet: g.wallet, kpiDay: g.kpiDay, quota: g.quota, strikes: g.strikes, rank: g.rankName,
       tasks: g.tasks.length, mode: g.mode, day: g.dayName, week: g.week,

@@ -88,7 +88,7 @@ export class Net {
       }
       if (m.t === 'roster') { this.players = m.players; this.started = m.started; this.entered = !!m.entered; }
       if (m.t === 'enter') this.entered = true;   // 房主按了「進入辦公室」
-      if (m.t === 'reset') this.entered = false;  // 整間房重來：回房間視窗
+      if (m.t === 'reset') { this.entered = false; this.status = {}; }
       if (m.t === 'status') this.status[m.from] = m.s;
       if (m.t === 'pos' && m.p) {
         // 跟上一筆比，估計移動速度（畫面在兩筆之間往前推一點，走起來比較順）

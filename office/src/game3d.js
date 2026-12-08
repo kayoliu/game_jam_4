@@ -353,6 +353,10 @@ export class Game {
   get level() { return (this.week - 1) * 5 + (this.day - 1); } // 第幾天（0 起算）
   get friday() { return this.day === 5; }
   get dayName() { return DAY_NAMES[this.day - 1]; }
+  get lastShiftStatus() {
+    const last = this.history.at(-1);
+    return last ? { settledWeek: last.week, settledDay: last.day, settledKpi: last.kpi } : {};
+  }
   // 多人住院中：stage 還是 play（時間照走、畫面照畫），但對外是 'hospital'，所有「上班中才能做」的判斷自動關掉
   get mode() { return this.stage === 'play' && this.over === 'hospital' ? 'hospital' : this.stage; }
   get diffT() { return clamp((this.level + this.mod.extraDays) / TUNE.diffDays, 0, 1); }
@@ -387,6 +391,8 @@ export class Game {
     this.player = { x: 690, y: 420, facing: 1, moving: false, running: false, winded: false, working: null };
     this.cat = { x: 735, y: 445, angle: Math.PI, state: 'rest', wait: 4, target: null };
     this.kpiDay = 0;
+    this.shiftRank = this.rank;
+    this.previousBest = null;
     this.doneCount = 0;
     this.passed = 0;
     this.failed = 0;
@@ -420,7 +426,7 @@ export class Game {
       // trip = 離座中 { kind: 'errand' | 'snitch', station, path, i, phase: 'go' | 'use' | 'back', t }
       return { ...c, tr, grudgeMax: tr.grudgeMax, grudge: 0, cool: 0, pile: [], workT: tr.workEvery, out: 0, remote: this.remoteSeats[c.id] ?? null,
         hx: c.x, hy: c.y, x: this.remoteSeats[c.id] ? c.x : c.seat[0], y: this.remoteSeats[c.id] ? c.y : c.seat[1],
-        bossJobs: 0, trip: null, idleT: rand(TUNE.cwIdle), angry: 0, snitchPending: null, moving: false, working: undefined };
+        bossJobs: 0, doneToday: 0, trip: null, idleT: rand(TUNE.cwIdle), angry: 0, snitchPending: null, moving: false, working: undefined };
     });
     this.passCool = 0;
     this.incoming = [];         // 多人：正在飛過來的工作 { job, fromName, fromId, t, tried }
@@ -1104,7 +1110,11 @@ export class Game {
       c.workT -= dt;
       if (c.workT > 0) continue;
       c.workT = c.tr.workEvery;
-      if (!c.pile.length) { c.bossJobs--; continue; }
+      if (!c.pile.length) {
+        c.bossJobs--;
+        c.doneToday++;
+        continue;
+      }
       const job = c.pile.shift();
       // 新人：常搞砸，做壞的變成爛攤子飛回你手上
       if (c.tr.fail && Math.random() < (job.mess ? c.tr.failMess : c.tr.fail)) {
@@ -1115,7 +1125,7 @@ export class Game {
         t.timeLeft = 0;
         this.tipOnce('ev_rookie', { name: c.name });
         this.emit('rookieFail', { coworker: c, task: t, text: pick(LINES_ROOKIE_FAIL) });
-      }
+      } else c.doneToday++;
     }
   }
 
@@ -1758,6 +1768,15 @@ export class Game {
       if (!met && !excused) this.strikes++;
       const fired = !met && !excused && this.strikes >= TUNE.strikesMax;
       this.verdict = { quota: this.quota, met, strikes: this.strikes, fired, excused };
+      if (this.practiceRank === null && typeof window !== 'undefined') {
+        const key = `office.shiftBest.v1.${this.multi ? 'multi' : 'solo'}.${this.shiftRank}`;
+        const score = this.multi ? this.kpiDay : this.doneCount;
+        try {
+          const stored = localStorage.getItem(key);
+          if (stored !== null && /^\d+$/.test(stored)) this.previousBest = Number(stored);
+          if (this.previousBest === null || score > this.previousBest) localStorage.setItem(key, String(score));
+        } catch { /* 瀏覽器停用儲存時仍照常結算。 */ }
+      }
       this.history.push({ week: this.week, day: this.day, kpi: this.kpiDay, quota: this.quota, met, done: this.doneCount, maxCombo: this.maxCombo, promotions: [...this.promotions], hospital: this.hospitalDay });
       if (fired) result = 'fired';
     }
