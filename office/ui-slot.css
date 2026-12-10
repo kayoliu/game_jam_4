@@ -1,0 +1,24 @@
+/* Daily slot only: shares the in-game charcoal, white and mint palette. */
+#overlay.daily-slot { background:radial-gradient(ellipse at center,rgba(0,0,0,.6),rgba(0,0,0,.85)); overflow-y:auto; padding:32px 24px 24px; box-sizing:border-box; }
+#overlay.daily-slot #overTitle { margin:0!important; font-size:38px; color:#f7f8fa; -webkit-text-stroke:0; text-shadow:0 2px 6px #000; }
+#overlay.daily-slot #overBody { margin:10px 0 18px; font-size:19px; line-height:26px!important; color:#cbd5de; }
+#overlay.daily-slot #cards { display:flex; flex-direction:column; flex-wrap:nowrap; align-items:center; margin:0; gap:0; }
+#overlay.daily-slot .slot { margin:0 auto; padding:14px 18px; gap:14px; border:2px solid #e5cc7e; border-radius:16px; background:rgba(12,17,24,.42); box-shadow:0 4px 20px #0005; }
+#overlay.daily-slot .reel { width:115px; height:115px; line-height:115px; font-size:68px; border:1px solid #d9d3bc; border-radius:10px; background:linear-gradient(#ded8c9,#fff8e8 24%,#fff8e8 76%,#ded8c9); box-shadow:inset 0 2px 8px #0003; }
+#overlay.daily-slot .reel.jackpot { border-color:#e5cc7e; box-shadow:0 0 16px #e5cc7e66; }
+.daily-results { width:min(100%,1040px); }
+.daily-summary { font-size:18px; color:#f1df9c; margin:12px 0 18px; }
+.daily-grid { display:grid; grid-template-columns:repeat(var(--reward-count),minmax(0,1fr)); gap:18px; max-width:1040px; margin:auto; }
+.daily-effect { text-align:left; border:1px solid #ffffff55; border-radius:14px; background:rgba(20,25,31,.48); padding:20px 24px; min-height:178px; color:#f5f7fa; }
+.daily-effect:only-child { max-width:580px; width:100%; justify-self:center; }
+.daily-effect h3 { margin:0 0 12px; font-size:24px; }
+.daily-effect strong { color:#7ee2bc; font-size:36px; font-variant-numeric:tabular-nums; }
+.daily-effect p { font-size:17px; line-height:1.5; margin:8px 0 0; color:#e0e6ed; }
+.daily-expiry { color:#bcc8d2; font-size:16px; margin:16px 0 8px; }
+.daily-net { font-size:16px; color:#efcf75; min-height:0; margin:8px 0; }
+.daily-net:empty { display:none; }
+.daily-start { min-width:340px; padding:14px 28px; border:1px solid #a9f7db; border-radius:12px; background:linear-gradient(#44c8a4,#258b79); color:#fff; font:700 24px 'Microsoft JhengHei',sans-serif; cursor:pointer; box-shadow:0 3px 12px #0004; }
+.daily-start:hover { filter:brightness(1.12); }
+.daily-start:active { transform:translateY(1px); }
+.daily-start:disabled { opacity:.6; cursor:default; }
+.daily-start:focus-visible { outline:3px solid #fff; outline-offset:4px; }

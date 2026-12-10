@@ -1,0 +1,188 @@
+/* Calendar, end-of-day shop and Friday upgrade share the approved comic kit. */
+#stage:has(#mapScreen[style*="display: block"]) #hud,
+#stage:has(#mapScreen[style*="display: block"]) #worldUi,
+#stage:has(#overlay.comic-shop[style*="display: block"]) #hud,
+#stage:has(#overlay.comic-shop[style*="display: block"]) #worldUi,
+#stage:has(#overlay.comic-reward[style*="display: block"]) #hud,
+#stage:has(#overlay.comic-reward[style*="display: block"]) #worldUi { visibility:hidden; }
+#mapScreen { background:linear-gradient(110deg,#102d39ed,#172932de),linear-gradient(0deg,#17141ce6,transparent); color:var(--comic-cream); overflow-y:auto; }
+#mapScreen .mp-top { padding-top:24px; }
+#mapScreen .mp-title { display:inline-block; padding:10px 48px; border:2px solid #efd2ab; border-radius:26px; background:linear-gradient(#51323b,#291e28); color:var(--comic-cream); font-size:38px; text-shadow:0 3px #692e26,0 5px #1b1420; box-shadow:0 4px #271820; }
+#mapScreen .mp-sub { color:#e5d6c2; font-size:17px; max-height:40px; overflow-y:auto; padding:0 24px; }
+#mapScreen .mp-week { margin-top:35px; gap:16px; align-items:stretch; }
+#mapScreen .path { display:none; }
+#mapScreen .page { width:238px; height:auto; padding:12px 12px 8px; border:2px solid #f7d8b2; border-image:none; border-radius:20px; background:var(--comic-panel); box-shadow:0 5px #1b1520; }
+#mapScreen .page.now { border-image:none; border-color:var(--comic-gold); box-shadow:0 0 0 2px #ffd650,0 0 18px #ffc52f66,0 5px #23171c; transform:translateY(-5px); }
+#mapScreen .page.done { border-image:none; border-color:#7bbfa3; }
+#mapScreen .p-head,#mapScreen .now .p-head,#mapScreen .done .p-head { margin:0; background:linear-gradient(#ff7662,#c64135); border-radius:10px 10px 0 0; color:var(--comic-cream); font-size:22px; height:34px; line-height:34px; box-shadow:inset 0 2px #ffc4a6; }
+#mapScreen .done .p-head { background:linear-gradient(#658b83,#355a56); }
+#mapScreen .p-num { color:#442323; background:linear-gradient(#fff7e4,#ffe4b1); border-radius:0 0 10px 10px; font-size:40px; line-height:52px; box-shadow:0 4px #9f6a4b; margin-bottom:14px; }
+#mapScreen .p-body { color:var(--comic-cream); font-size:18px; line-height:27px; }
+#mapScreen .page:not(.done) .p-line { font-size:24px; line-height:30px; }
+#mapScreen .p-promo { color:var(--comic-gold); font-size:15px; }
+#mapScreen .p-date { position:relative; margin-bottom:24px; }
+#mapScreen .p-date .p-num { margin-bottom:0; }
+#mapScreen .p-date:has(.p-stamp) .p-num { color:#44232355; }
+#mapScreen .p-stamp.att,#mapScreen .p-stamp.sick,#mapScreen .p-stamp.hosp {
+  position:absolute; left:50%; top:50%; z-index:1; display:block;
+  width:max-content; max-width:94%; box-sizing:border-box; margin:0;
+  padding:3px 14px; border:5px double currentColor; border-radius:7px;
+  transform:translate(-50%,-50%) rotate(-14deg); font-size:30px; line-height:1.15;
+  font-weight:900; letter-spacing:2px; white-space:nowrap; text-shadow:none;
+  background:transparent; pointer-events:none;
+}
+#mapScreen .p-stamp.att { color:#217452; }
+#mapScreen .p-stamp.sick { color:#a45b13; font-size:24px; letter-spacing:0; padding-inline:8px; }
+#mapScreen .p-stamp.hosp { color:#bc343c; }
+#mapScreen .page.absent { border-color:#d65a5a; }
+#mapScreen .page.absent .p-head { background:linear-gradient(#b85656,#7a2e2e); }
+#mapScreen .p-warn { color:#ffb36b; }
+#mapScreen .p-token { width:46px; height:46px; top:-39px; }
+#mapScreen .mp-bottom { margin-top:24px; gap:20px; }
+#mapScreen .mp-box { border:2px solid #efd2ab; border-image:none; border-radius:18px; background:var(--comic-panel); padding:14px 18px; box-shadow:0 4px #1c1420; min-height:0; }
+#mapScreen .mp-rank { width:704px; }
+#mapScreen .mp-perma { width:546px; }
+#mapScreen .mp-h { color:var(--comic-cream); font-size:21px; }
+#mapScreen .mp-h b { background:var(--comic-gold); color:#39211d; box-shadow:0 3px #9f5b30; }
+#mapScreen .mp-value { margin-left:auto; color:#e5d6c2; font-size:20px; }
+#mapScreen .mp-warning { margin-top:6px; color:#ffb49c; font-size:19px; }
+#mapScreen .pm-list { grid-template-columns:1fr; max-height:112px; }
+#mapScreen .pm,#mapScreen .pm b { color:var(--comic-cream); font-size:20px; }
+#mapScreen .pm span { color:#dccab8; font-size:18px; letter-spacing:normal; }
+#mapScreen .mp-go { width:500px; min-height:78px; margin:20px auto 24px; padding:12px 20px 17px; border:0; border-image:none; border-radius:18px; background:transparent url(assets/ui/comic/button-gold.svg) center/100% 100%; color:#39211d; font-size:25px; }
+#mapScreen .mp-go:hover { border-image:none; background:transparent url(assets/ui/comic/button-gold.svg) center/100% 100%; filter:brightness(1.1); }
+#mapScreen .mp-go:active { border-image:none; transform:translateY(3px); }
+#mapScreen .mp-go small { color:#593c26; font-size:14px; }
+
+#overlay.comic-shop,#overlay.comic-reward { padding:24px 36px; box-sizing:border-box; overflow-y:auto; background:linear-gradient(120deg,#102c37e8,#1a1622e8); }
+#overlay.comic-reward #overTitle { margin:0!important; color:var(--comic-cream); font-size:38px; -webkit-text-stroke:0; text-shadow:0 3px #80362e,0 5px #1b1420; }
+#overlay.comic-reward #overBody { margin:14px auto 0; color:var(--comic-cream); font-size:17px; line-height:25px!important; max-width:1240px; }
+/* The shop uses the stage width and scale, including the wider landscape layout. */
+#overlay.comic-shop { padding:0; align-content:center; background:linear-gradient(120deg,#102c379e,#1a1622ae); }
+#overlay.comic-shop #overTitle,#overlay.comic-shop #overBody { display:none; }
+#overlay.comic-shop #cards {
+  display:grid; gap:18px; width:min(1208px, calc(100% - 48px)); box-sizing:border-box; margin:0 auto; padding:20px 24px;
+  border:2px solid #806657; border-radius:18px; background:linear-gradient(120deg,#27343a,#312830);
+  box-shadow:0 5px 0 #17151c; color:var(--comic-cream); justify-content:stretch;
+}
+.comic-shop-heading { display:flex; align-items:center; gap:20px; text-align:left; }
+.comic-shop-heading h2 { margin:0; font-size:32px; }
+.comic-shop-heading span { color:#efd6b1; font-size:19px; }
+.comic-shop-heading strong { margin-left:auto; font-size:24px; color:var(--comic-gold); }
+.shop-shelf { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+#overlay.comic-shop .card,#overlay.comic-reward .card { display:flex; flex-direction:column; align-items:center; width:350px; height:330px; padding:20px 20px 18px; border:2px solid #e9cbaa!important; border-radius:22px; background:linear-gradient(135deg,#513541d9,#261c27e6); color:var(--comic-cream); box-shadow:0 5px #1c1420,inset 0 2px #fff0cf20; }
+#overlay.comic-shop .card {
+  display:grid; grid-template-columns:1fr auto; grid-template-rows:20px 48px 1fr 32px;
+  align-items:center; width:100%; min-width:0; height:168px; padding:8px 14px 9px;
+  border-radius:14px; font:inherit; text-align:left; color:var(--comic-cream);
+}
+#overlay.comic-shop .card:hover,#overlay.comic-reward .card:hover { transform:translateY(-3px); border-color:var(--comic-gold)!important; background:linear-gradient(135deg,#624435e6,#2f2028e6); }
+#overlay.comic-shop .card:focus-visible,#overlay.comic-reward .card:focus-visible { outline:3px solid var(--comic-gold); outline-offset:4px; }
+#overlay.comic-shop .card .key,#overlay.comic-reward .card .key { left:14px; top:12px; border:2px solid #5b352c; border-radius:9px; background:#fff0cf; color:#39211d; padding:1px 10px; font-size:23px; -webkit-text-stroke:0; box-shadow:0 3px #a66e4a; }
+#overlay.comic-shop .card .key {
+  position:static; justify-self:start; padding:0 5px; border:1px solid #927766;
+  border-radius:5px; background:#392b34; color:#efdfc9; font:700 14px/18px monospace; box-shadow:none;
+}
+#overlay.comic-shop .card .tier {
+  position:static; justify-self:end; padding:0 7px; border-radius:5px;
+  color:#ffe1a4; background:#5d443a; font-size:14px; line-height:20px;
+}
+#overlay.comic-shop .card .pocket-tier { color:#bdf3df; background:#284c49; }
+.shop-product { grid-column:1/-1; display:flex; align-items:center; gap:10px; }
+.shop-product img { flex:none; width:48px; height:48px; object-fit:contain; }
+#overlay.comic-shop .card .name { margin:0; font-weight:800; font-size:23px; line-height:28px; }
+#overlay.comic-shop .card .good { grid-column:1/-1; align-self:start; margin:1px 0 0; font-size:17px; line-height:21px; color:#ecdcca; }
+#overlay.comic-shop .card .price {
+  position:static; grid-column:1/-1; justify-self:end; display:grid; place-items:center;
+  width:104px; height:32px; box-sizing:border-box; border:1px solid #d9a35f; border-radius:8px;
+  color:#ffdc91; background:#3e2e2c; font-family:inherit; font-size:16px; font-weight:700; line-height:1; white-space:nowrap;
+}
+#overlay.comic-shop .card.poor { opacity:.76; }
+#overlay.comic-shop .card.sold { opacity:.5; }
+#overlay.comic-shop .card:disabled { cursor:default; transform:none; }
+#overlay.comic-shop .shop-bar { align-items:center; justify-content:space-between; margin:0; gap:14px; }
+#overlay.comic-shop .shop-bar button {
+  --top:#fff2d7; --bottom:#eacda0; --edge:#81644e;
+  box-sizing:border-box; height:48px; padding:0 18px; border:2px solid #38242a; border-radius:12px;
+  background:linear-gradient(var(--top),var(--bottom)); box-shadow:inset 0 0 0 2px #fff4cf99,0 3px 0 var(--edge);
+  color:#39211d; font-size:20px; white-space:nowrap;
+}
+#overlay.comic-shop .shop-bar .leave { --top:#ffe58a; --bottom:#ffc44f; --edge:#9d632b; }
+#overlay.comic-shop .shop-bar small { display:inline; margin-left:5px; font-size:16px; color:#62432e; }
+.shop-feedback { color:var(--comic-mint); font-size:19px; }
+#overlay.comic-shop .shop-bar button:focus-visible { outline:3px solid var(--comic-gold); outline-offset:4px; }
+#overlay.comic-shop .shop-bar button:hover:not(:disabled) { filter:brightness(1.1); }
+#overlay.comic-shop .shop-bar button:active:not(:disabled) { transform:translateY(3px); }
+#overlay.comic-reward #cards { margin-top:28px; gap:24px; }
+#overlay.comic-reward .card { width:380px; height:485px; padding:24px; }
+#overlay.comic-reward .card .icon { font-size:90px; line-height:110px; height:110px; margin:10px 0; display:flex; align-items:center; justify-content:center; }
+#overlay.comic-reward .card .icon svg { width:112px; height:112px; display:block; filter:drop-shadow(0 4px 0 #1b111955); }
+html.touch #overlay.comic-reward .card .icon svg { filter:none; }
+#overlay.comic-reward .card .name { margin:0 0 18px; font-size:28px; }
+#overlay.comic-reward .card .good,#overlay.comic-reward .card .bad { width:100%; box-sizing:border-box; text-align:left; padding:10px 12px; font-size:19px; line-height:26px; margin:0 0 14px; border:2px solid #9ae274; border-radius:13px; background:#82c25e15; color:var(--comic-cream); }
+#overlay.comic-reward .card .good::before { content:'✓ 好處'; display:block; color:#adf18c; font-size:16px; }
+#overlay.comic-reward .card .bad { border-color:#ff9870; background:#ed75431a; }
+#overlay.comic-reward .card .bad::before { content:'! 代價'; display:block; color:#ffad87; font-size:16px; }
+#overlay.comic-reward .card .bad.free { border-color:var(--comic-gold); color:var(--comic-gold); }
+#overlay.comic-reward .card .bad.free::before { content:'★ 大獎'; color:var(--comic-gold); }
+.choose-upgrade { width:100%; margin-top:auto; padding:13px 0 17px; font-size:23px; color:#39211d; background:url(assets/ui/comic/button-gold.svg) center/100% 100%; }
+#overlay.comic-reward .card.spin .icon { font-size:110px; line-height:240px; height:240px; }
+#overlay.comic-reward .card.spin .good,#overlay.comic-reward .card.spin .bad { visibility:hidden; height:0; padding:0; margin:0; }
+#overlay.comic-reward .card.jackpot { border-color:var(--comic-gold)!important; animation:none; box-shadow:0 0 22px #ffc52f66; }
+
+/* 今日帳單：四列數字滾動 */
+#stage:has(#overlay.comic-bill[style*="display: block"]) #hud,
+#stage:has(#overlay.comic-bill[style*="display: block"]) #worldUi { visibility:hidden; }
+#overlay.comic-bill { background:linear-gradient(120deg,#102c37cc,#1a1622cc); padding-top:60px; box-sizing:border-box; }
+#overlay.comic-bill #overTitle { margin:0!important; color:var(--comic-cream); font-size:44px; text-shadow:0 3px #80362e,0 5px #1b1420; }
+#overlay.comic-bill #overBody { display:none; }
+.bill { width:min(1120px,94%); margin:30px auto 0; display:grid; grid-template-columns:1fr 1fr; align-items:start; gap:22px 28px; }
+.bill-stats { display:grid; gap:14px; }
+.office-report { padding:20px 26px; border:3px solid var(--comic-ink); border-radius:18px; background:var(--comic-cream); color:var(--comic-ink); box-shadow:0 5px var(--comic-ink); text-align:left; }
+.office-report h2 { margin:0; font-size:32px; }
+.office-report h3 { margin:4px 0 12px; font-size:19px; }
+.office-standings { list-style:none; margin:0; padding:0; }
+.office-standings li { display:grid; grid-template-columns:36px 1fr auto; padding:7px 10px; gap:6px; border-bottom:1px solid #c4aa85; font-size:22px; }
+.office-standings .is-me { background:var(--comic-gold); }
+.office-report p { margin:16px 0 0; font-size:20px; }
+.bill .bill-next { grid-column:1 / -1; justify-self:center; }
+.bill-row { display:flex; align-items:center; gap:16px; padding:12px 26px; border:2px solid #e9cbaa; border-radius:20px; background:linear-gradient(135deg,#513541e0,#261c27ee); color:var(--comic-cream); box-shadow:0 5px #1c1420; opacity:0; transform:translateY(14px); transition:opacity .25s,transform .25s; }
+.bill-row.show { opacity:1; transform:none; }
+.bill-icon { font-size:40px; width:54px; }
+.bill-label { flex:1; text-align:left; font-size:28px; }
+.bill-num { min-width:110px; text-align:right; font-size:54px; line-height:60px; font-variant-numeric:tabular-nums; color:#fff0cf; }
+.bill-unit { width:34px; text-align:left; font-size:24px; opacity:.8; }
+.bill-row.done .bill-num { color:var(--comic-gold); animation:bill-pop .3s ease-out; }
+@keyframes bill-pop { 0% { transform:scale(1.35); } 100% { transform:scale(1); } }
+.bill-next { align-self:center; margin-top:10px; padding:12px 34px; border:3px solid #5b352c; border-radius:18px; background:var(--comic-gold); color:#39211d; font:inherit; font-size:26px; cursor:pointer; box-shadow:0 5px #a66e4a; }
+.bill-next small { display:block; font-size:13px; opacity:.7; }
+
+#overlay.shift-choice { background:rgba(28,23,33,.35); }
+#overlay.shift-choice #overTitle, #overlay.shift-choice #overBody { display:none; }
+#overlay.shift-choice #cards { height:100%; margin:0; align-items:center; }
+.shift-slip {
+  width:500px; padding:22px 32px 30px; box-sizing:border-box;
+  color:#35242a; text-shadow:none; text-align:center;
+  border:5px solid #35242a; border-radius:10px;
+  background:repeating-linear-gradient(0deg,transparent 0 27px,#e7cd993f 28px 29px),#fff2cf;
+  box-shadow:8px 9px 0 #35242a;
+}
+.shift-slip header { display:flex; justify-content:space-between; align-items:center; padding-bottom:8px; border-bottom:3px dashed #b39269; font-size:20px; font-weight:900; letter-spacing:.12em; }
+.shift-slip time { font:900 24px monospace; letter-spacing:.04em; }
+.shift-slip h2 { margin:16px 0 8px; font-size:44px; line-height:1.12; }
+.shift-slip p { margin:0; font-size:22px; font-weight:700; }
+.shift-slip strong { display:inline-block; transform:rotate(-4deg); margin:12px 0 18px; padding:0 18px; border:4px double currentColor; color:#a33422; font:bold 48px/1.1 system-ui,sans-serif; }
+.shift-slip footer { display:flex; justify-content:center; gap:16px; }
+.shift-slip button { padding:10px 15px; border:3px solid #35242a; border-radius:10px; background:#fff8e6; color:#35242a; font:inherit; font-size:23px; font-weight:900; box-shadow:0 4px #35242a; cursor:pointer; }
+.shift-slip button:last-child { background:#ffc52f; }
+.shift-slip button:focus-visible { outline:4px solid #16778a; outline-offset:4px; }
+.shift-slip button:active { transform:translateY(3px); box-shadow:0 1px #35242a; }
+.shift-slip kbd { font-size:15px; }
+
+/* 金色按鈕底圖（kayo）：原本把 240×96 的圖整張拉成按鈕大小，寬按鈕的圓角和邊框會被壓扁變形。
+   改成九宮格切法（border-image）：四個角維持原比例，只拉伸中間。 */
+#mapScreen .mp-go, #mapScreen .mp-go:hover, .choose-upgrade, .daily-start,
+#gameActions button:first-child, #gameActions button:only-child {
+  background-image:none!important; border:0 solid transparent;
+  border-image:url(assets/ui/comic/button-gold.svg) 24 24 30 24 fill / 20px 20px 25px 20px stretch;
+}

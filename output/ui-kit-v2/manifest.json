@@ -1,0 +1,314 @@
+[
+  {
+    "name": "task-normal",
+    "file": "assets/task-normal.svg",
+    "width": 120,
+    "height": 100,
+    "kind": "panel",
+    "slice": 20
+  },
+  {
+    "name": "task-selected",
+    "file": "assets/task-selected.svg",
+    "width": 120,
+    "height": 100,
+    "kind": "panel",
+    "slice": 20
+  },
+  {
+    "name": "task-warning",
+    "file": "assets/task-warning.svg",
+    "width": 120,
+    "height": 100,
+    "kind": "panel",
+    "slice": 20
+  },
+  {
+    "name": "task-disabled",
+    "file": "assets/task-disabled.svg",
+    "width": 120,
+    "height": 100,
+    "kind": "panel",
+    "slice": 20
+  },
+  {
+    "name": "status-panel",
+    "file": "assets/status-panel.svg",
+    "width": 120,
+    "height": 100,
+    "kind": "panel",
+    "slice": 20
+  },
+  {
+    "name": "button-normal",
+    "file": "assets/button-normal.svg",
+    "width": 120,
+    "height": 100,
+    "kind": "panel",
+    "slice": 20
+  },
+  {
+    "name": "button-hover",
+    "file": "assets/button-hover.svg",
+    "width": 120,
+    "height": 100,
+    "kind": "panel",
+    "slice": 20
+  },
+  {
+    "name": "button-pressed",
+    "file": "assets/button-pressed.svg",
+    "width": 120,
+    "height": 100,
+    "kind": "panel",
+    "slice": 20
+  },
+  {
+    "name": "button-disabled",
+    "file": "assets/button-disabled.svg",
+    "width": 120,
+    "height": 100,
+    "kind": "panel",
+    "slice": 20
+  },
+  {
+    "name": "meter-track",
+    "file": "assets/meter-track.svg",
+    "width": 120,
+    "height": 24,
+    "kind": "track",
+    "slice": null
+  },
+  {
+    "name": "stress-fill",
+    "file": "assets/stress-fill.svg",
+    "width": 120,
+    "height": 16,
+    "kind": "fill",
+    "slice": null
+  },
+  {
+    "name": "stamina-fill",
+    "file": "assets/stamina-fill.svg",
+    "width": 120,
+    "height": 16,
+    "kind": "fill",
+    "slice": null
+  },
+  {
+    "name": "performance-fill",
+    "file": "assets/performance-fill.svg",
+    "width": 120,
+    "height": 16,
+    "kind": "fill",
+    "slice": null
+  },
+  {
+    "name": "expectation-fill",
+    "file": "assets/expectation-fill.svg",
+    "width": 120,
+    "height": 16,
+    "kind": "fill",
+    "slice": null
+  },
+  {
+    "name": "countdown-fill",
+    "file": "assets/countdown-fill.svg",
+    "width": 120,
+    "height": 16,
+    "kind": "fill",
+    "slice": null
+  },
+  {
+    "name": "progress-fill",
+    "file": "assets/progress-fill.svg",
+    "width": 120,
+    "height": 16,
+    "kind": "fill",
+    "slice": null
+  },
+  {
+    "name": "badge-normal",
+    "file": "assets/badge-normal.svg",
+    "width": 80,
+    "height": 32,
+    "kind": "badge",
+    "slice": null
+  },
+  {
+    "name": "badge-urgent",
+    "file": "assets/badge-urgent.svg",
+    "width": 80,
+    "height": 32,
+    "kind": "badge",
+    "slice": null
+  },
+  {
+    "name": "badge-critical",
+    "file": "assets/badge-critical.svg",
+    "width": 80,
+    "height": 32,
+    "kind": "badge",
+    "slice": null
+  },
+  {
+    "name": "icon-computer",
+    "file": "assets/icon-computer.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-printer",
+    "file": "assets/icon-printer.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-phone",
+    "file": "assets/icon-phone.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-boss",
+    "file": "assets/icon-boss.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-stress",
+    "file": "assets/icon-stress.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-stamina",
+    "file": "assets/icon-stamina.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-performance",
+    "file": "assets/icon-performance.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-expectation",
+    "file": "assets/icon-expectation.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-clock",
+    "file": "assets/icon-clock.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-lock",
+    "file": "assets/icon-lock.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-mess",
+    "file": "assets/icon-mess.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-pause",
+    "file": "assets/icon-pause.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-play",
+    "file": "assets/icon-play.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-switch",
+    "file": "assets/icon-switch.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-reject",
+    "file": "assets/icon-reject.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-arrow",
+    "file": "assets/icon-arrow.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "icon-check",
+    "file": "assets/icon-check.svg",
+    "width": 64,
+    "height": 64,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "pip-empty",
+    "file": "assets/pip-empty.svg",
+    "width": 20,
+    "height": 20,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "pip-done",
+    "file": "assets/pip-done.svg",
+    "width": 20,
+    "height": 20,
+    "kind": "icon",
+    "slice": null
+  },
+  {
+    "name": "pip-active",
+    "file": "assets/pip-active.svg",
+    "width": 20,
+    "height": 20,
+    "kind": "icon",
+    "slice": null
+  }
+]

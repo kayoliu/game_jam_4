@@ -1,0 +1,62 @@
+<!doctype html><meta charset=utf-8><style>*{box-sizing:border-box}body{margin:0;background:#f6f2e7;color:#283f42;font:18px "Microsoft JhengHei",sans-serif;padding:28px 38px}h1{margin:0 0 12px;font-size:32px}main{display:flex;gap:14px}section{flex:1}canvas{width:100%;display:block;border-radius:14px}h2{font-size:19px}p{color:#476361}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+<h1>奶油色 CRT 工作站</h1><p>桌面 4.00 × 2.20　／　桌高 1.00　／　員工基準高 2.45</p><main></main>
+<script type=module>
+import * as T from 'three';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {attachCharacter,loadManifest,setCharAnim} from './src/models.js';
+import {View3D} from './src/view3d.js';
+const root=new T.Group(), groups=new Map();
+const colors={wood:0xe9ac66,shade:0xa46a43,ivory:0xffdeaa,cream:0xffebc9,teal:0x8ab9ab,glass:0x245357,blue:0x96afbf,ink:0x41585a};
+function part(name,color,w,h,d,x,y,z,r=.04){
+ const key=name+'_'+color,geo=new RoundedBoxGeometry(w,h,d,2,r);geo.translate(x,y,z);
+ if(!groups.has(key))groups.set(key,{color,geos:[]});groups.get(key).geos.push(geo);
+}
+part('Desk','wood',4,.16,2.2,0,.92,0,.075);
+for(const x of [-1.53,1.56]){
+ part('Desk','teal',.64,.11,1.50,x,.055,0);
+ part('Desk','ivory',.77,.76,1.68,x,.46,0,.09);
+}
+for(const y of [.29,.64]){
+ part('Drawers','cream',.68,.31,.09,-1.53,y,.85);
+ part('Drawers','teal',.31,.073,.075,-1.53,y+.01,.916);
+}
+part('Tower','cream',.68,.66,.085,1.56,.45,.856);
+part('Tower','shade',.43,.035,.016,1.56,.64,.906,.008);
+part('Tower','teal',.095,.095,.028,1.74,.27,.914);
+part('Monitor','ivory',.93,.105,.65,0,1.052,-.36);
+part('Monitor','ivory',.57,.16,.46,0,1.17,-.38);
+part('Monitor','ivory',1.20,.83,.66,0,1.61,-.53,.16);
+part('Monitor','cream',1.46,1.02,.36,0,1.70,-.105,.16);
+part('Monitor','glass',1.22,.75,.16,0,1.74,.034,.079);
+part('Monitor','teal',.10,.09,.045,.54,1.285,.088);
+part('Keyboard','blue',1.31,.063,.44,0,1.032,.79,.031);
+for(let j=0;j<3;j++)for(let i=0;i<12;i++)
+ part('Keys',(i===0||i===11)?'ivory':'cream',.084,.039,.074,(i-5.5)*.101,1.081,.638+j*.096,.017);
+part('Keys','cream',.58,.038,.068,0,1.08,.93,.016);
+part('Mouse','blue',.23,.085,.32,.89,1.043,.79);
+part('Mouse','cream',.216,.078,.293,.89,1.087,.79);
+for(const [key,{color,geos}] of groups){
+ const g=mergeGeometries(geos),m=new T.MeshStandardMaterial({color:colors[color],roughness:color==='glass'?.21:.55});
+ const mesh=new T.Mesh(g,m);mesh.name=key;root.add(mesh);
+}
+const bytes=await new GLTFExporter().parseAsync(root,{binary:true});
+const fr=new FileReader();fr.readAsDataURL(new Blob([bytes]));await new Promise(r=>fr.onload=r);window.glb=fr.result.split(',')[1];
+const scene=new T.Scene();scene.background=new T.Color(0xe5e7dc);
+scene.add((await new GLTFLoader().parseAsync(bytes,'')).scene);
+scene.add(new T.HemisphereLight(0xfff6de,0xa5b9b8,2.2));const lamp=new T.DirectionalLight(0xfff7e7,2.6);lamp.position.set(-4,7,3);scene.add(lamp);
+const p={body:new T.Group()};await attachCharacter(p,(await loadManifest()).characters.player);if(!p.actions.work)throw Error('typing clip missing');
+setCharAnim(p,'work');p.mixer.update(.5);p.body.rotation.y=Math.PI;
+const hand=p.body.getObjectByProperty('name','mixamorigRightHand')||(()=>{let v;p.body.traverse(n=>{if(n.isBone && /RightHand$/.test(n.name))v=n});return v})();
+p.body.updateMatrixWorld(true);const wrist=hand.getWorldPosition(new T.Vector3());p.body.position.set(0,0,1.03-wrist.z);scene.add(p.body);
+const view=Object.create(View3D.prototype);view.scene=scene;view.propSlots={chair:[]};const ch=view.chair(688,384);ch.position.set(0,0,p.body.position.z+.15);ch.scale.y=.75;
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(840,720);
+for(const [name,dir,target,size,show] of [['工作站外觀',[3.8,2.8,5.7],[0,1.02,0],2.12,false],['員工打字姿勢',[5.6,2.9,2.5],[0,1.02,.35],2.12,true]]){
+ p.body.visible=ch.visible=show;const t=new T.Vector3(...target),cam=new T.OrthographicCamera(-size*7/6,size*7/6,size,-size,.01,100);cam.position.copy(t).add(new T.Vector3(...dir));cam.lookAt(t);r.render(scene,cam);
+ const el=document.createElement('section');el.innerHTML='<h2>'+name+'</h2>';const c=document.createElement('canvas');c.width=840;c.height=720;c.getContext('2d').drawImage(r.domElement,0,0);el.append(c);document.querySelector('main').append(el);
+}
+window.done=true;
+</script>

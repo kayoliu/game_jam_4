@@ -1,0 +1,277 @@
+/* TOO MUCH / American cartoon v1. Shared tokens: design/UI風格指南.md. */
+#tooMuch {
+  position:absolute; left:50%; top:55%; width:max-content; max-width:90%;
+  font-family:Impact, 'Arial Black', sans-serif; font-size:78px; font-weight:900;
+  font-style:italic; line-height:1.15; letter-spacing:1px; white-space:nowrap;
+  color:#ffcf39; -webkit-text-stroke:0; pointer-events:none;
+  transform:translate(-50%,-50%) rotate(-5deg); opacity:0;
+  filter:drop-shadow(0 4px 0 #28171c); isolation:isolate;
+}
+#tooMuch span { position:relative; display:block; transform:skewX(-8deg); }
+#tooMuch span::before, #tooMuch span::after {
+  content:attr(data-text); position:absolute; inset:0; pointer-events:none;
+}
+#tooMuch span::before {
+  z-index:-1; color:#ff6546; -webkit-text-stroke:9px #28171c;
+  paint-order:stroke fill; text-shadow:-3px 3px 0 #a52b24,-6px 6px 0 #a52b24,-9px 9px 0 #28171c;
+}
+#tooMuch span::after {
+  background:linear-gradient(#fff7da 12%,#ffe477 40%,#ffc52f 60%,#ff8d29 100%);
+  background-clip:text; -webkit-background-clip:text; color:transparent;
+  -webkit-text-stroke:1px #fff0cf;
+}
+#tooMuch::before, #tooMuch::after {
+  content:''; position:absolute; right:104%; width:100px; height:5px;
+  background:linear-gradient(90deg,transparent,#ffc52f); transform:skewX(-30deg);
+  box-shadow:-20px 12px 0 -1px #ff6054; opacity:0;
+}
+#tooMuch::before { top:25%; }
+#tooMuch::after { top:65%; width:65px; }
+#tooMuch.is-overloaded { animation:too-much-brake .55s both; }
+#tooMuch.is-overloaded::before, #tooMuch.is-overloaded::after { animation:too-much-speed .55s both; }
+@keyframes too-much-brake {
+  0% { transform:translate(calc(-50% - 1100px),-50%) rotate(-9deg) scaleX(1.22); opacity:0; }
+  12% { opacity:1; }
+  55% { transform:translate(calc(-50% + 38px),-50%) rotate(-3deg) scaleX(.91); }
+  74% { transform:translate(calc(-50% - 12px),-50%) rotate(-6deg) scaleX(1.04); }
+  88% { transform:translate(calc(-50% + 4px),-50%) rotate(-4deg); }
+  100% { transform:translate(-50%,-50%) rotate(-5deg); }
+}
+@keyframes too-much-speed { 0%,65% { opacity:1; } 100% { opacity:0; } }
+@media (prefers-reduced-motion:reduce) {
+  #tooMuch.is-overloaded { animation:none; }
+  #tooMuch.is-overloaded::before, #tooMuch.is-overloaded::after { animation:none; }
+}
+#banner:not(.promotion) {
+  display:grid; justify-items:center; gap:10px; pointer-events:none;
+  font-family:Impact,'Arial Black','Microsoft JhengHei',sans-serif;
+  -webkit-text-stroke:0; text-shadow:none;
+}
+#tooMuch.is-overloaded ~ #banner:not(.promotion) { top:72%; }
+.banner-title {
+  position:relative; isolation:isolate; transform:rotate(-3deg) skewX(-7deg);
+  font-size:64px; font-weight:1000; line-height:1.18; letter-spacing:1px;
+  color:var(--banner-accent); -webkit-text-stroke:9px #28171c;
+  paint-order:stroke fill; text-shadow:-2px 3px #753933,-4px 6px #28171c;
+}
+.banner-title::after {
+  content:attr(data-text); content:attr(data-text) / ''; position:absolute; inset:0;
+  color:transparent; background:linear-gradient(#fff5d7 8%,var(--banner-accent) 62%);
+  background-clip:text; -webkit-background-clip:text;
+  -webkit-text-stroke:1px #fff0cf; text-shadow:none;
+}
+.banner-caption {
+  padding:3px 15px 5px; border-radius:7px; background:#28171c;
+  color:#fff0cf; font:900 22px/1.25 'Microsoft JhengHei',sans-serif;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .banner-title { animation:banner-stamp .22s ease-out both; }
+}
+@keyframes banner-stamp {
+  from { transform:rotate(-6deg) skewX(-7deg) scale(1.14); }
+  to { transform:rotate(-3deg) skewX(-7deg) scale(1); }
+}
+/* 遊戲中升職跳字：用字形與職位色區分職級。 */
+#banner.promotion { top:50%; }
+#banner.promotion img { display:block; width:350px; height:auto; pointer-events:none; }
+@media (prefers-reduced-motion:no-preference) {
+  #banner.promotion img { animation:promotion-pop .62s ease-in-out both; }
+}
+@keyframes promotion-pop {
+  0% { opacity:0; transform:scale(.28); animation-timing-function:cubic-bezier(.18,.75,.28,1); }
+  24% { opacity:1; transform:scale(1.32,1.22); }
+  48% { transform:scale(.93,.96); }
+  70% { transform:scale(1.045,1.035); }
+  86% { transform:scale(.99); }
+  100% { transform:scale(1); }
+}
+:root { --comic-ink:#28171c; --comic-cream:#fff0cf; --comic-gold:#ffc52f; --comic-red:#ff6054; --comic-mint:#55e6a2; --comic-cyan:#35d9ea; --comic-panel:rgba(39,25,30,.78); }
+#queueRail { background:linear-gradient(#20151cf2, #20151c99 85px, transparent 215px),linear-gradient(0deg,#20151cf0,transparent 120px); }
+#hud { height:76px; padding:10px 22px; gap:24px; color:var(--comic-cream); border-bottom:2px solid #ffdfab55; text-shadow:0 2px 0 var(--comic-ink); }
+#clock { width:182px; box-sizing:border-box; padding:10px 12px; border-radius:23px; background:linear-gradient(#62302f,#291d24); border:2px solid var(--comic-red); box-shadow:inset 0 2px #ffc0a8,0 4px 0 var(--comic-ink); font-size:24px; text-align:center; }
+#hud .hm { width:234px; height:50px; padding-left:42px; box-sizing:border-box; font-size:19px; color:var(--comic-cream); }
+#hud .hm::before { content:''; position:absolute; left:0; top:7px; width:34px; height:34px; background:center/contain no-repeat; }
+#hud .hm:has(#m-stamina)::before { background-image:url(assets/ui/comic/icon-stamina.svg); }
+#hud .hm:has(#m-stress)::before { background-image:url(assets/ui/comic/icon-stress.svg); }
+.stat-pops { z-index:7; pointer-events:none; display:grid; grid-auto-flow:column; grid-template-rows:repeat(2,auto); gap:3px; }
+.stat-pops span {
+  display:flex; align-items:center; gap:5px; padding:2px 8px 2px 4px;
+  border:2px solid currentColor; border-radius:9px;
+  color:#b0ffdf; background:#124b46;
+  box-shadow:0 2px 0 #28171c; font-size:18px; line-height:1.2; font-variant-numeric:tabular-nums;
+}
+.stat-pops img { width:24px; height:24px; }
+@media (prefers-reduced-motion:no-preference) {
+  .stat-pops span { animation:stat-pop-in .18s ease-out; }
+  @keyframes stat-pop-in { from { transform:translateY(6px) scale(.9); } to { transform:none; } }
+}
+#hud .hm .num { margin-left:auto; color:var(--comic-cream); font-size:17px; order:1; }
+#hud .hm .bar { width:100%; height:16px; order:2; }
+#hud .bar { border:2px solid #f6dcac!important; background:#241a20; box-shadow:0 2px 0 #100e13,inset 0 2px 3px #0008; border-radius:12px; }
+#hud .bar .fill { border-radius:9px; box-shadow:inset 0 2px 0 #ffffff80; }
+#m-stamina .fill { background:url(assets/ui/comic/fill-stamina.svg) center/100% 100%!important; }
+#m-stress .fill { background:url(assets/ui/comic/fill-stress.svg) center/100% 100%!important; }
+#m-kpi .fill { background:url(assets/ui/comic/fill-performance.svg) center/100% 100%!important; }
+#hud .bar.meter-danger { border-color:#ff5252!important; }
+#hud .bar.meter-danger .fill::after {
+  content:''; position:absolute; inset:0; border-radius:inherit; background:#fff;
+  animation:meter-warning-flash .5s steps(1,end) infinite;
+}
+@keyframes meter-warning-flash { 0%,100% { opacity:1; } 50% { opacity:0; } }
+@media (prefers-reduced-motion:reduce) {
+  #hud .bar.meter-danger .fill::after { animation:none; opacity:.45; }
+}
+#loadBox .fill { background:url(assets/ui/comic/fill-load.svg) center/100% 100%; }
+#kpiBox { min-width:0; gap:18px; }
+#hud .hm:has(#m-kpi)::before { background-image:url(assets/ui/calendar/icon-id-card.svg); }
+#hud #kpiNum { color:var(--comic-gold); }
+.kpi-details { padding-left:12px; border-left:1px solid #ffdfab55; line-height:1.35; }
+#rankName { font-size:15px; color:var(--comic-cream); }
+#kpiText { white-space:nowrap; }
+#loadBox { width:150px; color:var(--comic-cream); }
+#loadBox small { color:var(--comic-gold); }
+#loadBox.danger { color:var(--comic-red); }
+#queueHeading { top:82px; color:var(--comic-cream); font-size:13px; }
+#tickets { top:105px; height:108px; }
+.ticket,.ticket.u1,.ticket.u2 { height:90px; width:234px; box-sizing:border-box; border:0!important; border-radius:16px; background:transparent url(assets/ui/comic/task-normal.svg) center/100% 100% no-repeat; color:var(--comic-cream); text-shadow:0 2px 0 var(--comic-ink); box-shadow:none; }
+.ticket.focus { background-image:url(assets/ui/comic/task-selected.svg); box-shadow:none; }
+.ticket.u1,.ticket.u2,.ticket.mess,.ticket.mess.blink,.ticket.blink { background-color:transparent; background-image:url(assets/ui/comic/task-warning.svg); }
+.ticket .t-main,.ticket.focus .t-main { top:13px; left:10px; width:43px; height:43px; background:transparent; box-shadow:none; }
+.ticket .t-main img { width:43px; height:43px; filter:drop-shadow(0 2px 0 #20141a); }
+.ticket .t-title { left:60px; top:9px; font-size:17px; right:35px; }
+.ticket .t-place { left:60px; top:33px; font-size:12px; color:#e2cab3; }
+.ticket .t-steps { left:60px; top:53px; }
+.ticket .t-countdown { top:50px; right:12px; font-size:22px; color:var(--comic-cream); }
+.ticket.focus .t-countdown { color:var(--comic-gold); }
+.ticket .t-pause { top:51px; right:66px; }
+.ticket .t-prog { top:76px; left:12px; max-width:208px; background:var(--comic-gold); }
+.ticket .t-time { top:81px; left:12px; right:12px; }
+.ticket .t-mess { left:60px; top:52px; max-width:156px; font-size:12px; }
+#gameActions { bottom:20px; gap:14px; }
+#gameActions button,.daily-start { border:0; color:var(--comic-ink); border-radius:16px; background:transparent url(assets/ui/comic/button-cream.svg) center/100% 100% no-repeat; min-height:58px; padding:13px 20px 17px; text-shadow:0 1px #fff8; font-size:20px; filter:drop-shadow(0 3px 0 #160f17); }
+#gameActions button:first-child,.daily-start { background-image:url(assets/ui/comic/button-gold.svg); }
+#gameActions button:last-child { background-image:url(assets/ui/comic/button-dark.svg); color:var(--comic-cream); text-shadow:0 2px #20141a; }
+#gameActions button:only-child { background-image:url(assets/ui/comic/button-gold.svg); color:var(--comic-ink); text-shadow:none; }
+#gameActions img { width:27px; height:27px; filter:none; }
+#pocketButton { position:absolute; right:24px; bottom:92px; display:flex; align-items:center; gap:8px; padding:6px 12px 6px 6px; border:2px solid #efd2ab; border-radius:24px; background:#332731; color:#fff0cf; line-height:1.2; font-family:inherit; font-size:18px; font-weight:700; cursor:pointer; touch-action:none; user-select:none; pointer-events:auto; }
+#pocketButton[hidden] { display:none; }
+#pocketButton b { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:radial-gradient(circle,#332731 56%,transparent 59%),conic-gradient(#91e9bd var(--pocket-ring,0deg),#635561 0); font-size:22px; }
+#touch #pocketButton { right:calc(225px + env(safe-area-inset-right)); bottom:calc(110px + env(safe-area-inset-bottom)); width:76px; flex-direction:column; gap:2px; padding:4px; font-size:12px; }
+.pocket-prop { font-size:26px; filter:drop-shadow(0 2px 2px #291c23); }
+#gameActions button:hover,.daily-start:hover { background-color:transparent; filter:brightness(1.12) drop-shadow(0 3px 0 #160f17); }
+#gameActions button:active,#gameActions button.held,.daily-start:active { background-color:transparent; transform:translateY(3px); filter:brightness(.95); }
+#gameActions button:disabled { background-color:transparent; opacity:.45; filter:grayscale(.6); }
+#gameActions button:focus-visible,.daily-start:focus-visible { outline:3px solid var(--comic-gold); outline-offset:4px; }
+#buffs { bottom:22px; max-width:calc(100% - 650px); gap:5px; font-size:13px; }
+#buff { border:1px solid #f6dcac; border-radius:20px; background:var(--comic-panel); padding:4px 12px; color:var(--comic-cream)!important; }
+#drain { width:100%; color:#dfcbb9!important; }
+#officeNews {
+  position:absolute; left:50%; bottom:32px; transform:translateX(-50%);
+  width:max-content; max-width:43%; box-sizing:border-box; padding:8px 18px;
+  border:1px solid #b99778; border-radius:14px 14px 14px 3px;
+  background:#35292d; color:#fff1da; font-size:17px; line-height:1.4;
+  text-align:center; pointer-events:none; opacity:0; transition:opacity .35s ease;
+}
+#officeNews.visible { opacity:1; }
+#stage:not(.playing-layout) #officeNews,.crew-preview #officeNews { display:none; }
+@media (prefers-reduced-motion:reduce) { #officeNews { transition:none; } }
+/* Quiet playfield. Names are contextual; remote identities and tutorial previews remain available. */
+#stage.playing-layout .slabel { padding:2px; border-color:transparent; background:transparent; box-shadow:none; }
+#stage.playing-layout .slabel .station-name { display:none; }
+#stage.playing-layout .slabel.near-player .station-name { display:block; font-size:15px; }
+#stage.playing-layout .slabel.near-player { background:var(--comic-panel); border-color:var(--comic-cream); padding-right:8px; }
+#stage.playing-layout .slabel:not(.near-player):not(.has-work):not(.target) { opacity:.55; }
+#stage.playing-layout .slabel b { color:var(--comic-gold); font-size:16px; }
+#stage.playing-layout .cwname:not(.near-player):not(.remote) { visibility:hidden; }
+.slabel .station-icon,.slabel .station-icon > img:first-child { width:40px; height:40px; }
+.slabel .station-target { left:8px; }
+#overlay.daily-slot #overTitle { color:var(--comic-cream); text-shadow:0 3px 0 #7d2924,0 5px 0 var(--comic-ink); }
+#overlay.daily-slot .slot { border:3px solid var(--comic-gold); background:var(--comic-panel); box-shadow:0 5px 0 var(--comic-ink),inset 0 2px #fff0cf80; }
+.daily-effect { background:var(--comic-panel); border:2px solid #ebc99d; box-shadow:0 4px 0 var(--comic-ink); color:var(--comic-cream); }
+.daily-effect strong { color:var(--comic-gold); }
+.daily-start { font-family:inherit; font-weight:900; min-width:340px; font-size:24px; }
+html.touch body #touch .btn { border:2px solid var(--comic-cream); background:var(--comic-panel); box-shadow:0 3px 0 var(--comic-ink); color:var(--comic-cream); }
+html.touch body #touch .btn.on { background:#805a1e; border-color:var(--comic-gold); }
+
+/* 工作序列：同類疊牌（往右下偏移）、疊數徽章、連擊提示 */
+#tickets { height:136px; top:91px; }
+#tickets .ticket { margin-top:14px; }
+.ticket .t-stack { display:none; position:absolute; right:-6px; top:-12px; min-width:30px; padding:1px 7px; border-radius:12px; background:var(--comic-gold,#ffd54f); color:#20141a; font-size:15px; font-weight:bold; text-align:center; text-shadow:none; box-shadow:0 2px 0 #20141a; z-index:3; }
+.ticket .t-chip { display:none; position:absolute; left:10px; top:-13px; padding:1px 8px; border-radius:10px; font-size:12px; font-weight:bold; text-shadow:none; box-shadow:0 2px 0 #20141a; z-index:3; white-space:nowrap; }
+.ticket .t-chip.swap { background:#9ccc65; color:#17240c; }
+.ticket .t-chip.same { background:#90a4ae; color:#1c262b; }
+#comboHint { font-size:14px; color:var(--comic-cream,#fff); paint-order:stroke fill; -webkit-text-stroke:4px #111; margin-top:4px; }
+
+/* Compact queue: primary icon + job name; only essential timing/status remains. */
+#tickets { height:112px; }
+#tickets .ticket { width:184px; height:72px; }
+#tickets .t-place,#tickets .t-steps,#tickets .t-mess { display:none!important; }
+#tickets .t-main { top:10px; left:12px; width:48px; height:48px; }
+#tickets .t-main img { width:48px; height:48px; }
+#tickets .t-title { left:61px; top:12px; right:12px; font-size:18px; }
+#tickets .ticket.u1 .t-title,#tickets .ticket.u2 .t-title { right:34px; }
+#tickets .t-countdown { top:36px; right:12px; font-size:21px; }
+#tickets .ticket.mess .t-countdown { display:block; color:var(--comic-red); }
+#tickets .t-pause { top:37px; right:65px; }
+#tickets .t-prog { max-width:calc(100% - 24px); left:12px; top:61px; }
+#tickets .t-time { left:12px; right:12px; top:66px; }
+
+/* Combo badge: large count, one multiplier, one short next-tier hint. */
+#combo { right:auto; top:218px; width:184px; padding:0; box-sizing:border-box; text-align:center; border:0; border-radius:0; background:none; box-shadow:none; pointer-events:none; }
+#comboText { display:flex; align-items:baseline; justify-content:center; gap:7px; font-size:18px; line-height:1; font-style:italic; -webkit-text-stroke:0; text-shadow:0 3px #562a1c; transform-origin:center; }
+#comboText strong { font-size:40px; font-weight:900; font-style:italic; font-variant-numeric:tabular-nums; paint-order:stroke fill; -webkit-text-stroke:3px #472019; text-shadow:2px 3px 0 #71301b,0 0 10px #ffb62e55; }
+#comboText span { font-size:18px; font-weight:900; font-style:italic; color:var(--comic-cream); }
+#comboSub { margin-top:3px; font-size:16px; font-style:italic; line-height:1.25; color:var(--comic-gold); paint-order:stroke fill; -webkit-text-stroke:3px #24151b; text-shadow:0 2px #24151b; }
+#comboBar { width:100%; height:8px; margin:10px 0 0; background:#1c141e; border:1px solid #bf9b65; border-radius:8px; overflow:hidden; }
+#comboBar div { margin-left:0; border-radius:8px; }
+#comboHint { margin-top:9px; font-size:17px; line-height:1.2; color:#ffe3b0; -webkit-text-stroke:0; text-shadow:0 1px #24151b; }
+#comboBar,#comboHint { display:none; }
+#comboText span { paint-order:stroke fill; -webkit-text-stroke:3px #24151b; }
+@media(prefers-reduced-motion:reduce) { #comboText { transform:none!important; } }
+
+/* Floating work card: match the task queue, with a tab pointing to the character. */
+#workGameUi #workGame {
+  --work-edge: #d5b68b;
+  color: var(--comic-cream); padding: 7px 10px 9px;
+  border: 2px solid var(--work-edge); border-radius: 15px;
+  background: linear-gradient(150deg,#48323a,#271d24 72%);
+  box-shadow: 0 3px 0 var(--comic-ink), inset 0 1px 0 #fff2cf40;
+  text-shadow: 0 1px 1px var(--comic-ink);
+}
+#workGameUi #workGame::after {
+  content: ''; position: absolute; bottom: -7px; left: calc(50% - 5px);
+  width: 10px; height: 10px; transform: rotate(45deg);
+  background: #271d24; border: solid var(--work-edge); border-width: 0 2px 2px 0;
+}
+#workGameUi #workGame.senior-alert { --work-edge: var(--comic-red); }
+/* 手機：面板縮小（200px 寬），但底色、外框、指向角色的小尖角跟電腦版一樣留著
+   （之前手機版整個拿掉底色，小遊戲直接疊在場景上看不清楚） */
+html.touch #workGameUi #workGame {
+  width:200px; height:auto; padding:5px 8px 7px;
+  grid-template-rows:auto auto; row-gap:3px;
+}
+html.touch #workGameUi #workGameTitle { padding:0; border:0; gap:5px; }
+html.touch #workGameUi :is(.work-timing,.work-files,.staff-work,.senior-work) { margin-top:0; }
+html.touch #workGameUi #workGame.senior-alert .senior-notice { text-decoration:underline var(--work-edge) 2px; }
+html.touch #bounceRing :is(.b-ring,.b-target) { width:68px; height:68px; }
+html.touch #bounceRing .b-target { background:transparent; }
+html.touch #bounceRing .b-text { top:42px; }
+#workGameUi #workGameTitle {
+  justify-content: flex-start; gap: 8px; padding-bottom: 4px;
+  border-bottom: 1px solid #ccb18f55; font-weight: 800;
+}
+#workGameUi .work-symbol {
+  display: grid; place-items: center; width: 30px; height: 30px;
+  border-radius: 10px; background: #ffedc7; text-shadow: none; line-height: 1;
+}
+#workGameUi .work-printData .work-symbol {
+  color: transparent;
+  background: #ffedc7 url(assets/ui/lowpoly/icon-printer.svg) center / 27px no-repeat;
+}
+#workGameUi #staffValue { font-size: 25px; line-height: 30px; color: var(--comic-gold); font-weight: 800; }
+#workGameUi .work-printData #staffPapers { color:var(--comic-mint); font-size:15px; letter-spacing: -1px; }
+#workGameUi .staff-instruction, #workGameUi .senior-notice:not(.is-alert):not(.is-stop) { color:var(--comic-cream); }
+#workGameUi .staff-meter-track, #workGameUi .work-track { border-radius:6px; border-color:#a99079; }
+#workGameUi .staff-meter-track { overflow:hidden; }
+#workGameUi .file-option { border-radius:8px; background:#33262d; }
+#workGameUi .file-option[aria-checked="true"] { background:#56422b; border-color:var(--comic-gold); }
